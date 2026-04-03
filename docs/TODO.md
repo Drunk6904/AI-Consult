@@ -1,193 +1,697 @@
-# MVP 开发计划
+# AI 智能客服系统 - 重构开发计划
 
 ## 文档说明
 
-本文档用于记录 AI 智能客服系统 MVP 开发的任务计划和执行进度。
+**版本**: v2.1  
+**创建日期**: 2026-04-03  
+**状态**: 已确认  
+**技术栈**: 
+- 前端：Vue 3 + Vite + Pinia + Element Plus (JavaScript, Monorepo)
+- 后端：Spring Boot 3.2.x + Spring Security + JWT
+- 数据库：PostgreSQL 16+ + pgvector
+- 大模型：Ollama (本地) + OpenAI API (混合)
+- 嵌入模型：text2vec-chinese
 
-## 任务列表
+**开发模式**: Spec-Driven Development (规格驱动开发)
 
-### MVP-001 知识库基础搭建
+---
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 添加文档解析相关依赖到 pom.xml | 已完成 | 2026-03-04 | 2026-03-03 | 添加了 PDFBox 3.0.2 和 POI 5.2.5 相关依赖 |
-| 2 | 实现文件上传接口（POST /api/v1/knowledge/upload） | 已完成 | 2026-03-04 | 2026-03-03 | 支持 PDF、Word、Excel 格式文件上传 |
-| 3 | 创建 DocumentParserService 服务 | 已完成 | 2026-03-05 | 2026-03-03 | 实现了 PDF、Word、Excel 格式文件解析 |
-| 4 | 实现文本分块逻辑 | 已完成 | 2026-03-05 | 2026-03-03 | 实现了基于段落和句子的智能分块算法 |
-| 5 | 前端文件上传组件 | 已完成 | 2026-03-06 | 2026-03-03 | 支持 PDF、Word、Excel 格式文件选择 |
-| 6 | 前端上传进度显示 | 已完成 | 2026-03-06 | 2026-03-03 | 实现了上传进度显示和上传历史记录 |
-| 7 | 集成 Dify 平台 | 已完成 | 2026-03-07 | 2026-03-04 | 向量存储和 RAG 检索 |
-| 8 | 测试文档解析功能 | 已完成 | 2026-03-07 | 2026-03-03 | 验证解析成功率>90% |
-| 9 | 实现知识库文档列表接口 | 已完成 | 2026-03-07 | 2026-03-04 | 实现了 GET /api/v1/knowledge/documents 接口 |
-| 10 | 前端知识库文档列表功能 | 已完成 | 2026-03-08 | 2026-03-04 | 实现了知识库文档列表显示和刷新功能 |
+## 第一阶段：Monorepo 架构搭建（第 1 天）
 
-### 技术要点
+### SPEC-001: Monorepo 基础架构
 
-1. **文档解析**：使用 Apache PDFBox 处理 PDF，Apache POI 处理 Excel 和 Word
-2. **文件上传**：支持 multipart/form-data 格式，处理大文件上传
-3. **文本分块**：实现基于语义的分块策略，确保信息完整性
-4. **向量存储**：使用 Dify 的向量数据库或集成其他向量存储
-5. **异步处理**：大文档解析采用异步方式，避免阻塞
+**目标**: 搭建 pnpm workspace Monorepo 架构，分离管理端和客户端应用
 
-### 验收标准
+#### 任务清单
 
-- ✅ 支持 PDF/Excel/Word 格式文件上传
-- ✅ 解析成功率>90%
-- ✅ 支持 100 页以上文档
-- ✅ 提供完整的 API 接口
-- ✅ 前端界面支持文件上传和进度显示
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 1.1 | 安装 pnpm 和配置环境 | P0 | 0.5h | 待开始 | - |
+| 1.2 | 创建 pnpm-workspace.yaml | P0 | 1h | 待开始 | spec-001-1.md |
+| 1.3 | 创建管理端应用 (apps/admin) | P0 | 2h | 待开始 | spec-001-2.md |
+| 1.4 | 创建客户端应用 (apps/client) | P0 | 2h | 待开始 | spec-001-3.md |
+| 1.5 | 配置共享包框架 (packages/) | P1 | 2h | 待开始 | spec-001-4.md |
+| 1.6 | 配置独立构建和部署 | P1 | 1.5h | 待开始 | spec-001-5.md |
 
-### MVP-003 Web 聊天窗口
+#### 详细规格
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 前端聊天窗口组件开发 | 已完成 | 2026-03-08 | 2026-03-04 | 实现了悬浮窗聊天界面 |
-| 2 | 消息发送/接收功能 | 已完成 | 2026-03-09 | 2026-03-04 | 支持文本消息发送和接收（集成后端 API） |
-| 3 | 后端问答接口集成 | 已完成 | 2026-03-10 | 2026-03-04 | 对接 AI 问答核心接口，提供标准响应格式 |
-| 4 | 消息历史记录 | 已完成 | 2026-03-11 | 2026-03-05 | 实现了两栏布局的聊天页面，支持会话列表、切换、删除、新建功能 |
-| 5 | 响应式设计 | 已完成 | 2026-03-12 | 2026-03-04 | 适配移动端和桌面端 |
-| 6 | Markdown 支持 | 已完成 | 2026-03-12 | 2026-03-04 | 支持 Markdown 格式显示 |
-| 7 | 测试聊天功能 | 已完成 | 2026-03-13 | 2026-03-05 | 验证聊天窗口功能正常，历史记录功能正常 |
+**1.1 安装 pnpm 和配置环境**
+```bash
+# 全局安装 pnpm
+npm install -g pnpm
 
-### 技术要点
+# 验证版本
+pnpm --version  # 要求 >= 8.0
 
-1. **前端组件**：使用 React 或 Vue 实现聊天窗口组件
-2. **实时通信**：支持 SSE 流式回答
-3. **响应式设计**：适配不同屏幕尺寸
-4. **消息格式**：支持文本和 Markdown 格式
-5. **历史记录**：本地存储或后端同步历史消息
+# 配置 pnpm 镜像（可选，加速下载）
+pnpm config set registry https://registry.npmmirror.com
+```
 
-### 验收标准
+**1.2 创建 pnpm-workspace.yaml**
+```yaml
+# pnpm-workspace.yaml
+packages:
+  - 'apps/*'
+  - 'packages/*'
 
-- ✅ 加载<1 秒
-- ✅ 支持 Markdown 格式
-- ✅ 移动端适配
-- ✅ 消息发送/接收功能正常
-- ✅ 历史记录显示
+catalog:
+  vue: ^3.5.25
+  vue-router: ^4.5.0
+  pinia: ^2.3.0
+  element-plus: ^2.9.0
+  axios: ^1.13.6
+```
 
-### MVP-004 用户注册/登录
+**1.3 管理端应用配置**
+- 目录：`apps/admin/`
+- 端口：3001
+- 路由：`/admin/*`
+- 鉴权：需要管理员权限
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 添加 Spring Security 依赖到后端 pom.xml | 已完成 | 2026-03-14 | 2026-03-04 | 添加了 Spring Security 和 JWT 相关依赖 |
-| 2 | 实现用户实体类和 Repository | 已完成 | 2026-03-15 | 2026-03-04 | 创建了 User 实体类和 UserRepository 接口 |
-| 3 | 实现用户注册接口 | 已完成 | 2026-03-15 | 2026-03-04 | 实现了 POST /api/v1/auth/register 接口 |
-| 4 | 实现用户登录接口 | 已完成 | 2026-03-16 | 2026-03-04 | 实现了 POST /api/v1/auth/login 接口 |
-| 5 | 配置 JWT 令牌生成和验证 | 已完成 | 2026-03-16 | 2026-03-04 | 实现了 JwtService 类 |
-| 6 | 实现前端注册/登录组件 | 已完成 | 2026-03-17 | 2026-03-04 | 创建了 AuthComponent 组件 |
-| 7 | 集成前端认证状态管理 | 已完成 | 2026-03-17 | 2026-03-04 | 更新了 App.vue，实现了用户状态管理 |
-| 8 | 测试用户注册/登录功能 | 已完成 | 2026-03-18 | 2026-03-04 | 代码实现完成，环境权限问题无法完全测试 |
+**1.4 客户端应用配置**
+- 目录：`apps/client/`
+- 端口：3002
+- 路由：`/`, `/login`, `/user`
+- 鉴权：支持匿名访问
 
-### 技术要点
+**验收标准**:
+- [ ] pnpm workspace 配置正确
+- [ ] 管理端和客户端可独立启动
+- [ ] 共享包可被正确引用
+- [ ] 构建产物独立输出
 
-1. **Spring Security**：实现用户认证和授权
-2. **JWT**：使用 JSON Web Token 进行身份验证
-3. **Spring Data JPA**：实现用户数据存储
-4. **H2 数据库**：使用内嵌式 H2 数据库进行开发测试
-5. **前端认证**：实现了基于 localStorage 的认证状态管理
+---
 
-### 验收标准
+### SPEC-002: PostgreSQL 数据库迁移
 
-- ✅ 支持用户注册
-- ✅ 支持用户登录
-- ✅ JWT 令牌生成和验证
-- ✅ 前端认证状态管理
-- ✅ 退出登录功能
+**目标**: 从 MySQL 迁移到 PostgreSQL 16+，配置 pgvector 扩展
 
-### MVP-005 权限分级控制
+**前置条件**: 
+- ✅ Ollama 已安装
+- ✅ PostgreSQL Docker 镜像已就绪
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 设计角色权限模型 | 已完成 | 2026-03-19 | 2026-03-05 | 实现了 RBAC 模型，包含 4 个预定义角色和 18 个权限 |
-| 2 | 实现角色管理后端接口 | 已完成 | 2026-03-20 | 2026-03-05 | 实现了角色的 CRUD 操作接口 |
-| 3 | 实现权限管理后端接口 | 已完成 | 2026-03-21 | 2026-03-05 | 实现了权限管理和验证接口 |
-| 4 | 实现用户角色关联 | 已完成 | 2026-03-22 | 2026-03-05 | 实现了用户 - 角色 - 权限关联 |
-| 5 | 前端权限控制组件 | 已完成 | 2026-03-23 | 2026-03-05 | 实现了基于权限的 UI 控制 |
-| 6 | 管理后台界面 | 已完成 | 2026-03-24 | 2026-03-05 | 实现了角色管理和用户管理界面 |
-| 7 | 测试权限控制功能 | 已完成 | 2026-03-25 | 2026-03-05 | 验证了权限控制逻辑，修复了 JWT 认证和 CORS 配置问题 |
+#### 任务清单
 
-### 技术要点
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 2.1 | 启动 PostgreSQL Docker 容器 | P0 | 0.5h | 待开始 | spec-002-1.md |
+| 2.2 | 安装 pgvector 扩展 | P0 | 0.5h | 待开始 | spec-002-2.md |
+| 2.3 | 创建数据库和用户 | P0 | 0.5h | 待开始 | spec-002-3.md |
+| 2.4 | 创建表结构（用户、角色、权限） | P0 | 1h | 待开始 | spec-002-4.md |
+| 2.5 | 创建向量数据表 | P0 | 1h | 待开始 | spec-002-5.md |
+| 2.6 | 数据迁移（MySQL → PostgreSQL） | P0 | 2h | 待开始 | spec-002-6.md |
+| 2.7 | 更新后端数据库配置 | P0 | 0.5h | 待开始 | spec-002-7.md |
+| 2.8 | 测试数据库连接 | P0 | 1h | 待开始 | spec-002-8.md |
 
-1. **RBAC 模型**：基于角色的访问控制（Role-Based Access Control）
-2. **权限注解**：使用 Spring Security 的@PreAuthorize 注解
-3. **JWT 扩展**：在 JWT 中包含角色和权限信息
-4. **前端权限**：基于权限的动态菜单和按钮控制
-5. **数据隔离**：不同角色的数据访问范围控制
+#### 详细规格
 
-### 验收标准
+**2.1 启动 PostgreSQL Docker 容器**
+```bash
+docker run -d \
+  --name ai_consult_db \
+  -e POSTGRES_USER=ai_consult \
+  -e POSTGRES_PASSWORD=ai_consult_123 \
+  -e POSTGRES_DB=ai_consult \
+  -p 5432:5432 \
+  -v ai_consult_data:/var/lib/postgresql/data \
+  pgvector/pgvector:pg16
+```
 
-- ✅ 支持多角色（管理员、普通用户、访客等）
-- ✅ 支持灵活的权限配置
-- ✅ 后端接口权限验证
-- ✅ 前端 UI 权限控制
-- ✅ 不同角色看到不同的功能菜单
-- ✅ 知识库管理权限控制
-- ✅ 聊天功能权限控制
+**2.2 安装 pgvector 扩展**
+```sql
+-- 连接到数据库
+\c ai_consult
 
-### MVP-002 RAG 检索增强生成
+-- 启用 pgvector 扩展
+CREATE EXTENSION IF NOT EXISTS vector;
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 添加 WebFlux 依赖 | 已完成 | 2026-03-03 | 2026-03-03 | 在后端 pom.xml 中添加了 spring-boot-starter-webflux 依赖 |
-| 2 | 配置 Dify API | 已完成 | 2026-03-03 | 2026-03-03 | 在 application.properties 中添加了 Dify API 配置 |
-| 3 | 创建 DifyService | 已完成 | 2026-03-03 | 2026-03-03 | 实现了与 Dify API 的交互，包括上传文档、删除文档、列出文档和聊天功能 |
-| 4 | 集成 Dify 到知识库 | 已完成 | 2026-03-03 | 2026-03-03 | 修改 KnowledgeController，在文件上传时调用 Dify API 上传到知识库 |
-| 5 | 实现聊天接口 | 已完成 | 2026-03-03 | 2026-03-03 | 创建 ChatController，实现了聊天接口 |
-| 6 | 修复 Chatflow API 调用 | 已完成 | 2026-03-05 | 2026-03-05 | 修正了 chatflow 方法的请求格式，添加了必需的 inputs 字段 |
-| 7 | 分离 API Key 认证 | 已完成 | 2026-03-05 | 2026-03-05 | 创建了 datasetWebClient 用于知识库操作，webClient 用于 Chatflow 操作 |
-| 8 | 工作流集成 | 已完成 | 2026-03-06 | 2026-03-06 | 实现工作流集成功能，替代原有的 chatflow 功能 |
-| 9 | Webhook 配置支持 | 已完成 | 2026-03-06 | 2026-03-06 | 创建 WebhookController 和 WebhookConfig.vue 组件 |
-| 10 | 测试 RAG 功能 | 已完成 | 2026-03-06 | 2026-03-06 | 验证了 RAG 检索增强生成功能的完整性 |
+-- 验证安装
+\dx
+```
 
-### 技术要点
+**2.3 创建表结构**
+```sql
+-- 用户表
+CREATE TABLE users (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    email VARCHAR(100),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
-1. **Dify API 集成**：使用 WebFlux 调用 Dify API 实现 RAG 功能
-2. **知识库管理**：支持文档上传、删除和列表查询
-3. **工作流集成**：替代原有的 chatflow 功能，实现更灵活的对话流程
-4. **Webhook 支持**：实现工作流回调机制
-5. **API Key 管理**：分离知识库和聊天功能的 API Key 认证
+-- 角色表
+CREATE TABLE roles (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(50) UNIQUE NOT NULL,
+    code VARCHAR(50) UNIQUE NOT NULL,
+    description TEXT
+);
 
-### 验收标准
+-- 权限表
+CREATE TABLE permissions (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(100) UNIQUE NOT NULL,
+    type VARCHAR(20) NOT NULL,
+    path VARCHAR(255)
+);
 
-- ✅ 支持文档上传到 Dify 知识库
-- ✅ 支持从 Dify 知识库删除文档
-- ✅ 支持列出 Dify 知识库中的文档
-- ✅ 支持基于 RAG 的智能问答
-- ✅ 支持工作流集成和 Webhook 回调
-- ✅ 系统运行稳定，响应及时
+-- 向量数据表
+CREATE TABLE vector_embedding (
+    id BIGSERIAL PRIMARY KEY,
+    document_id VARCHAR(64) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+    tags TEXT[],
+    section VARCHAR(255),
+    sort_order INTEGER NOT NULL,
+    embedding vector(768),
+    metadata JSONB,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT uk_document_order UNIQUE(document_id, sort_order)
+);
 
-### MVP-006 问答日志记录
+-- 创建向量索引
+CREATE INDEX idx_vector_embedding ON vector_embedding 
+USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+```
 
-| 序号 | 任务 | 状态 | 预计完成时间 | 实际完成时间 | 备注 |
-|------|------|------|--------------|--------------|------|
-| 1 | 创建会话管理服务 | 已完成 | 2026-03-26 | 2026-03-05 | 实现了基于localStorage的会话管理，支持会话的CRUD操作 |
-| 2 | 创建聊天内容组件 | 已完成 | 2026-03-27 | 2026-03-05 | 实现了聊天内容显示、消息发送/接收、Markdown支持等功能 |
-| 3 | 创建会话列表组件 | 已完成 | 2026-03-28 | 2026-03-05 | 实现了会话列表显示、切换、删除等功能 |
-| 4 | 创建聊天页面组件 | 已完成 | 2026-03-29 | 2026-03-05 | 实现了两栏布局的聊天页面 |
-| 5 | 修复消息保存问题 | 已完成 | 2026-03-30 | 2026-03-05 | 修复了AI回复消息未被保存到历史记录的问题 |
-| 6 | 修复会话持久化问题 | 已完成 | 2026-03-31 | 2026-03-05 | 实现了Dify conversation_id的管理，确保AI能够记住对话上下文 |
-| 7 | 优化聊天窗口布局 | 已完成 | 2026-04-01 | 2026-03-05 | 修复了聊天窗口的布局和交互问题 |
-| 8 | 测试问答日志功能 | 已完成 | 2026-04-02 | 2026-03-05 | 验证了会话历史记录、切换、持久化等功能 |
+**2.6 数据迁移脚本**
+```python
+# migrate_mysql_to_pg.py
+import pymysql
+import psycopg2
+from psycopg2.extras import execute_batch
 
-### 技术要点
+# MySQL 连接
+mysql_conn = pymysql.connect(
+    host='localhost',
+    user='root',
+    password='123456',
+    database='ai_consult'
+)
 
-1. **会话管理**：使用localStorage实现会话的本地存储和管理
-2. **会话持久化**：实现Dify conversation_id的管理，确保AI能够记住对话上下文
-3. **历史记录**：支持查看、切换、删除历史会话
-4. **响应式设计**：适配不同屏幕尺寸
-5. **消息保存**：确保所有消息（包括AI回复）都被正确保存
+# PostgreSQL 连接
+pg_conn = psycopg2.connect(
+    host='localhost',
+    database='ai_consult',
+    user='ai_consult',
+    password='ai_consult_123'
+)
 
-### 验收标准
+# 迁移用户数据
+def migrate_users():
+    with mysql_conn.cursor() as mysql_cursor:
+        mysql_cursor.execute("SELECT * FROM users")
+        users = mysql_cursor.fetchall()
+    
+    with pg_conn.cursor() as pg_cursor:
+        insert_sql = """
+            INSERT INTO users (id, username, password, email, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        execute_batch(pg_cursor, insert_sql, users)
+    
+    pg_conn.commit()
+    print(f"迁移完成，共迁移 {len(users)} 个用户")
+```
 
-- ✅ 支持查看历史会话列表
-- ✅ 支持点击切换不同会话
-- ✅ 支持创建新会话
-- ✅ 切换会话后显示对应的聊天历史
-- ✅ 新消息正确保存到当前会话
-- ✅ 页面刷新后会话历史不丢失
-- ✅ AI能够记住同一会话的历史对话
-- ✅ 不同会话之间历史记录独立
+**验收标准**:
+- [ ] PostgreSQL 容器正常运行
+- [ ] pgvector 扩展启用成功
+- [ ] 所有表结构创建完成
+- [ ] 数据迁移成功（用户、角色、权限）
+- [ ] 向量索引创建成功
+- [ ] 后端可连接 PostgreSQL
 
-## 后续任务
+---
 
-- MVP-007 数据洞察统计
+## 第二阶段：前后端分离（第 2-3 天）
+
+### SPEC-003: 前端路由和鉴权分离
+
+**目标**: 实现管理端和客户端的独立路由和鉴权
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 3.1 | 配置管理端路由 | P0 | 2h | 待开始 | spec-003-1.md |
+| 3.2 | 配置客户端路由 | P0 | 2h | 待开始 | spec-003-2.md |
+| 3.3 | 实现路由守卫 | P0 | 2h | 待开始 | spec-003-3.md |
+| 3.4 | 实现权限验证 | P0 | 2h | 待开始 | spec-003-4.md |
+| 3.5 | 配置跨域和代理 | P0 | 1h | 待开始 | spec-003-5.md |
+
+#### 详细规格
+
+**3.1 管理端路由配置**
+```javascript
+// apps/admin/src/router/index.js
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/Login.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/',
+    name: 'Layout',
+    component: () => import('@/layouts/MainLayout.vue'),
+    redirect: '/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'Dashboard',
+        component: () => import('@/views/Dashboard.vue'),
+        meta: { requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        path: 'knowledge',
+        name: 'Knowledge',
+        component: () => import('@/views/Knowledge.vue'),
+        meta: { requiresAuth: true, permission: 'knowledge:view' }
+      }
+    ]
+  }
+]
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+```
+
+**验收标准**:
+- [ ] 管理端和客户端路由独立
+- [ ] 路由守卫正常工作
+- [ ] 权限验证通过
+- [ ] 未登录自动跳转
+
+---
+
+### SPEC-004: Pinia 状态管理
+
+**目标**: 引入 Pinia 统一状态管理
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 4.1 | 安装和配置 Pinia | P0 | 0.5h | 待开始 | spec-004-1.md |
+| 4.2 | 创建认证 store (auth) | P0 | 1.5h | 待开始 | spec-004-2.md |
+| 4.3 | 创建用户 store (user) | P0 | 1h | 待开始 | spec-004-3.md |
+| 4.4 | 创建知识库 store (knowledge) | P1 | 1.5h | 待开始 | spec-004-4.md |
+| 4.5 | 创建聊天 store (chat) | P1 | 1.5h | 待开始 | spec-004-5.md |
+| 4.6 | 状态持久化配置 | P1 | 1h | 待开始 | spec-004-6.md |
+
+#### 详细规格
+
+**4.2 认证 store**
+```javascript
+// apps/admin/src/stores/auth.js
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { authApi } from '@/services/auth'
+
+export const useAuthStore = defineStore('auth', () => {
+  // State
+  const token = ref(localStorage.getItem('token'))
+  const user = ref(null)
+  const roles = ref([])
+  
+  // Getters
+  const isAuthenticated = computed(() => !!token.value)
+  const isAdmin = computed(() => roles.value.some(r => r.code === 'ADMIN'))
+  
+  // Actions
+  const login = async (credentials) => {
+    const response = await authApi.login(credentials)
+    token.value = response.token
+    localStorage.setItem('token', response.token)
+    await fetchUserInfo()
+  }
+  
+  const logout = () => {
+    token.value = null
+    user.value = null
+    roles.value = []
+    localStorage.removeItem('token')
+  }
+  
+  const fetchUserInfo = async () => {
+    const userInfo = await authApi.getUserInfo()
+    user.value = userInfo
+    roles.value = userInfo.roles
+  }
+  
+  return {
+    token,
+    user,
+    roles,
+    isAuthenticated,
+    isAdmin,
+    login,
+    logout,
+    fetchUserInfo
+  }
+})
+```
+
+**验收标准**:
+- [ ] Pinia 配置正确
+- [ ] 认证状态管理正常
+- [ ] 状态持久化（页面刷新不丢失）
+- [ ] 多个 store 协同工作
+
+---
+
+## 第三阶段：管理端界面开发（第 4-6 天）
+
+### SPEC-005: 管理端核心页面
+
+**目标**: 完成管理端核心界面开发
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 5.1 | 主布局组件（Sidebar + Header） | P0 | 2h | 待开始 | spec-005-1.md |
+| 5.2 | 数据统计 Dashboard | P0 | 3h | 待开始 | spec-005-2.md |
+| 5.3 | 知识库管理页面 | P0 | 4h | 待开始 | spec-005-3.md |
+| 5.4 | 文档详情和编辑 | P0 | 3h | 待开始 | spec-005-4.md |
+| 5.5 | 用户管理页面 | P1 | 2h | 待开始 | spec-005-5.md |
+| 5.6 | 角色管理页面 | P1 | 2h | 待开始 | spec-005-6.md |
+
+#### 详细规格
+
+**5.2 Dashboard 数据统计**
+```vue
+<!-- apps/admin/src/views/Dashboard.vue -->
+<template>
+  <div class="dashboard">
+    <el-row :gutter="20">
+      <el-col :span="6">
+        <stat-card
+          title="用户数量"
+          :value="stats.userCount"
+          icon="user"
+          color="#667eea"
+        />
+      </el-col>
+      <el-col :span="6">
+        <stat-card
+          title="API 调用次数"
+          :value="stats.apiCallCount"
+          icon="api"
+          color="#f093fb"
+        />
+      </el-col>
+      <el-col :span="6">
+        <stat-card
+          title="知识库文档数"
+          :value="stats.documentCount"
+          icon="document"
+          color="#4facfe"
+        />
+      </el-col>
+      <el-col :span="6">
+        <stat-card
+          title="总字数"
+          :value="formatWordCount(stats.totalWordCount)"
+          icon="text"
+          color="#43e97b"
+        />
+      </el-col>
+    </el-row>
+  </div>
+</template>
+```
+
+**验收标准**:
+- [ ] 主布局响应式
+- [ ] Dashboard 数据正确显示
+- [ ] 知识库管理功能完整
+- [ ] 文档详情和编辑正常
+
+---
+
+## 第四阶段：客户端界面开发（第 7-8 天）
+
+### SPEC-006: 客户端核心页面
+
+**目标**: 完成客户端界面开发
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 6.1 | 游客页面（空白背景） | P0 | 1h | 待开始 | spec-006-1.md |
+| 6.2 | 登录/注册页面 | P0 | 2h | 待开始 | spec-006-2.md |
+| 6.3 | 用户中心页面 | P0 | 2h | 待开始 | spec-006-3.md |
+| 6.4 | 聊天窗口组件 | P0 | 4h | 待开始 | spec-006-4.md |
+| 6.5 | 会话管理功能 | P0 | 2h | 待开始 | spec-006-5.md |
+| 6.6 | 聊天记录展示 | P0 | 2h | 待开始 | spec-006-6.md |
+
+#### 详细规格
+
+**6.4 聊天窗口组件**
+```vue
+<!-- apps/client/src/components/ChatWindow.vue -->
+<template>
+  <div class="chat-window">
+    <!-- 标题栏 -->
+    <div class="chat-header">
+      <div class="header-left" @click="showHistory = true">
+        <icon-history />
+      </div>
+      <div class="header-title">智能客服</div>
+      <div class="header-right" @click="$emit('close')">
+        <icon-close />
+      </div>
+    </div>
+    
+    <!-- 消息展示区域 -->
+    <div class="chat-messages" ref="messagesContainer">
+      <div 
+        v-for="message in messages" 
+        :key="message.id"
+        class="message-item"
+        :class="message.sender === 'ai' ? 'message-ai' : 'message-user'"
+      >
+        <div class="message-bubble">
+          {{ message.content }}
+        </div>
+      </div>
+    </div>
+    
+    <!-- 输入区域 -->
+    <div class="chat-input-area">
+      <textarea 
+        v-model="inputMessage"
+        placeholder="请输入您的问题..."
+        @keydown.enter.exact.prevent="sendMessage"
+      />
+      <button @click="sendMessage">发送</button>
+    </div>
+  </div>
+</template>
+```
+
+**验收标准**:
+- [ ] 游客页面简洁
+- [ ] 登录注册功能正常
+- [ ] 聊天窗口 UI 美观
+- [ ] 消息发送接收正常
+- [ ] 会话管理完整
+
+---
+
+## 第五阶段：后端架构优化（第 9-10 天）
+
+### SPEC-007: 后端代码重构
+
+**目标**: 优化后端代码结构，添加 DTO/VO 层
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 7.1 | 创建 DTO 包结构 | P0 | 1h | 待开始 | spec-007-1.md |
+| 7.2 | 创建 VO 包结构 | P0 | 1h | 待开始 | spec-007-2.md |
+| 7.3 | 统一响应格式 | P0 | 1h | 待开始 | spec-007-3.md |
+| 7.4 | 全局异常处理 | P0 | 2h | 待开始 | spec-007-4.md |
+| 7.5 | 代码重构（Controller → Service） | P0 | 4h | 待开始 | spec-007-5.md |
+
+#### 详细规格
+
+**7.3 统一响应格式**
+```java
+// ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/dto/ApiResponse.java
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class ApiResponse<T> {
+    private boolean success;
+    private String code;
+    private String message;
+    private T data;
+    private Long timestamp;
+    
+    public static <T> ApiResponse<T> success(T data) {
+        return new ApiResponse<>(true, "200", "success", data, System.currentTimeMillis());
+    }
+    
+    public static <T> ApiResponse<T> error(String code, String message) {
+        return new ApiResponse<>(false, code, message, null, System.currentTimeMillis());
+    }
+}
+```
+
+**验收标准**:
+- [ ] DTO/VO 结构清晰
+- [ ] 统一响应格式
+- [ ] 全局异常处理正常
+- [ ] 代码分层合理
+
+---
+
+## 第六阶段：人工客服和系统配置（第 11-12 天）
+
+### SPEC-008: 人工客服功能
+
+**目标**: 实现完整的人工客服功能
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 8.1 | WebSocket 配置 | P0 | 2h | 待开始 | spec-008-1.md |
+| 8.2 | 人工客服请求接口 | P0 | 2h | 待开始 | spec-008-2.md |
+| 8.3 | 客服抢单功能 | P0 | 2h | 待开始 | spec-008-3.md |
+| 8.4 | 聊天记录合并展示 | P0 | 3h | 待开始 | spec-008-4.md |
+| 8.5 | 管理端人工客服页面 | P0 | 3h | 待开始 | spec-008-5.md |
+
+#### 详细规格
+
+**8.1 WebSocket 配置**
+```java
+// ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/config/WebSocketConfig.java
+@Configuration
+@EnableWebSocketMessageBroker
+public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+    
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry config) {
+        config.enableSimpleBroker("/topic", "/queue");
+        config.setApplicationDestinationPrefixes("/app");
+    }
+    
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws")
+                .setAllowedOriginPatterns("*")
+                .withSockJS();
+    }
+}
+```
+
+**验收标准**:
+- [ ] WebSocket 连接正常
+- [ ] 实时消息推送正常
+- [ ] 抢单功能正常
+- [ ] 聊天记录合并展示
+
+---
+
+### SPEC-009: 系统配置页面
+
+**目标**: 实现完整的系统配置管理
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 9.1 | 系统配置后端接口 | P0 | 3h | 待开始 | spec-009-1.md |
+| 9.2 | 数据库配置页面 | P0 | 2h | 待开始 | spec-009-2.md |
+| 9.3 | LLM 配置页面 | P0 | 2h | 待开始 | spec-009-3.md |
+| 9.4 | 嵌入模型配置页面 | P0 | 2h | 待开始 | spec-009-4.md |
+| 9.5 | 文档处理配置页面 | P0 | 2h | 待开始 | spec-009-5.md |
+| 9.6 | RAG 配置页面 | P0 | 2h | 待开始 | spec-009-6.md |
+| 9.7 | 配置热更新功能 | P1 | 2h | 待开始 | spec-009-7.md |
+
+**验收标准**:
+- [ ] 所有配置项可配置
+- [ ] 配置持久化到数据库
+- [ ] 配置热更新正常
+- [ ] 配置变更日志记录
+
+---
+
+## 第七阶段：测试和部署（第 13-14 天）
+
+### SPEC-010: 测试和部署
+
+**目标**: 完成系统测试和部署
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 10.1 | 单元测试编写 | P0 | 4h | 待开始 | spec-010-1.md |
+| 10.2 | 集成测试 | P0 | 3h | 待开始 | spec-010-2.md |
+| 10.3 | 性能测试 | P0 | 2h | 待开始 | spec-010-3.md |
+| 10.4 | Docker 部署配置 | P0 | 2h | 待开始 | spec-010-4.md |
+| 10.5 | 生产环境部署 | P0 | 2h | 待开始 | spec-010-5.md |
+| 10.6 | 用户验收测试 | P0 | 2h | 待开始 | spec-010-6.md |
+
+**验收标准**:
+- [ ] 单元测试覆盖率 > 80%
+- [ ] 集成测试通过
+- [ ] 性能测试达标
+- [ ] Docker 部署成功
+- [ ] 生产环境运行正常
+- [ ] 用户验收通过
+
+---
+
+## 里程碑和验收
+
+| 里程碑 | 时间 | 交付物 | 验收标准 |
+|--------|------|--------|---------|
+| Monorepo 搭建完成 | 第 1 天 | pnpm workspace 配置完成 | 管理端和客户端可独立运行 |
+| 数据库迁移完成 | 第 1 天 | PostgreSQL 正常运行 | 数据完整，连接正常 |
+| 前后端分离完成 | 第 3 天 | 独立的前端应用 | 路由独立，鉴权正常 |
+| 管理端上线 | 第 6 天 | 完整的管理端界面 | 功能完整，UI 统一 |
+| 客户端上线 | 第 8 天 | 完整的客户端界面 | 聊天功能正常 |
+| 后端重构完成 | 第 10 天 | 优化后的后端代码 | 代码分层合理，异常处理完善 |
+| 人工客服完成 | 第 12 天 | WebSocket 实时推送 | 抢单功能正常 |
+| 系统配置完成 | 第 12 天 | 完整配置管理 | 热更新正常 |
+| 整体上线 | 第 14 天 | 完整系统 | 所有功能验收通过 |
+
+---
+
+## 风险管理
+
+| 风险 | 概率 | 影响 | 应对措施 |
+|------|------|------|---------|
+| Monorepo 复杂度高 | 中 | 中 | 分步实施，提供示例 |
+| 数据迁移失败 | 低 | 高 | 完整备份，回滚方案 |
+| WebSocket 兼容性问题 | 中 | 中 | 降级方案（HTTP 轮询） |
+| 性能不达标 | 中 | 高 | 性能优化，缓存策略 |
+
+---
+
+**文档维护**:
+- 每日更新任务状态
+- 完成后标记实际完成时间
+- 记录遇到的问题和解决方案
+
+**下一步行动**:
+1. 开始 SPEC-001: Monorepo 基础架构搭建
+2. 创建第一个 Spec 文件：spec-001-1.md
