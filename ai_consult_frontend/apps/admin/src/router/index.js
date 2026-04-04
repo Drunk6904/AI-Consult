@@ -84,7 +84,15 @@ router.beforeEach(async (to, from, next) => {
   if (to.meta.requiresAuth && token) {
     // 如果没有用户信息，先获取
     if (!authStore.user) {
-      await authStore.fetchUserInfo()
+      try {
+        await authStore.fetchUserInfo()
+      } catch (err) {
+        // Token 无效，清除并跳转到登录页
+        localStorage.removeItem('token')
+        ElMessage.error('登录已过期，请重新登录')
+        next('/login')
+        return
+      }
     }
     
     // 检查是否需要管理员权限

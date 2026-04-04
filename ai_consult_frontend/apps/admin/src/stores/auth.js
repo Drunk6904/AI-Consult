@@ -14,9 +14,10 @@ export const useAuthStore = defineStore('auth', () => {
   // Getters
   const isAuthenticated = computed(() => !!token.value)
   const isAdmin = computed(() => {
-    return roles.value.some(r => r.code === 'ADMIN')
+    // 检查是否有 ADMIN 或 SUPER_ADMIN 角色
+    return roles.value.some(r => r.code === 'ADMIN' || r.code === 'SUPER_ADMIN')
   })
-  
+
   const hasPermission = computed(() => (permissionCode) => {
     if (isAdmin.value) return true
     return permissions.value.some(p => p.code === permissionCode)
@@ -26,18 +27,30 @@ export const useAuthStore = defineStore('auth', () => {
   const login = async (credentials) => {
     loading.value = true
     error.value = null
-    
+
     try {
       const response = await authApi.login(credentials)
-      token.value = response.data.token
-      localStorage.setItem('token', response.data.token)
-      
+      console.log('登录响应:', response)
+      console.log('response.data:', response.data)
+
+      // 后端返回的格式可能是 response.data 或者 response.data.data
+      const responseData = response.data || response
+      const loginToken = responseData.token || responseData.data?.token
+
+      if (!loginToken) {
+        throw new Error('登录响应中未找到 token')
+      }
+
+      token.value = loginToken
+      localStorage.setItem('token', loginToken)
+
       // 获取用户信息
       await fetchUserInfo()
-      
+
       return { success: true }
     } catch (err) {
-      error.value = err.response?.data?.message || '登录失败'
+      console.error('登录错误:', err)
+      error.value = err.response?.data?.message || err.message || '登录失败'
       return { success: false, error: error.value }
     } finally {
       loading.value = false
@@ -60,12 +73,17 @@ export const useAuthStore = defineStore('auth', () => {
 
   const fetchUserInfo = async () => {
     if (!token.value) return
-    
+
     try {
       const userInfo = await authApi.getCurrentUser()
-      user.value = userInfo.data
-      roles.value = userInfo.data.roles || []
-      permissions.value = userInfo.data.permissions || []
+      console.log('用户信息响应:', userInfo)
+      console.log('userInfo.data:', userInfo?.data)
+
+      // 后端直接返回数据，没有嵌套在 data 中
+      const userData = userInfo || userInfo?.data
+      user.value = userData
+      roles.value = userData?.roles || []
+      permissions.value = userData?.permissions || []
     } catch (err) {
       console.error('Fetch user info error:', err)
       // Token 无效，清除本地存储
@@ -95,12 +113,12 @@ export const useAuthStore = defineStore('auth', () => {
     permissions,
     loading,
     error,
-    
+
     // Getters
     isAuthenticated,
     isAdmin,
     hasPermission,
-    
+
     // Actions
     login,
     logout,

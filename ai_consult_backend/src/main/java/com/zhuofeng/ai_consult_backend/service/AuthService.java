@@ -59,4 +59,8 @@ public class AuthService {
 
         return user;
     }
+    
+    public java.util.Optional<User> findByUsername(String username) {
+        return userRepository.findByUsername(username);
+    }
 }
