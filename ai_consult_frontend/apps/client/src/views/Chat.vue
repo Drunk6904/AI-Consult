@@ -260,20 +260,23 @@ const loadExistingSession = async (recordId) => {
 // 订阅客服消息
 const subscribeToAgentMessages = () => {
   if (!wsService.isConnected()) {
-    wsService.connect()
+    wsService.connect(authStore.token)
   }
   
-  // 订阅转接请求状态更新
-  wsService.subscribe(`/user/queue/transfer-status`, (message) => {
-    const data = JSON.parse(message.body)
-    console.log('[Chat] 收到转接状态更新:', data)
+  // 订阅用户服务通知频道
+  wsService.subscribeToUserQueue(authStore.user?.id, (message) => {
+    console.log('[Chat] 收到服务通知:', message)
     
-    if (data.recordId && data.status === 1) {
+    if (message.type === 'agent_assigned') {
       // 客服已接单
       chatStore.stopWaitingForAgent()
       chatStore.addSystemMessage('客服已接入，请开始沟通')
       chatStore.switchSessionMode('human')
       ElMessage.success('客服已接入')
+    } else if (message.type === 'session_completed') {
+      // 会话已结束
+      chatStore.stopWaitingForAgent()
+      ElMessage.info('会话已结束')
     }
   })
 }

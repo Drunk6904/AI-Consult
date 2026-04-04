@@ -1,5 +1,146 @@
 # AI 工作记录
 
+## 2026-04-04 第 11 天：转接人工客服流程修复
+
+### 任务 1: 修复转接人工客服流程和 WebSocket 通知频道
+
+#### 工作目标
+统一 WebSocket 通知频道，确保前后端通信正常，修复转接人工客服流程中的问题。
+
+#### 问题分析
+
+**1. WebSocket 通知频道不统一**
+- 后端发送通知使用了不同的频道模式
+- CustomerServiceController 使用 `/user/{userId}/queue/transfer-status`
+- CustomerServiceService 使用 `/user/{userId}/queue/service`
+- 前端订阅逻辑分散，没有统一管理
+
+**2. 消息发送频道混乱**
+- WebSocketController 发送消息到多个频道：
+  - `/topic/agent/{agentId}/messages` (客服个人频道)
+  - `/user/{userId}/queue/messages` (用户个人队列)
+  - `/topic/chat/{recordId}/messages` (聊天会话公共频道)
+- 导致消息重复接收和频道订阅混乱
+
+**3. 前端订阅逻辑不一致**
+- 客户端 Chat.vue 使用 `wsService.subscribe()` 直接订阅
+- CustomerServiceChat.vue 使用 `wsService.subscribeToUserQueue()` 订阅
+- 管理端和客户端的 WebSocket 服务实现不完全一致
+
+#### 完成内容
+
+**1. 后端 WebSocketController 修复**
+文件：`ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/controller/WebSocketController.java`
+
+修改内容：
+- 移除了发送到个人频道的逻辑
+- 统一只发送到聊天会话公共频道 `/topic/chat/{recordId}/messages`
+- 简化了消息发送逻辑，避免重复发送
+
+```java
+// 修复前
+messagingTemplate.convertAndSend(receiverChannel, (Object) response);
+messagingTemplate.convertAndSend("/topic/chat/" + recordId + "/messages", (Object) response);
+
+// 修复后
+messagingTemplate.convertAndSend("/topic/chat/" + recordId + "/messages", (Object) response);
+```
+
+**2. 后端 CustomerServiceController 修复**
+文件：`ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/controller/CustomerServiceController.java`
+
+修改内容：
+- 统一使用 `/user/{userId}/queue/service` 频道发送通知
+- 修改消息类型从 `agent_accepted` 改为 `agent_assigned`
+- 添加了 `hasAiHistory` 字段，告知前端是否有 AI 历史记录
+
+```java
+// 修复前
+messagingTemplate.convertAndSendToUser(
+    record.getUserId().toString(),
+    "queue/transfer-status",
+    Map.of("type", "agent_accepted", "recordId", recordId, "status", 1, "agentId", agentId)
+);
+
+// 修复后
+messagingTemplate.convertAndSend(
+    "/user/" + record.getUserId() + "/queue/service",
+    Map.of("type", "agent_assigned", "recordId", recordId, "agentId", agentId, "hasAiHistory", ...)
+);
+```
+
+**3. 前端 WebSocket 服务优化**
+文件：`ai_consult_frontend/apps/client/src/services/websocket.js`
+
+修改内容：
+- 添加了日志输出，方便调试
+- 确保所有订阅方法都返回正确的频道信息
+
+**4. 前端 Chat.vue 修复**
+文件：`ai_consult_frontend/apps/client/src/views/Chat.vue`
+
+修改内容：
+- 使用 `wsService.subscribeToUserQueue()` 替代直接订阅
+- 添加了 `session_completed` 事件处理
+- 修复了 WebSocket 连接时传递 token
+
+```javascript
+// 修复前
+wsService.subscribe(`/user/queue/transfer-status`, (message) => {
+  const data = JSON.parse(message.body)
+  if (data.recordId && data.status === 1) { ... }
+})
+
+// 修复后
+wsService.subscribeToUserQueue(authStore.user?.id, (message) => {
+  if (message.type === 'agent_assigned') { ... }
+  else if (message.type === 'session_completed') { ... }
+})
+```
+
+#### 统一的 WebSocket 频道规范
+
+**消息频道**：
+- 聊天消息：`/topic/chat/{recordId}/messages` - 所有聊天消息都发送到此频道
+- 用户服务通知：`/user/{userId}/queue/service` - 用于发送客服接单、会话结束等通知
+- 客服请求通知：`/topic/agent/requests` - 用于通知所有在线客服有新请求
+
+**消息类型**：
+- `agent_assigned` - 客服已接单
+- `session_completed` - 会话已结束
+- `new_request` - 新的客服请求
+- `request_grabbed` - 请求已被抢单
+
+#### 技术改进
+
+1. **统一频道管理**
+   - 所有聊天消息统一使用 `/topic/chat/{recordId}/messages`
+   - 用户通知统一使用 `/user/{userId}/queue/service`
+   - 避免了频道混乱导致的消息重复或丢失
+
+2. **简化消息发送逻辑**
+   - WebSocketController 只发送到一个公共频道
+   - 减少了不必要的消息复制和发送
+
+3. **增强前端订阅管理**
+   - 使用 wsService 提供的统一方法订阅
+   - 添加了详细的日志输出，方便调试
+
+4. **完善事件处理**
+   - 支持 `agent_assigned` 和 `session_completed` 事件
+   - 前端可以正确处理各种通知类型
+
+#### 验收标准
+
+- [ ] 用户请求人工客服后能收到客服接单通知
+- [ ] 客服抢单后用户能正确显示"客服已接入"
+- [ ] 聊天消息能正确发送到 `/topic/chat/{recordId}/messages` 频道
+- [ ] 用户和客服能正常收发消息
+- [ ] 会话结束时用户能收到通知
+- [ ] WebSocket 连接和订阅日志清晰可查
+
+---
+
 ## 2026-04-04 第 10 天：知识库和 WebSocket 模块测试
 
 ### 任务 1: 创建知识库模块完整测试

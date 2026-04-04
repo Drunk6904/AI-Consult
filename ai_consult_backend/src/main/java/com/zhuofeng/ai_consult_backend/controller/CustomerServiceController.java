@@ -109,14 +109,13 @@ public class CustomerServiceController {
             
             // 发送 WebSocket 通知给用户
             if (messagingTemplate != null) {
-                messagingTemplate.convertAndSendToUser(
-                    record.getUserId().toString(),
-                    "queue/transfer-status",
+                messagingTemplate.convertAndSend(
+                    "/user/" + record.getUserId() + "/queue/service",
                     Map.of(
-                        "type", "agent_accepted",
+                        "type", "agent_assigned",
                         "recordId", recordId,
-                        "status", 1,
-                        "agentId", agentId
+                        "agentId", agentId,
+                        "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty()
                     )
                 );
             }

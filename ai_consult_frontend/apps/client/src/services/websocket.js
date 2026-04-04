@@ -71,6 +71,7 @@ export const wsService = {
         callback(JSON.parse(message.body))
       })
       subscriptions.set(destination, subscription)
+      console.log('订阅用户消息队列:', destination)
     }
   },
 

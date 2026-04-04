@@ -60,20 +60,17 @@ public class WebSocketController {
 
             TransferRecord record = recordOpt.get();
             Long receiverId;
-            String receiverChannel;
 
             if ("user".equals(senderType)) {
                 receiverId = record.getToAgentId();
-                receiverChannel = "/topic/agent/" + receiverId + "/messages";
             } else {
                 receiverId = record.getUserId();
-                receiverChannel = "/user/" + receiverId + "/queue/messages";
             }
 
-            System.out.println("receiverId: " + receiverId + ", receiverChannel: " + receiverChannel);
+            System.out.println("receiverId: " + receiverId);
 
             if (receiverId == null) {
-                System.out.println("receiverId为null，无法发送");
+                System.out.println("receiverId 为 null，无法发送");
                 return;
             }
 
@@ -89,8 +86,7 @@ public class WebSocketController {
             response.put("messageType", "text");
             response.put("createdAt", savedMessage.getCreatedAt().toString());
 
-            System.out.println("发送消息到频道: " + receiverChannel);
-            messagingTemplate.convertAndSend(receiverChannel, (Object) response);
+            System.out.println("发送消息到聊天频道：/topic/chat/" + recordId + "/messages");
             messagingTemplate.convertAndSend("/topic/chat/" + recordId + "/messages", (Object) response);
             System.out.println("消息发送完成");
 
