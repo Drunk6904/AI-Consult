@@ -58,9 +58,9 @@ export const wsService = {
     }
   },
 
-  subscribeToUserMessages(callback) {
+  subscribeToUserMessages(userId, callback) {
     if (stompClient && stompClient.connected) {
-      stompClient.subscribe('/user/queue/messages', (message) => {
+      stompClient.subscribe(`/user/${userId}/queue/messages`, (message) => {
         callback(JSON.parse(message.body))
       })
     }
@@ -91,13 +91,14 @@ export const wsService = {
     }
   },
 
-  sendChatMessage(recordId, content, senderType) {
+  sendChatMessage(recordId, content, senderType, senderId) {
     if (stompClient && stompClient.connected) {
       stompClient.publish({
         destination: `/app/chat/send/${recordId}`,
         body: JSON.stringify({
           content,
-          senderType
+          senderType,
+          senderId
         })
       })
     }

@@ -47,6 +47,15 @@
         <span>已转接至人工客服</span>
       </div>
 
+      <!-- 系统消息 -->
+      <div
+        v-for="message in chatMessages.filter(m => m.messageType === 'system')"
+        :key="'sys-' + message.id"
+        class="system-message"
+      >
+        <span class="system-bubble">{{ message.content }}</span>
+      </div>
+
       <!-- 人工客服消息 -->
       <div
         v-for="message in chatMessages"
@@ -73,6 +82,18 @@
       <!-- 会话结束提示 -->
       <div v-if="sessionEnded" class="session-ended-notice">
         <span>会话已结束，如需帮助请重新申请人工客服</span>
+      </div>
+
+      <!-- 等待客服接入 -->
+      <div v-if="isWaiting" class="waiting-state">
+        <div class="waiting-content">
+          <el-icon class="waiting-icon"><Loading /></el-icon>
+          <p>正在等待客服接入...</p>
+          <p class="waiting-tip">请稍候，客服人员将很快为您服务</p>
+          <el-button type="primary" @click="checkWaitingStatus" :loading="checkingStatus">
+            刷新状态
+          </el-button>
+        </div>
       </div>
     </div>
 
@@ -111,7 +132,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ArrowLeft, Service, Promotion, ChatRound } from '@element-plus/icons-vue'
+import { ArrowLeft, Service, Promotion, ChatRound, Loading } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { wsService } from '@/services/websocket'
 import { customerServiceChatApi } from '@/services/customerServiceChat'
@@ -130,6 +151,9 @@ const isConnected = ref(false)
 const sending = ref(false)
 const sessionEnded = ref(false)
 const messagesContainer = ref(null)
+const isWaiting = ref(false)
+const waitingRecordId = ref(null)
+const checkingStatus = ref(false)
 
 // 从路由参数获取 recordId
 const initFromRoute = () => {
@@ -147,7 +171,9 @@ const initFromRoute = () => {
 const loadLatestRecord = async () => {
   try {
     const response = await customerServiceChatApi.getUserRecords()
-    if (response.success && response.data && response.data.length > 0) {
+    console.log('[CustomerServiceChat] getUserRecords 返回:', response)
+
+    if (response && response.code === 200 && response.data && response.data.length > 0) {
       // 找到最新的已接单记录
       const latestRecord = response.data.find(r => r.status === 1 && r.toAgentId)
       if (latestRecord) {
@@ -155,15 +181,24 @@ const loadLatestRecord = async () => {
         currentAgent.value = { id: latestRecord.toAgentId }
         loadChatHistory()
       } else {
+        // 检查是否有待处理的请求（状态为0）
+        const pendingRecord = response.data.find(r => r.status === 0)
+        if (pendingRecord) {
+          // 进入等待状态
+          waitingRecordId.value = pendingRecord.id
+          isWaiting.value = true
+          return
+        }
         ElMessage.warning('暂无进行中的客服会话')
         goBack()
       }
     } else {
+      console.log('[CustomerServiceChat] 没有记录或响应格式不对')
       ElMessage.warning('暂无客服记录')
       goBack()
     }
   } catch (err) {
-    console.error('加载记录失败:', err)
+    console.error('[CustomerServiceChat] 加载记录失败:', err)
     ElMessage.error('加载会话失败')
   }
 }
@@ -174,10 +209,17 @@ const loadChatHistory = async () => {
 
   try {
     const response = await customerServiceChatApi.getChatHistory(recordId.value)
-    if (response.success) {
+    if (response && response.code === 200) {
       chatMessages.value = response.data.messages || []
-      // 这里可以加载AI历史记录
-      // aiHistory.value = response.data.aiHistory || []
+      // 解析并加载AI历史记录
+      if (response.data.aiHistory) {
+        try {
+          aiHistory.value = JSON.parse(response.data.aiHistory)
+        } catch (e) {
+          console.error('解析AI历史记录失败:', e)
+          aiHistory.value = []
+        }
+      }
       nextTick(() => {
         scrollToBottom()
       })
@@ -200,22 +242,25 @@ const connectWebSocket = async () => {
     isConnected.value = true
 
     // 订阅用户消息队列
-    wsService.subscribeToUserMessages((message) => {
+    wsService.subscribeToUserMessages(authStore.user?.id, (message) => {
       handleIncomingMessage(message)
     })
 
-    // 订阅会话消息频道
-    if (recordId.value) {
-      wsService.subscribeToChatMessages(recordId.value, (message) => {
-        handleIncomingMessage(message)
-      })
-    }
-
-    // 订阅用户专属服务通知
+    // 订阅用户专属服务通知（用于接收客服接单通知）
     wsService.subscribeToUserQueue(authStore.user?.id, (message) => {
+      console.log('收到服务通知:', message)
       if (message.type === 'agent_assigned') {
+        // 客服已接单，更新状态并加载聊天
+        recordId.value = waitingRecordId.value || message.recordId
         currentAgent.value = { id: message.agentId }
+        isWaiting.value = false
+        waitingRecordId.value = null
         ElMessage.success('客服已接入')
+        // 订阅聊天消息频道
+        wsService.subscribeToChatMessages(recordId.value, (msg) => {
+          handleIncomingMessage(msg)
+        })
+        loadChatHistory()
       } else if (message.type === 'session_completed') {
         sessionEnded.value = true
         ElMessage.info('会话已结束')
@@ -255,7 +300,7 @@ const sendMessage = async () => {
 
   try {
     // 通过 WebSocket 发送消息
-    wsService.sendChatMessage(recordId.value, content, 'user')
+    wsService.sendChatMessage(recordId.value, content, 'user', authStore.user?.id)
 
     // 同时通过 HTTP 发送确保消息保存
     await customerServiceChatApi.sendMessage(recordId.value, content, 'user')
@@ -279,6 +324,34 @@ const goBack = () => {
 const scrollToBottom = () => {
   if (messagesContainer.value) {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  }
+}
+
+// 检查等待状态
+const checkWaitingStatus = async () => {
+  if (!waitingRecordId.value) return
+
+  checkingStatus.value = true
+  try {
+    const response = await customerServiceChatApi.getUserRecords()
+    if (response.success && response.data && response.data.length > 0) {
+      const record = response.data.find(r => r.id === waitingRecordId.value)
+      if (record && record.status === 1 && record.toAgentId) {
+        recordId.value = record.id
+        currentAgent.value = { id: record.toAgentId }
+        isWaiting.value = false
+        waitingRecordId.value = null
+        ElMessage.success('客服已接入')
+        loadChatHistory()
+      } else if (!record) {
+        ElMessage.warning('会话已取消')
+        goBack()
+      }
+    }
+  } catch (err) {
+    console.error('检查状态失败:', err)
+  } finally {
+    checkingStatus.value = false
   }
 }
 
@@ -462,5 +535,55 @@ onUnmounted(() => {
   border-top: 1px solid #e0e0e0;
   display: flex;
   justify-content: center;
+}
+
+.system-message {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
+
+.system-bubble {
+  background-color: #e8e8e8;
+  color: #909399;
+  padding: 6px 16px;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.waiting-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  padding: 40px 20px;
+}
+
+.waiting-content {
+  text-align: center;
+}
+
+.waiting-icon {
+  font-size: 48px;
+  color: #409eff;
+  margin-bottom: 16px;
+  animation: rotate 2s linear infinite;
+}
+
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.waiting-content p {
+  margin: 8px 0;
+  color: #606266;
+}
+
+.waiting-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 20px;
 }
 </style>

@@ -31,42 +31,42 @@ export const customerServiceChatApi = {
       recordId,
       content,
       senderType
-    })
+    }).then(res => res.data)
   },
 
   /**
    * 获取聊天记录
    */
   getChatHistory(recordId) {
-    return apiClient.get(`/history/${recordId}`)
+    return apiClient.get(`/history/${recordId}`).then(res => res.data)
   },
 
   /**
    * 结束会话
    */
   completeRequest(recordId) {
-    return apiClient.post(`/complete/${recordId}`)
+    return apiClient.post(`/complete/${recordId}`).then(res => res.data)
   },
 
   /**
    * 标记消息为已读
    */
   markAsRead(messageId) {
-    return apiClient.post(`/read/${messageId}`)
+    return apiClient.post(`/read/${messageId}`).then(res => res.data)
   },
 
   /**
    * 标记所有消息为已读
    */
   markAllAsRead(recordId) {
-    return apiClient.post(`/read-all/${recordId}`)
+    return apiClient.post(`/read-all/${recordId}`).then(res => res.data)
   },
 
   /**
    * 获取用户的转接记录
    */
   getUserRecords() {
-    return apiClient.get('/records')
+    return apiClient.get('/records').then(res => res.data)
   }
 }
 

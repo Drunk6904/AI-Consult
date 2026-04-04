@@ -10,25 +10,28 @@ public class TransferRecord {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
+
     @Column(name = "user_id", nullable = false)
     private Long userId;
-    
+
     @Column(name = "from_agent_id")
     private Long fromAgentId;
-    
+
     @Column(name = "to_agent_id")
     private Long toAgentId;
-    
+
     @Column(name = "reason", length = 500)
     private String reason;
-    
+
     @Column(name = "status", nullable = false)
     private Integer status;  // 0:待处理，1:已处理，2:已拒绝
-    
+
+    @Column(name = "ai_history", columnDefinition = "TEXT")
+    private String aiHistory;  // JSON格式的AI对话历史
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
-    
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
     
@@ -59,4 +62,6 @@ public class TransferRecord {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public String getAiHistory() { return aiHistory; }
+    public void setAiHistory(String aiHistory) { this.aiHistory = aiHistory; }
 }

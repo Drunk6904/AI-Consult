@@ -32,12 +32,29 @@ public class WebSocketController {
                            @Payload Map<String, Object> messagePayload,
                            Principal principal) {
         try {
+            System.out.println("========== WebSocket 收到消息 ==========");
+            System.out.println("recordId: " + recordId);
+            System.out.println("messagePayload: " + messagePayload);
+            System.out.println("principal: " + (principal != null ? principal.getName() : "null"));
+
             String content = (String) messagePayload.get("content");
             String senderType = (String) messagePayload.get("senderType");
-            Long senderId = Long.valueOf(principal.getName());
+            Long senderId;
+            Object senderIdObj = messagePayload.get("senderId");
+            if (senderIdObj != null) {
+                senderId = Long.valueOf(senderIdObj.toString());
+            } else if (principal != null) {
+                senderId = Long.valueOf(principal.getName());
+            } else {
+                System.out.println("无法获取senderId");
+                return;
+            }
+
+            System.out.println("senderId: " + senderId + ", senderType: " + senderType);
 
             Optional<TransferRecord> recordOpt = messageService.getTransferRecord(recordId);
             if (recordOpt.isEmpty()) {
+                System.out.println("TransferRecord不存在: " + recordId);
                 return;
             }
 
@@ -53,7 +70,10 @@ public class WebSocketController {
                 receiverChannel = "/user/" + receiverId + "/queue/messages";
             }
 
+            System.out.println("receiverId: " + receiverId + ", receiverChannel: " + receiverChannel);
+
             if (receiverId == null) {
+                System.out.println("receiverId为null，无法发送");
                 return;
             }
 
@@ -69,8 +89,10 @@ public class WebSocketController {
             response.put("messageType", "text");
             response.put("createdAt", savedMessage.getCreatedAt().toString());
 
+            System.out.println("发送消息到频道: " + receiverChannel);
             messagingTemplate.convertAndSend(receiverChannel, (Object) response);
             messagingTemplate.convertAndSend("/topic/chat/" + recordId + "/messages", (Object) response);
+            System.out.println("消息发送完成");
 
         } catch (Exception e) {
             e.printStackTrace();

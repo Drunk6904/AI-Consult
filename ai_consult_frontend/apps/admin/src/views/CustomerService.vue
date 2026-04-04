@@ -105,6 +105,15 @@
               <span>用户已转接至人工客服</span>
             </div>
 
+            <!-- 系统消息 -->
+            <div
+              v-for="message in chatMessages.filter(m => m.messageType === 'system')"
+              :key="'sys-' + message.id"
+              class="system-message"
+            >
+              <span class="system-bubble">{{ message.content }}</span>
+            </div>
+
             <!-- 人工客服消息 -->
             <div
               v-for="message in chatMessages"
@@ -244,6 +253,15 @@ const loadChatHistory = async (recordId) => {
     const response = await customerServiceApi.getChatHistory(recordId)
     if (response && response.code === 200) {
       chatMessages.value = response.data.messages || []
+      // 解析并加载AI历史记录
+      if (response.data.aiHistory) {
+        try {
+          aiHistory.value = JSON.parse(response.data.aiHistory)
+        } catch (e) {
+          console.error('解析AI历史记录失败:', e)
+          aiHistory.value = []
+        }
+      }
     }
   } catch (err) {
     console.error('加载聊天记录失败:', err)
@@ -260,7 +278,8 @@ const sendMessage = async () => {
     wsService.sendChatMessage(
       currentRequest.value.id,
       inputMessage.value,
-      'agent'
+      'agent',
+      authStore.user?.id
     )
 
     // 同时通过 HTTP 发送确保消息保存
@@ -629,5 +648,20 @@ onUnmounted(() => {
 
 .chat-input-area :deep(.el-textarea__inner) {
   flex: 1;
+}
+
+.system-message {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
+
+.system-bubble {
+  background-color: #e8e8e8;
+  color: #909399;
+  padding: 6px 16px;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: center;
 }
 </style>

@@ -24,10 +24,11 @@ public class CustomerServiceService {
     /**
      * 请求人工客服
      */
-    public TransferRecord requestAgent(Long userId, String reason) {
+    public TransferRecord requestAgent(Long userId, String reason, String aiHistory) {
         TransferRecord record = new TransferRecord();
         record.setUserId(userId);
         record.setReason(reason);
+        record.setAiHistory(aiHistory);
         record.setStatus(0); // 待处理
 
         TransferRecord saved = transferRecordRepository.save(record);
@@ -37,7 +38,8 @@ public class CustomerServiceService {
                 "type", "new_request",
                 "recordId", saved.getId(),
                 "userId", userId,
-                "reason", reason));
+                "reason", reason,
+                "hasAiHistory", aiHistory != null && !aiHistory.isEmpty()));
 
         return saved;
     }
@@ -64,7 +66,8 @@ public class CustomerServiceService {
         messagingTemplate.convertAndSend("/user/" + record.getUserId() + "/queue/service", (Object) Map.of(
                 "type", "agent_assigned",
                 "agentId", agentId,
-                "recordId", recordId));
+                "recordId", recordId,
+                "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty()));
 
         messagingTemplate.convertAndSend("/topic/agent/requests", (Object) Map.of(
                 "type", "request_grabbed",

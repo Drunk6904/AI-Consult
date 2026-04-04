@@ -40,7 +40,7 @@ export const customerServiceApi = {
   /**
    * 请求人工客服
    */
-  async requestAgent(reason) {
+  async requestAgent(reason, aiHistory = null) {
     const token = localStorage.getItem('token')
     console.log('====== [CustomerService.requestAgent] ======')
     console.log('调用时间:', new Date().toLocaleTimeString())
@@ -48,11 +48,12 @@ export const customerServiceApi = {
     console.log('Token 存在:', !!token)
     console.log('Token 值:', token ? token.substring(0, 20) + '...' : 'null')
     console.log('请求参数 reason:', reason)
+    console.log('AI历史记录:', aiHistory ? '有' : '无')
     console.log('===========================================')
-    
+
     try {
       console.log('开始发送 POST 请求...')
-      const response = await apiClient.post('/request', { reason })
+      const response = await apiClient.post('/request', { reason, aiHistory })
       console.log('✓ 请求成功:', response.data)
       return response.data
     } catch (error) {

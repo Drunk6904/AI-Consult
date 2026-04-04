@@ -37,12 +37,13 @@ public class CustomerServiceController {
     @PostMapping("/request")
     public ResponseEntity<ApiResponse<?>> requestAgent(
             Authentication authentication,
-            @RequestBody Map<String, String> request) {
+            @RequestBody Map<String, Object> request) {
         try {
             Long userId = getUserId(authentication);
-            String reason = request.get("reason");
-            
-            TransferRecord record = customerServiceService.requestAgent(userId, reason);
+            String reason = (String) request.get("reason");
+            String aiHistory = request.get("aiHistory") != null ? request.get("aiHistory").toString() : null;
+
+            TransferRecord record = customerServiceService.requestAgent(userId, reason, aiHistory);
             return ResponseEntity.ok(ApiResponse.success("请求已发送，等待客服接单", record));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
@@ -59,6 +60,10 @@ public class CustomerServiceController {
         try {
             Long agentId = getUserId(authentication);
             TransferRecord record = customerServiceService.grabRequest(recordId, agentId);
+
+            // 保存系统消息：客服已接入
+            messageService.saveMessage(recordId, 0L, record.getUserId(), "客服已接入，请开始沟通", "system", "system");
+
             return ResponseEntity.ok(ApiResponse.success("抢单成功", record));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
@@ -138,11 +143,15 @@ public class CustomerServiceController {
         try {
             Long userId = getUserId(authentication);
             List<CustomerServiceMessage> messages = messageService.getMessagesByRecordId(recordId);
-            
+            TransferRecord record = messageService.getTransferRecord(recordId).orElse(null);
+
             Map<String, Object> result = new HashMap<>();
             result.put("messages", messages);
             result.put("unreadCount", messageService.getUnreadCount(recordId, userId));
-            
+            if (record != null && record.getAiHistory() != null && !record.getAiHistory().isEmpty()) {
+                result.put("aiHistory", record.getAiHistory());
+            }
+
             return ResponseEntity.ok(ApiResponse.success(result));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
@@ -159,6 +168,10 @@ public class CustomerServiceController {
         try {
             Long agentId = getUserId(authentication);
             TransferRecord record = customerServiceService.completeRequest(recordId, agentId);
+
+            // 保存系统消息：会话已结束
+            messageService.saveMessage(recordId, 0L, record.getUserId(), "会话已结束，感谢您的咨询", "system", "system");
+
             return ResponseEntity.ok(ApiResponse.success("会话已结束", record));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));

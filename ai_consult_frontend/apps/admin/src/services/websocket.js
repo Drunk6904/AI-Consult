@@ -91,13 +91,14 @@ export const wsService = {
     }
   },
 
-  sendChatMessage(recordId, content, senderType) {
+  sendChatMessage(recordId, content, senderType, senderId) {
     if (stompClient && stompClient.connected) {
       stompClient.publish({
         destination: `/app/chat/send/${recordId}`,
         body: JSON.stringify({
           content,
-          senderType
+          senderType,
+          senderId
         })
       })
     }

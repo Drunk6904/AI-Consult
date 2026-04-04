@@ -64,8 +64,9 @@
           placeholder="请输入您的问题..."
           @keydown.enter.exact.prevent="sendMessage"
           resize="none"
+          :disabled="isHumanServiceMode"
         />
-        <el-button type="primary" @click="sendMessage" :loading="loading" :disabled="!inputMessage.trim()">
+        <el-button type="primary" @click="sendMessage" :loading="loading" :disabled="!inputMessage.trim() || isHumanServiceMode">
           <el-icon><Promotion /></el-icon>
           发送
         </el-button>
@@ -124,25 +125,29 @@ const inputMessage = ref('')
 const loading = ref(false)
 const showHistory = ref(false)
 const messagesContainer = ref(null)
+const isHumanServiceMode = ref(false)
 
 // 转人工客服
 const transferToAgent = async () => {
-  console.log('[Chat] 点击转人工客服按钮')
-  console.log('[Chat] 当前认证状态:', isAuthenticated.value)
-  console.log('[Chat] authStore.isAuthenticated:', authStore.isAuthenticated)
-  console.log('[Chat] authStore.token:', authStore.token)
-  
-  // 检查用户是否已登录
+  console.log('========== [Chat] 转人工客服开始 ==========')
+  console.log('[Chat] 1. 点击转人工客服按钮')
+  console.log('[Chat] 2. 当前认证状态 isAuthenticated:', isAuthenticated.value)
+  console.log('[Chat] 3. authStore.isAuthenticated:', authStore.isAuthenticated)
+  console.log('[Chat] 4. authStore.token 存在:', !!authStore.token)
+  console.log('[Chat] 5. authStore:', JSON.stringify(authStore))
+
   if (!isAuthenticated.value) {
-    console.log('[Chat] 用户未登录，跳转到登录页面')
+    console.log('[Chat] 6. 用户未登录，跳转到登录页面')
     ElMessage.warning('请先登录后再转接人工客服')
     router.push('/login')
+    console.log('[Chat] 7. 跳转完成')
     return
   }
-  
-  console.log('[Chat] 用户已登录，继续转人工流程')
-  
+
+  console.log('[Chat] 8. 用户已登录，继续转人工流程')
+
   try {
+    console.log('[Chat] 9. 显示确认对话框')
     await ElMessageBox.confirm(
       '确定要转接人工客服吗？当前 AI 对话将会暂停。',
       '转人工客服',
@@ -152,21 +157,35 @@ const transferToAgent = async () => {
         type: 'info'
       }
     )
-    
-    // 先发送请求
-    const result = await customerServiceApi.requestAgent('需要人工客服帮助')
+    console.log('[Chat] 10. 用户点击了确定')
+
+    const aiHistory = JSON.stringify(messages.value)
+    console.log('[Chat] 11. AI历史记录:', aiHistory ? '有' : '无')
+    console.log('[Chat] 12. 准备调用 requestAgent API...')
+
+    const result = await customerServiceApi.requestAgent('需要人工客服帮助', aiHistory)
+    console.log('[Chat] 13. API返回结果:', result)
+
     if (result && result.code === 200) {
+      console.log('[Chat] 14. API成功，准备跳转页面')
       ElMessage.success('已发送请求，正在为您转接...')
-      // 跳转到人工客服聊天页面
-      router.push('/customer-service-chat')
+      console.log('[Chat] 15. 执行 router.push(/customer-service-chat)')
+      await router.push('/customer-service-chat')
+      console.log('[Chat] 16. 跳转完成，当前路径:', router.currentRoute.value.path)
     } else {
+      console.log('[Chat] 17. API失败，result:', result)
       ElMessage.error(result?.message || result?.error || '转接失败')
     }
   } catch (err) {
+    console.error('[Chat] 18. 捕获到错误:', err)
+    console.error('[Chat] 错误类型:', typeof err)
+    console.error('[Chat] 错误消息:', err.message)
+    console.error('[Chat] 错误栈:', err.stack)
     if (err !== 'cancel') {
       ElMessage.error('转接失败：' + (err.message || '未知错误'))
     }
   }
+  console.log('========== [Chat] 转人工客服结束 ==========')
 }
 
 const sendMessage = async () => {
