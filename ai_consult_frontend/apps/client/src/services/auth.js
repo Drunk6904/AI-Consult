@@ -8,6 +8,20 @@ const apiClient = axios.create({
   }
 })
 
+// 请求拦截器 - 添加 token
+apiClient.interceptors.request.use(
+  config => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  error => {
+    return Promise.reject(error)
+  }
+)
+
 export const authApi = {
   /**
    * 登录

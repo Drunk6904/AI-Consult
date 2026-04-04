@@ -2,8 +2,8 @@
   <div class="user-center">
     <div class="user-header">
       <el-avatar :size="80" icon="User" />
-      <h2>{{ user.username || '用户' }}</h2>
-      <p>{{ user.email || '未设置邮箱' }}</p>
+      <h2>{{ authStore.user?.username || '用户' }}</h2>
+      <p>{{ authStore.user?.email || '未设置邮箱' }}</p>
     </div>
     
     <el-card class="user-info">
@@ -11,9 +11,9 @@
         <span>个人信息</span>
       </template>
       <el-descriptions :column="1" border>
-        <el-descriptions-item label="用户名">{{ user.username || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="邮箱">{{ user.email || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="注册时间">2026-04-04</el-descriptions-item>
+        <el-descriptions-item label="用户名">{{ authStore.user?.username || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="邮箱">{{ authStore.user?.email || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="注册时间">{{ formatDate(authStore.user?.createdAt) }}</el-descriptions-item>
         <el-descriptions-item label="状态">
           <el-tag type="success">正常</el-tag>
         </el-descriptions-item>
@@ -29,7 +29,6 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
@@ -37,10 +36,7 @@ import { useAuthStore } from '@/stores/auth'
 const router = useRouter()
 const authStore = useAuthStore()
 
-const user = ref({
-  username: 'user',
-  email: 'user@example.com'
-})
+console.log('[UserCenter] 当前用户信息:', authStore.user)
 
 const handleEdit = () => {
   ElMessage.info('编辑资料功能待开发')
@@ -60,6 +56,12 @@ const handleLogout = () => {
     ElMessage.success('已退出登录')
     router.push('/')
   })
+}
+
+const formatDate = (date) => {
+  if (!date) return '-'
+  const d = new Date(date)
+  return d.toLocaleDateString('zh-CN')
 }
 </script>
 

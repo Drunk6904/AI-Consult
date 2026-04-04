@@ -1,7 +1,9 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
 import com.zhuofeng.ai_consult_backend.model.TransferRecord;
+import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceService;
+import com.zhuofeng.ai_consult_backend.service.UserService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -15,9 +17,11 @@ import java.util.Map;
 public class CustomerServiceController {
     
     private final CustomerServiceService customerServiceService;
+    private final UserService userService;
     
-    public CustomerServiceController(CustomerServiceService customerServiceService) {
+    public CustomerServiceController(CustomerServiceService customerServiceService, UserService userService) {
         this.customerServiceService = customerServiceService;
+        this.userService = userService;
     }
     
     /**
@@ -82,8 +86,27 @@ public class CustomerServiceController {
     }
     
     private Long getUserId(Authentication authentication) {
-        // TODO: 从 JWT token 中获取用户 ID
-        // 这里暂时返回 1 作为示例
-        return 1L;
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new RuntimeException("用户未登录");
+        }
+        
+        // 从 Principal 获取用户名
+        String username;
+        Object principal = authentication.getPrincipal();
+        
+        if (principal instanceof User) {
+            // 如果是 User 实体，直接返回 ID
+            return ((User) principal).getId();
+        } else if (principal instanceof org.springframework.security.core.userdetails.User) {
+            // 如果是 Spring Security 的 UserDetails
+            username = ((org.springframework.security.core.userdetails.User) principal).getUsername();
+        } else {
+            username = principal.toString();
+        }
+        
+        // 通过用户名查询用户 ID
+        User user = userService.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("用户不存在: " + username));
+        return user.getId();
     }
 }

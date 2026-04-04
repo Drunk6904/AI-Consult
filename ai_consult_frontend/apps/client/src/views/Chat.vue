@@ -93,13 +93,23 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Service } from '@element-plus/icons-vue'
 import { customerServiceApi } from '@/services/customerService'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const authStore = useAuthStore()
+
+// 使用 computed 确保响应式
+const isAuthenticated = computed(() => authStore.isAuthenticated)
+const user = computed(() => authStore.user)
+
+console.log('[Chat] 认证状态:', isAuthenticated.value)
+console.log('[Chat] 用户信息:', user.value)
+console.log('[Chat] authStore:', authStore)
 const messages = ref([
   {
     id: 1,
@@ -117,6 +127,21 @@ const messagesContainer = ref(null)
 
 // 转人工客服
 const transferToAgent = async () => {
+  console.log('[Chat] 点击转人工客服按钮')
+  console.log('[Chat] 当前认证状态:', isAuthenticated.value)
+  console.log('[Chat] authStore.isAuthenticated:', authStore.isAuthenticated)
+  console.log('[Chat] authStore.token:', authStore.token)
+  
+  // 检查用户是否已登录
+  if (!isAuthenticated.value) {
+    console.log('[Chat] 用户未登录，跳转到登录页面')
+    ElMessage.warning('请先登录后再转接人工客服')
+    router.push('/login')
+    return
+  }
+  
+  console.log('[Chat] 用户已登录，继续转人工流程')
+  
   try {
     await ElMessageBox.confirm(
       '确定要转接人工客服吗？当前 AI 对话将会暂停。',

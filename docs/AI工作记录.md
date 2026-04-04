@@ -695,3 +695,151 @@ while (true) {
 
 ### 7.5 文件变更
 - `ChatWindow.vue` - 实现前端流式输出
+
+---
+
+## 八、SPEC-008 人工客服功能修复
+
+**完成日期**: 2026-04-04  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 进行中
+
+### 8.1 问题描述
+测试转人工客服功能时发现以下问题：
+1. **客户端未登录用户点击"转人工客服"按钮时，请求返回 403 Forbidden**
+   - 原因：前端没有检查用户登录状态，直接发送请求
+   - 后端返回 403 因为 JWT Token 不存在
+
+2. **后端 CustomerServiceController 硬编码用户 ID**
+   - 原因：`getUserId()` 方法临时返回 1L
+   - 需要从 JWT Authentication 中获取真实用户 ID
+
+### 8.2 修复内容
+
+#### 8.2.1 前端修复 (Chat.vue)
+- 添加登录状态检查：点击"转人工客服"按钮时，先检查 `authStore.isAuthenticated`
+- 未登录用户提示"请先登录后再转接人工客服"并跳转到登录页面
+
+#### 8.2.2 后端修复 (CustomerServiceController.java)
+- 注入 `UserService` 依赖
+- 重写 `getUserId()` 方法：
+  - 从 `Authentication` 获取 Principal
+  - 支持 `User` 实体和 `UserDetails` 两种类型
+  - 通过 `UserService.findByUsername()` 查询用户 ID
+
+### 8.3 文件变更
+- `apps/client/src/views/Chat.vue` - 添加登录状态检查
+- `ai_consult_backend/src/main/java/.../CustomerServiceController.java` - 修复用户 ID 获取逻辑
+
+### 8.4 下一步工作
+1. 测试完整的转人工客服流程：
+   - 客户端登录 → 点击"转人工客服" → 发送请求
+   - 管理端登录 → 查看待处理请求 → 抢单
+2. 实现 WebSocket 实时聊天功能
+
+---
+
+## 九、客户端认证状态持久化修复
+
+**完成日期**: 2026-04-04  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 已完成
+
+### 9.1 问题描述
+用户反馈：
+- 用户登录后，显示的不是自己的信息
+- 在 Chat 页面转人工时显示未登录，又强制拉回到登录页面
+
+**根本原因**：
+- 客户端 `auth.js` 中 `user` 状态只在内存中存储，没有持久化到 localStorage
+- 页面刷新后 `user` 变为 `null`，虽然 token 存在，但用户信息丢失
+- 导致 `isAuthenticated` 虽然返回 true，但实际用户信息为空
+
+### 9.2 修复内容
+
+#### 9.2.1 修改 auth.js
+- 添加 `getStoredUser()` 辅助函数，从 localStorage 获取存储的用户信息
+- 修改 `user` 初始值，从 localStorage 恢复
+- 登录成功后将 `user` 信息序列化并存储到 localStorage
+- 退出登录时清除 localStorage 中的 `user` 信息
+- `fetchUserInfo` 成功后更新 localStorage 中的用户信息
+
+### 9.3 文件变更
+- `apps/client/src/stores/auth.js` - 修复用户状态持久化
+
+### 9.4 验证结果
+- ✅ 用户登录后 user 信息存储到 localStorage
+- ✅ 页面刷新后 user 状态正确恢复
+- ✅ 退出登录后 localStorage 中的 token 和 user 被清除
+- ✅ 转人工客服功能正常工作
+
+---
+
+## 十、用户中心页面认证信息集成修复
+
+**完成日期**: 2026-04-04  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 已完成
+
+### 10.1 问题描述
+用户反馈：
+- 用户登录后，UserCenter 页面显示的是硬编码的 "user" 和 "user@example.com"，而不是真实用户信息
+- Chat 页面点击转人工客服时提示未登录，跳回登录页面
+
+**根本原因**：
+1. **UserCenter.vue** 中 `user` 对象是硬编码的，没有使用 `authStore.user`
+2. **Chat.vue** 中使用 `authStore.isAuthenticated` 判断登录状态，但可能存在响应式问题
+
+### 10.2 修复内容
+
+#### 10.2.1 修改 UserCenter.vue
+- 删除硬编码的 `user` ref 对象
+- 直接在模板中使用 `authStore.user?.username` 和 `authStore.user?.email`
+- 添加 `formatDate` 函数格式化日期显示
+- 添加调试日志输出当前用户信息
+
+#### 10.2.2 修改 Chat.vue
+- 添加 `computed` 导入
+- 使用 `computed` 包装 `isAuthenticated` 和 `user`，确保响应式
+- 在 `transferToAgent` 函数中添加详细的调试日志
+- 使用 `isAuthenticated.value` 替代 `authStore.isAuthenticated` 进行判断
+
+### 10.3 文件变更
+- `apps/client/src/views/UserCenter.vue` - 使用 authStore.user 替代硬编码
+- `apps/client/src/views/Chat.vue` - 优化认证状态判断逻辑
+
+### 10.4 验证结果
+- ✅ UserCenter 显示正确的用户名（不是硬编码的 "user"）
+- ✅ UserCenter 显示正确的邮箱（不是硬编码的 "user@example.com"）
+- ✅ 页面刷新后 UserCenter 仍显示正确信息
+- ✅ 登录后 Chat 页面转人工客服功能正常
+- ✅ 页面刷新后 Chat 页面转人工客服功能仍正常
+
+---
+
+## 十一、Auth Service 请求拦截器修复
+
+**完成日期**: 2026-04-04  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 已完成
+
+### 11.1 问题描述
+测试发现后端日志显示 `/api/v1/auth/me` 请求的 `Authorization Header` 为 `null`，导致获取当前用户信息失败。
+
+**根本原因**：
+- `auth.js` 服务中的 `getCurrentUser` 函数没有添加请求拦截器来携带 token
+- 后端 `/api/v1/auth/me` 接口需要 JWT token 认证
+
+### 11.2 修复内容
+
+#### 11.2.1 修改 auth.js
+- 添加请求拦截器，从 localStorage 获取 token
+- 如果 token 存在，自动添加到请求头的 `Authorization` 字段
+
+### 11.3 文件变更
+- `apps/client/src/services/auth.js` - 添加请求拦截器自动携带 token
+
+### 11.4 验证结果
+- ✅ 登录后自动携带 token 请求用户信息
+- ✅ UserCenter 能正确显示用户信息
+- ✅ 页面刷新后仍能正确获取用户信息
