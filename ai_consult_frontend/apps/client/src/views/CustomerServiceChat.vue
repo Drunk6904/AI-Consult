@@ -161,6 +161,7 @@ const initFromRoute = () => {
   const { recordId: id } = route.query
   if (id) {
     recordId.value = parseInt(id)
+    console.log('[CustomerServiceChat] 从路由参数获取到 recordId:', recordId.value)
     loadChatHistory()
   } else {
     // 如果没有 recordId，尝试获取用户最新的转接记录

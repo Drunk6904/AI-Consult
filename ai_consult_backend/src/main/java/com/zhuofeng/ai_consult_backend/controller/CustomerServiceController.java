@@ -43,8 +43,22 @@ public class CustomerServiceController {
             String reason = (String) request.get("reason");
             String aiHistory = request.get("aiHistory") != null ? request.get("aiHistory").toString() : null;
 
+            // 检查是否有未结束的会话
+            TransferRecord activeSession = customerServiceService.getActiveSession(userId);
+            if (activeSession != null) {
+                Map<String, Object> result = new HashMap<>();
+                result.put("exists", true);
+                result.put("recordId", activeSession.getId());
+                result.put("status", activeSession.getStatus());
+                result.put("toAgentId", activeSession.getToAgentId());
+                return ResponseEntity.ok(ApiResponse.success("您有一个进行中的会话", result));
+            }
+
             TransferRecord record = customerServiceService.requestAgent(userId, reason, aiHistory);
-            return ResponseEntity.ok(ApiResponse.success("请求已发送，等待客服接单", record));
+            Map<String, Object> result = new HashMap<>();
+            result.put("exists", false);
+            result.put("recordId", record.getId());
+            return ResponseEntity.ok(ApiResponse.success("请求已发送，等待客服接单", result));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }

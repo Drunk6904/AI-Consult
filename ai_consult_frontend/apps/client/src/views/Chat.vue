@@ -168,9 +168,20 @@ const transferToAgent = async () => {
 
     if (result && result.code === 200) {
       console.log('[Chat] 14. API成功，准备跳转页面')
-      ElMessage.success('已发送请求，正在为您转接...')
-      console.log('[Chat] 15. 执行 router.push(/customer-service-chat)')
-      await router.push('/customer-service-chat')
+      
+      // 检查是否是现有会话
+      if (result.data && result.data.exists) {
+        console.log('[Chat] 检测到现有会话，recordId:', result.data.recordId)
+        ElMessage.info('您有一个进行中的会话，将为您直接连接')
+        // 直接跳转到现有会话
+        await router.push(`/customer-service-chat?recordId=${result.data.recordId}`)
+      } else {
+        console.log('[Chat] 新会话，recordId:', result.data.recordId)
+        ElMessage.success('已发送请求，正在为您转接...')
+        // 新会话，跳转到等待页面
+        await router.push('/customer-service-chat')
+      }
+      
       console.log('[Chat] 16. 跳转完成，当前路径:', router.currentRoute.value.path)
     } else {
       console.log('[Chat] 17. API失败，result:', result)

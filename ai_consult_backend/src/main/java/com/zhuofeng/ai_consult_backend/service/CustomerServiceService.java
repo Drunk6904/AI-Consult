@@ -22,9 +22,28 @@ public class CustomerServiceService {
     }
 
     /**
+     * 检查用户是否有未结束的会话
+     */
+    public TransferRecord getActiveSession(Long userId) {
+        List<TransferRecord> records = transferRecordRepository.findByUserId(userId);
+        for (TransferRecord record : records) {
+            if (record.getStatus() == 0 || record.getStatus() == 1) {
+                return record;
+            }
+        }
+        return null;
+    }
+
+    /**
      * 请求人工客服
      */
     public TransferRecord requestAgent(Long userId, String reason, String aiHistory) {
+        // 检查是否有未结束的会话
+        TransferRecord activeSession = getActiveSession(userId);
+        if (activeSession != null) {
+            return activeSession; // 返回现有会话
+        }
+
         TransferRecord record = new TransferRecord();
         record.setUserId(userId);
         record.setReason(reason);
