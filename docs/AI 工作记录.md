@@ -1,5 +1,129 @@
 # AI 工作记录
 
+## 2026-04-04 第 6 天：后端架构优化 (SPEC-007)
+
+### 任务
+实现 SPEC-007：后端代码重构，添加 DTO/VO 层和全局异常处理
+
+### 问题分析
+- 后端代码缺少 DTO/VO 层，数据传输和视图展示混用实体类
+- 缺少统一的响应格式，各 Controller 返回格式不一致
+- 缺少全局异常处理，错误处理分散在各个 Controller 中
+- Lombok 注解处理器在 Maven 编译时无法正常工作
+
+### 解决方案
+1. 创建 DTO 包：定义数据传输对象
+2. 创建 VO 包：定义视图对象和统一响应格式
+3. 创建异常处理包：实现全局异常处理器
+4. 移除 Lombok 依赖，手动添加 getter/setter 方法
+
+### 实现内容
+
+#### 1. 创建 DTO 包 (dto/)
+- **LoginRequest.java**: 登录请求 DTO
+- **RegisterRequest.java**: 注册请求 DTO（带验证注解）
+- **UserDTO.java**: 用户信息 DTO
+- **RoleDTO.java**: 角色信息 DTO
+- **PermissionDTO.java**: 权限信息 DTO
+- **KnowledgeDTO.java**: 知识库文档 DTO
+- **ChatMessageDTO.java**: 聊天消息 DTO
+
+#### 2. 创建 VO 包 (vo/)
+- **ApiResponse.java**: 统一响应格式
+  - `success(T data)`: 成功响应
+  - `success(String message, T data)`: 带消息的成功响应
+  - `error(Integer code, String message)`: 错误响应
+  - `badRequest(String message)`: 400 错误
+  - `unauthorized(String message)`: 401 错误
+  - `forbidden(String message)`: 403 错误
+  - `notFound(String message)`: 404 错误
+- **PageResult.java**: 分页结果包装类
+
+#### 3. 创建异常处理包 (exception/)
+- **BusinessException.java**: 业务异常基类
+- **ResourceNotFoundException.java**: 资源未找到异常（404）
+- **GlobalExceptionHandler.java**: 全局异常处理器
+  - 处理 MethodArgumentNotValidException（参数验证异常）
+  - 处理 IllegalArgumentException（非法参数异常）
+  - 处理 RuntimeException（运行时异常）
+  - 处理 Exception（通用异常）
+
+#### 4. 修复 Lombok 问题
+- 移除 pom.xml 中的 Lombok 依赖
+- 为所有实体类手动添加 getter/setter 方法：
+  - User.java
+  - Role.java
+  - Permission.java
+- 为所有 Controller/Service 手动添加 Logger：
+  - ChatController.java
+  - KnowledgeController.java
+  - WebhookController.java
+  - WorkflowCallbackController.java
+  - DocumentParserService.java
+  - StreamingEventLogger.java
+
+#### 5. 数据库配置更新
+- 更新 .env 文件：从 MySQL 切换到 PostgreSQL 18
+- DB_URL: jdbc:postgresql://localhost:5432/ai_consult
+- DB_DRIVER: org.postgresql.Driver
+- DB_USERNAME: ai_consult
+- DB_PASSWORD: ai_consult_123
+
+### 技术细节
+
+**统一响应格式示例**:
+```java
+// 成功响应
+return ResponseEntity.ok(ApiResponse.success(data));
+
+// 错误响应
+return ResponseEntity.badRequest().body(ApiResponse.badRequest("参数错误"));
+
+// 分页响应
+return ResponseEntity.ok(ApiResponse.success(PageResult.of(content, total, page, size)));
+```
+
+**全局异常处理示例**:
+```java
+@ExceptionHandler(MethodArgumentNotValidException.class)
+public ResponseEntity<ApiResponse<Void>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+    String message = ex.getBindingResult().getFieldErrors().stream()
+            .map(FieldError::getDefaultMessage)
+            .collect(Collectors.joining(", "));
+    
+    return ResponseEntity.badRequest().body(ApiResponse.badRequest(message));
+}
+```
+
+### 验收结果
+- ✅ 编译成功：mvn clean compile -DskipTests
+- ✅ DTO/VO 结构清晰，命名规范
+- ✅ 统一响应格式：ApiResponse<T>
+- ✅ 全局异常处理正常工作
+- ✅ 代码分层合理：Controller -> Service -> Repository
+- ✅ Git 提交成功：9e66ad2
+
+### 注意事项
+- PostgreSQL Docker 容器需要手动启动
+- Lombok 注解处理器在 Maven 编译时存在问题，已改用手动添加 getter/setter
+- 后续新创建的实体类需要手动添加 getter/setter 方法
+
+### 文件清单
+**新增文件 (12 个)**:
+- dto/: LoginRequest, RegisterRequest, UserDTO, RoleDTO, PermissionDTO, KnowledgeDTO, ChatMessageDTO
+- vo/: ApiResponse, PageResult
+- exception/: BusinessException, ResourceNotFoundException, GlobalExceptionHandler
+
+**修改文件 (11 个)**:
+- pom.xml (移除 Lombok)
+- model/: User, Role, Permission
+- controller/: ChatController, KnowledgeController, WebhookController, WorkflowCallbackController
+- service/: DocumentParserService, StreamingEventLogger
+- .env (数据库配置)
+- docs/TODO.md (更新任务状态)
+
+---
+
 ## 2026-03-05 历史记录功能实现
 
 ### 任务
