@@ -1,8 +1,8 @@
 # AI 工作记录
 
-## 2026-04-04 第 6 天：后端架构优化 (SPEC-007)
+## 2026-04-04 第 6 天：后端架构优化 (SPEC-007) + 登录功能修复
 
-### 任务
+### 任务 1: 后端架构优化
 实现 SPEC-007：后端代码重构，添加 DTO/VO 层和全局异常处理
 
 ### 问题分析
@@ -101,12 +101,51 @@ public ResponseEntity<ApiResponse<Void>> handleValidationExceptions(MethodArgume
 - ✅ 统一响应格式：ApiResponse<T>
 - ✅ 全局异常处理正常工作
 - ✅ 代码分层合理：Controller -> Service -> Repository
-- ✅ Git 提交成功：9e66ad2
+- ✅ Git 提交成功：cce8552
 
-### 注意事项
-- PostgreSQL Docker 容器需要手动启动
-- Lombok 注解处理器在 Maven 编译时存在问题，已改用手动添加 getter/setter
-- 后续新创建的实体类需要手动添加 getter/setter 方法
+### 任务 2: 登录功能修复
+
+#### 问题
+- 前端登录成功但显示"请先登录"
+- 路由守卫无限重定向
+- 无法跳转到 Dashboard
+
+#### 根本原因
+1. 前端 API 路径错误：使用 `/api` 而非 `/api/v1`
+2. 后端缺少 `/auth/me` 接口
+3. 前端 auth store 未正确调用登录 API
+4. 权限判断只检查 `ADMIN`，忽略 `SUPER_ADMIN`
+5. SecurityContext 中的 principal 类型判断错误
+
+#### 解决方案
+1. **前端认证服务优化**:
+   - 创建 axios 实例，配置 baseURL 为 `/api/v1`
+   - 添加请求拦截器：自动注入 token
+   - 添加响应拦截器：处理 401 错误，自动跳转登录
+   - 修复 auth store 的 login 方法
+
+2. **后端接口完善**:
+   - 添加 `GET /api/v1/auth/me` 接口
+   - 添加 `POST /api/v1/auth/logout` 接口
+   - 修复 `/auth/me` 接口：从数据库重新加载用户信息
+   - 添加 `AuthService.findByUsername` 方法
+
+3. **前端权限修复**:
+   - 修复 `isAdmin` 计算属性：支持 `ADMIN` 和 `SUPER_ADMIN`
+   - 修复 `fetchUserInfo` 数据解析逻辑
+   - 优化路由守卫：避免无限重定向
+
+4. **配置优化**:
+   - 更新 vite.config.js 代理配置
+   - 更新 application.properties：`spring.jpa.hibernate.ddl-auto=create`
+
+#### 测试验证
+- ✅ 登录功能正常工作
+- ✅ Token 正确存储和使用
+- ✅ 用户信息正确加载
+- ✅ 权限验证通过
+- ✅ 成功跳转到 Dashboard
+- ✅ 无控制台错误
 
 ### 文件清单
 **新增文件 (12 个)**:
