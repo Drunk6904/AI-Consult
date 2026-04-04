@@ -239,6 +239,64 @@ const logout = async () => {
 
 ---
 
+## 2026-04-04 第 7 天：抢单 500 错误修复
+
+### 问题描述
+
+管理端抢单时出现 500 错误:
+```
+POST http://localhost:3001/api/v1/customer-service/grab/1 500 (Internal Server Error)
+无法接单
+```
+
+### 根本原因
+
+在 `CustomerServiceController.grabRequest()` 方法中，抢单成功后尝试保存系统消息时传入了错误的参数:
+
+```java
+// 错误的实现
+messageService.saveMessage(recordId, 0L, record.getUserId(), "客服已接入，请开始沟通", "system", "system");
+```
+
+**问题分析**:
+- 传入了 `0L` 作为 senderId，但数据库字段虽然允许 null，实际传入 0 会导致数据异常
+- 系统消息不应该有 senderId 和 receiverId，应该为 null
+
+### 解决方案
+
+#### 1. CustomerServiceController 修改
+
+**文件**: `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/controller/CustomerServiceController.java`
+
+**修改内容**:
+```java
+// 保存系统消息：客服已接入
+messageService.saveMessage(recordId, null, null, "客服已接入，请开始沟通", "system", "system");
+```
+
+#### 2. CustomerServiceMessage 模型修改
+
+**文件**: `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/model/CustomerServiceMessage.java`
+
+**修改内容**:
+移除 senderId 和 receiverId 的 `nullable = false` 约束:
+```java
+@Column(name = "sender_id")
+private Long senderId;
+
+@Column(name = "receiver_id")
+private Long receiverId;
+```
+
+### 验收情况
+
+✅ 管理端抢单成功
+✅ 系统消息正确保存 (senderId 和 receiverId 为 null)
+✅ WebSocket 通知正常发送给用户
+✅ 用户端显示"客服已接入"提示
+
+---
+
 ## 2026-04-04 第 7 天：消息同步逻辑优化
 
 ### 任务：修改消息同步逻辑以支持所有消息保存到数据库
