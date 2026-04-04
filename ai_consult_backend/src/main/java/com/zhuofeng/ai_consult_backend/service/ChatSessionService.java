@@ -165,4 +165,20 @@ public class ChatSessionService {
         }
         return null;
     }
+    
+    @Transactional
+    public ChatSession updateSessionTransferRecord(Long sessionId, Long transferRecordId, String sessionMode) {
+        Optional<ChatSession> optional = sessionRepository.findById(sessionId);
+        if (optional.isPresent()) {
+            ChatSession session = optional.get();
+            if (transferRecordId != null) {
+                session.setTransferRecordId(transferRecordId);
+            }
+            if (sessionMode != null) {
+                session.setSessionMode(sessionMode);
+            }
+            return sessionRepository.save(session);
+        }
+        return null;
+    }
 }

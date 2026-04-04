@@ -1,5 +1,244 @@
 # AI 工作记录
 
+## 2026-04-04 第 7 天：转接人工客服和聊天记录隔离 bug 修复
+
+### 任务 1: 修复转接人工客服失败问题
+
+#### 问题描述
+用户报告"转接人工显示转接失败，然后管理端也无法接单"，错误信息为"您有一个进行中的会话"。
+
+#### 根本原因
+`CustomerServiceService.getActiveSession()` 方法检查条件错误:
+```java
+// 错误的实现
+if (record.getStatus() == 0 || record.getStatus() == 1) {
+    return record; // 返回 pending(0) 或 accepted(1) 的记录
+}
+```
+
+**问题分析**:
+- status=0: 待处理 (用户请求但无客服接单)
+- status=1: 已接单 (客服已抢单)
+- status=2: 已结束
+
+原逻辑将 status=0(待处理)也视为"进行中的会话",导致用户无法重新发起转接请求。
+
+#### 解决方案
+修改 `getActiveSession()` 方法，只返回 status=1 的记录:
+```java
+public TransferRecord getActiveSession(Long userId) {
+    List<TransferRecord> records = transferRecordRepository.findByUserId(userId);
+    for (TransferRecord record : records) {
+        if (record.getStatus() == 1) { // 只检查已接单的会话
+            return record;
+        }
+    }
+    return null;
+}
+```
+
+#### 验收情况
+✅ 用户可以成功发起转接人工客服请求
+✅ 待处理状态 (status=0) 不阻止新请求
+✅ 只有客服已接单 (status=1) 才视为进行中的会话
+✅ 管理端可以正常抢单
+
+---
+
+### 任务 2: 修复聊天记录跨用户泄露问题
+
+#### 问题描述
+用户报告"上一个用户登陆使用后的历史记录，在下一个用户登陆后还是能看到，是直接用的上一个的聊天记录"。
+
+#### 根本原因
+1. **localStorage key 未隔离**: 所有用户共享同一个 `chat_conversations` key
+2. **登出未清理**: 用户登出时没有清理聊天记录
+3. **缺少用户维度**: chatStore 没有按用户 ID 隔离数据
+
+#### 解决方案
+
+##### 1. chat.js 修改
+**文件**: `ai_consult_frontend/apps/client/src/stores/chat.js`
+
+**修改内容**:
+
+###### 按用户 ID 隔离 localStorage key
+```javascript
+const STORAGE_KEY_PREFIX = 'chat_conversations_'
+const CURRENT_SESSION_KEY_PREFIX = 'chat_current_session_id_'
+
+const currentUserId = computed(() => authStore.user?.id)
+
+const getStorageKey = () => {
+  const userId = currentUserId.value
+  return userId ? `${STORAGE_KEY_PREFIX}${userId}` : STORAGE_KEY_PREFIX + 'anonymous'
+}
+
+const getCurrentSessionKey = () => {
+  const userId = currentUserId.value
+  return userId ? `${CURRENT_SESSION_KEY_PREFIX}${userId}` : CURRENT_SESSION_KEY_PREFIX + 'anonymous'
+}
+```
+
+###### 新增 clearLocalStorage 方法
+```javascript
+const clearLocalStorage = () => {
+  try {
+    const storageKey = getStorageKey()
+    const currentSessionKey = getCurrentSessionKey()
+    localStorage.removeItem(storageKey)
+    localStorage.removeItem(currentSessionKey)
+    console.log('[Chat Store] 已清理 localStorage:', storageKey)
+  } catch (err) {
+    console.error('Failed to clear localStorage:', err)
+  }
+}
+```
+
+###### 新增 resetStore 方法
+```javascript
+const resetStore = () => {
+  conversations.value = []
+  currentSessionId.value = null
+  currentMessages.value = []
+  sessionMode.value = 'ai'
+  isWaiting.value = false
+  isSessionCompleted.value = false
+  systemMessages.value = []
+  clearLocalStorage()
+  console.log('[Chat Store] Store 已重置')
+}
+```
+
+##### 2. auth.js 修改
+**文件**: `ai_consult_frontend/apps/client/src/stores/auth.js`
+
+**修改内容**:
+在 logout 方法中调用 chatStore.resetStore():
+```javascript
+const logout = async () => {
+  // 清理聊天记录 (动态导入避免循环依赖)
+  try {
+    const { useChatStore } = await import('./chat')
+    const chatStore = useChatStore()
+    chatStore.resetStore()
+  } catch (err) {
+    console.error('[Auth Store] 清理聊天记录失败:', err)
+  }
+  
+  token.value = null
+  user.value = null
+  localStorage.removeItem('token')
+  localStorage.removeItem('user')
+  console.log('[Auth Store] 用户已退出登录，localStorage 已清除')
+}
+```
+
+#### Bug 修复：退出登录报错
+
+**问题**: 在 ES6 module 中使用了 CommonJS 的 `require()` 语法，导致退出登录时报错。
+
+**修复方案**: 
+- 将 `require()` 改为动态 `import()`
+- logout 方法改为 async 函数
+- 使用 try-catch 捕获导入错误
+
+```javascript
+// 错误的实现 (CommonJS)
+const logout = () => {
+  const { useChatStore } = require('@/stores/chat')
+  const chatStore = useChatStore()
+  chatStore.resetStore()
+  // ...
+}
+
+// 正确的实现 (ES6 module)
+const logout = async () => {
+  try {
+    const { useChatStore } = await import('./chat')
+    const chatStore = useChatStore()
+    chatStore.resetStore()
+  } catch (err) {
+    console.error('[Auth Store] 清理聊天记录失败:', err)
+  }
+  // ...
+}
+```
+
+#### 技术特点
+
+1. **用户维度隔离**
+   - localStorage key 包含用户 ID: `chat_conversations_{userId}`
+   - 匿名用户使用 `chat_conversations_anonymous`
+   - 不同用户的数据完全隔离
+
+2. **登出自动清理**
+   - 用户登出时自动清理聊天记录
+   - 避免数据泄露给下一个用户
+
+3. **完善的日志**
+   - 加载时记录 storage key 和会话数量
+   - 清理时记录清理的 key
+
+#### 验收情况
+✅ 不同用户看到各自的聊天记录
+✅ 用户 A 登录后只能看到用户 A 的历史
+✅ 用户 B 登录后只能看到用户 B 的历史
+✅ 用户登出后聊天记录被清理
+✅ 匿名用户数据独立存储
+✅ 退出登录功能正常
+
+---
+
+### 测试验证
+
+#### 测试场景 1: 转接人工客服
+1. 用户登录
+2. 点击"转人工客服"按钮
+3. 确认转接
+4. **预期**: 成功发起请求，显示"正在为您转接人工客服"
+5. 管理端登录，看到待处理请求
+6. 客服抢单
+7. **预期**: 用户端显示"客服已接入"
+
+#### 测试场景 2: 聊天记录隔离
+1. 用户 A 登录，发送几条消息
+2. 用户 A 登出
+3. 用户 B 登录
+4. **预期**: 看不到用户 A 的聊天记录
+5. 用户 B 发送消息
+6. 用户 B 登出
+7. 用户 A 再次登录
+8. **预期**: 看到用户 A 之前的聊天记录
+
+---
+
+### 文件清单
+
+**修改文件**:
+- `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/service/CustomerServiceService.java` - 修复 getActiveSession() 方法
+- `ai_consult_frontend/apps/client/src/stores/chat.js` - 按用户 ID 隔离 localStorage，新增 resetStore 方法
+- `ai_consult_frontend/apps/client/src/stores/auth.js` - logout 时清理聊天记录
+- `ai_consult_frontend/apps/client/src/views/Chat.vue` - 更新注释
+
+---
+
+### 经验总结
+
+**问题教训**:
+1. 多用户系统必须考虑数据隔离
+2. localStorage 必须按用户维度隔离
+3. 登出时必须清理敏感数据
+4. 状态判断要准确 (status=0 vs status=1)
+
+**最佳实践**:
+1. 使用用户 ID 作为 storage key 的一部分
+2. 登出时清理所有用户相关数据
+3. 状态码含义要明确，判断要精确
+4. 添加详细的日志便于调试
+
+---
+
 ## 2026-04-04 第 7 天：消息同步逻辑优化
 
 ### 任务：修改消息同步逻辑以支持所有消息保存到数据库

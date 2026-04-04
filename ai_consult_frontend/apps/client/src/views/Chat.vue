@@ -7,42 +7,80 @@
           <el-button link @click="$router.push('/')">
             <el-icon><ArrowLeft /></el-icon>
           </el-button>
-          <span class="chat-title">智能客服</span>
+          <span class="chat-title">{{ chatTitle }}</span>
+          <el-tag v-if="chatStore.sessionMode === 'human'" size="small" type="danger" class="mode-tag">
+            人工客服
+          </el-tag>
+          <el-tag v-else-if="chatStore.isWaiting" size="small" type="warning" class="mode-tag">
+            等待接入
+          </el-tag>
         </div>
         <div class="header-right">
-          <el-button link @click="transferToAgent" title="转人工客服">
+          <el-button 
+            v-if="chatStore.sessionMode === 'human'" 
+            link 
+            type="danger"
+            @click="leaveSession"
+            :disabled="chatStore.isWaiting"
+            title="离开会话"
+          >
+            <el-icon><Switch /></el-icon>
+            离开
+          </el-button>
+          <el-button 
+            v-else 
+            link 
+            @click="transferToAgent" 
+            title="转人工客服"
+          >
             <el-icon><Service /></el-icon>
           </el-button>
           <el-button link @click="showHistory = true">
-            <el-icon><History /></el-icon>
+            <el-icon><Clock /></el-icon>
           </el-button>
         </div>
       </div>
       
       <!-- 消息列表 -->
       <div class="chat-messages" ref="messagesContainer">
-        <div v-if="messages.length === 0" class="welcome-message">
-          <el-empty description="有什么可以帮您？" />
+        <div v-if="allMessages.length === 0" class="welcome-message">
+          <el-empty :description="chatStore.sessionMode === 'human' ? '正在为您转接人工客服...' : '有什么可以帮您？'" />
         </div>
         
-        <div v-for="message in messages" :key="message.id" 
-             class="message-item" 
-             :class="message.role === 'assistant' ? 'message-ai' : 'message-user'">
-          <div class="message-avatar">
-            <el-avatar v-if="message.role === 'assistant'" icon="Service" />
-            <el-avatar v-else icon="User" />
+        <!-- 系统提示消息 -->
+        <div v-for="msg in allMessages" :key="msg.id" 
+             class="message-item"
+             :class="{
+               'message-ai': msg.role === 'assistant' || msg.role === 'agent',
+               'message-user': msg.role === 'user',
+               'message-system': msg.role === 'system'
+             }">
+          
+          <!-- 系统消息特殊样式 -->
+          <div v-if="msg.role === 'system'" class="system-message">
+            <span>{{ msg.content }}</span>
           </div>
-          <div class="message-content">
-            <div class="message-bubble">
-              {{ message.content }}
+          
+          <!-- 普通消息 -->
+          <template v-else>
+            <div class="message-avatar">
+              <el-avatar v-if="msg.role === 'assistant'" icon="Service" />
+              <el-avatar v-else-if="msg.role === 'agent'" icon="User" class="agent-avatar" />
+              <el-avatar v-else icon="User" />
             </div>
-            <div class="message-time">
-              {{ message.time }}
+            <div class="message-content">
+              <div class="message-bubble" :class="{ 'agent-bubble': msg.role === 'agent' }">
+                {{ msg.content }}
+              </div>
+              <div class="message-time">
+                {{ formatTime(msg.timestamp) }}
+              </div>
             </div>
-          </div>
+          </template>
         </div>
         
-        <div v-if="loading" class="message-item message-ai">
+        <!-- AI 思考中 -->
+        <div v-if="chatStore.loading && chatStore.sessionMode === 'ai'" class="message-item message-ai">
           <div class="message-avatar">
             <el-avatar icon="Service" />
           </div>
@@ -52,6 +90,12 @@
               <span>思考中...</span>
             </div>
           </div>
+        </div>
+        
+        <!-- 等待客服接入提示 -->
+        <div v-if="chatStore.isWaiting" class="waiting-notice">
+          <el-icon class="is-pulse"><Loading /></el-icon>
+          <span>正在为您转接人工客服，请稍候...</span>
         </div>
       </div>
       
@@ -64,9 +108,14 @@
           placeholder="请输入您的问题..."
           @keydown.enter.exact.prevent="sendMessage"
           resize="none"
-          :disabled="isHumanServiceMode"
+          :disabled="chatStore.isSessionCompleted"
         />
-        <el-button type="primary" @click="sendMessage" :loading="loading" :disabled="!inputMessage.trim() || isHumanServiceMode">
+        <el-button 
+          type="primary" 
+          @click="sendMessage" 
+          :loading="chatStore.loading" 
+          :disabled="!inputMessage.trim() || chatStore.isSessionCompleted"
+        >
           <el-icon><Promotion /></el-icon>
           发送
         </el-button>
@@ -75,17 +124,17 @@
     
     <!-- 历史对话侧边栏 -->
     <el-drawer v-model="showHistory" title="历史对话" size="300px">
-      <el-empty v-if="history.length === 0" description="暂无历史对话" />
+      <el-empty v-if="chatStore.conversations.length === 0" description="暂无历史对话" />
       <el-collapse v-else accordion>
-        <el-collapse-item v-for="session in history" :key="session.id" :name="session.id">
+        <el-collapse-item v-for="session in chatStore.conversations" :key="session.sessionKey" :name="session.sessionKey">
           <template #title>
             <div class="session-title">
-              <el-icon><ChatLineSquare /></el-icon>
+              <el-icon><Clock /></el-icon>
               <span>{{ session.title || '新对话' }}</span>
             </div>
           </template>
-          <div class="session-content">
-            {{ session.preview }}
+          <div class="session-content" @click="loadSession(session.sessionKey)">
+            {{ session.lastMessagePreview || '暂无消息' }}
           </div>
         </el-collapse-item>
       </el-collapse>
@@ -94,62 +143,77 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Service } from '@element-plus/icons-vue'
-import { customerServiceApi } from '@/services/customerService'
+import { ArrowLeft, Service, Promotion, Clock, ChatLineSquare, Loading, Switch } from '@element-plus/icons-vue'
+import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
+import { customerServiceApi } from '@/services/customerService'
+import { wsService } from '@/services/websocket'
 
 const router = useRouter()
+const chatStore = useChatStore()
 const authStore = useAuthStore()
 
-// 使用 computed 确保响应式
-const isAuthenticated = computed(() => authStore.isAuthenticated)
-const user = computed(() => authStore.user)
-
-console.log('[Chat] 认证状态:', isAuthenticated.value)
-console.log('[Chat] 用户信息:', user.value)
-console.log('[Chat] authStore:', authStore)
-const messages = ref([
-  {
-    id: 1,
-    role: 'assistant',
-    content: '您好！我是 AI 智能客服，有什么可以帮您？',
-    time: '10:00'
-  }
-])
-
-const history = ref([])
 const inputMessage = ref('')
-const loading = ref(false)
 const showHistory = ref(false)
 const messagesContainer = ref(null)
-const isHumanServiceMode = ref(false)
+
+// 计算属性
+const chatTitle = computed(() => {
+  if (chatStore.sessionMode === 'human') {
+    return '人工客服'
+  } else if (chatStore.isWaiting) {
+    return '等待接入'
+  }
+  return '智能客服'
+})
+
+const allMessages = computed(() => {
+  // 合并普通消息和系统消息
+  const messages = [...chatStore.currentMessages]
+  
+  // 添加系统消息（如果有）
+  const systemMessages = chatStore.getSystemMessages()
+  systemMessages.forEach(sysMsg => {
+    messages.push({
+      ...sysMsg,
+      role: 'system'
+    })
+  })
+  
+  // 按时间排序
+  return messages.sort((a, b) => a.timestamp - b.timestamp)
+})
+
+// 格式化时间
+const formatTime = (timestamp) => {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+// 滚动到底部
+const scrollToBottom = () => {
+  nextTick(() => {
+    if (messagesContainer.value) {
+      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+    }
+  })
+}
 
 // 转人工客服
 const transferToAgent = async () => {
-  console.log('========== [Chat] 转人工客服开始 ==========')
-  console.log('[Chat] 1. 点击转人工客服按钮')
-  console.log('[Chat] 2. 当前认证状态 isAuthenticated:', isAuthenticated.value)
-  console.log('[Chat] 3. authStore.isAuthenticated:', authStore.isAuthenticated)
-  console.log('[Chat] 4. authStore.token 存在:', !!authStore.token)
-  console.log('[Chat] 5. authStore:', JSON.stringify(authStore))
-
-  if (!isAuthenticated.value) {
-    console.log('[Chat] 6. 用户未登录，跳转到登录页面')
-    ElMessage.warning('请先登录后再转接人工客服')
+  if (!authStore.isAuthenticated) {
+    ElMessage.warning('请先登录')
     router.push('/login')
-    console.log('[Chat] 7. 跳转完成')
     return
   }
 
-  console.log('[Chat] 8. 用户已登录，继续转人工流程')
-
   try {
-    console.log('[Chat] 9. 显示确认对话框')
     await ElMessageBox.confirm(
-      '确定要转接人工客服吗？当前 AI 对话将会暂停。',
+      '确定要转接人工客服吗？',
       '转人工客服',
       {
         confirmButtonText: '确定',
@@ -157,88 +221,213 @@ const transferToAgent = async () => {
         type: 'info'
       }
     )
-    console.log('[Chat] 10. 用户点击了确定')
 
-    const aiHistory = JSON.stringify(messages.value)
-    console.log('[Chat] 11. AI历史记录:', aiHistory ? '有' : '无')
-    console.log('[Chat] 12. 准备调用 requestAgent API...')
-
+    // 开始等待
+    chatStore.startWaitingForAgent()
+    
+    // 添加系统消息
+    chatStore.addSystemMessage('--- 用户已转接至人工客服 ---')
+    
+    // 调用 API
+    const aiHistory = JSON.stringify(chatStore.currentMessages)
     const result = await customerServiceApi.requestAgent('需要人工客服帮助', aiHistory)
-    console.log('[Chat] 13. API返回结果:', result)
-
+    
     if (result && result.code === 200) {
-      console.log('[Chat] 14. API成功，准备跳转页面')
-      
-      // 检查是否是现有会话
       if (result.data && result.data.exists) {
-        console.log('[Chat] 检测到现有会话，recordId:', result.data.recordId)
-        ElMessage.info('您有一个进行中的会话，将为您直接连接')
-        // 直接跳转到现有会话
-        await router.push(`/customer-service-chat?recordId=${result.data.recordId}`)
+        ElMessage.info('您有一个进行中的会话')
+        // 加载现有会话
+        await loadExistingSession(result.data.recordId)
       } else {
-        console.log('[Chat] 新会话，recordId:', result.data.recordId)
-        ElMessage.success('已发送请求，正在为您转接...')
-        // 新会话，跳转到等待页面
-        await router.push('/customer-service-chat')
+        ElMessage.success('正在为您转接...')
+        // 等待客服接入
+        subscribeToAgentMessages()
       }
-      
-      console.log('[Chat] 16. 跳转完成，当前路径:', router.currentRoute.value.path)
-    } else {
-      console.log('[Chat] 17. API失败，result:', result)
-      ElMessage.error(result?.message || result?.error || '转接失败')
     }
   } catch (err) {
-    console.error('[Chat] 18. 捕获到错误:', err)
-    console.error('[Chat] 错误类型:', typeof err)
-    console.error('[Chat] 错误消息:', err.message)
-    console.error('[Chat] 错误栈:', err.stack)
     if (err !== 'cancel') {
-      ElMessage.error('转接失败：' + (err.message || '未知错误'))
+      ElMessage.error('转接失败')
+      chatStore.stopWaitingForAgent()
     }
   }
-  console.log('========== [Chat] 转人工客服结束 ==========')
 }
 
-const sendMessage = async () => {
-  if (!inputMessage.value.trim() || loading.value) return
+// 加载现有会话
+const loadExistingSession = async (recordId) => {
+  // TODO: 从后端加载会话消息
+  subscribeToAgentMessages()
+}
+
+// 订阅客服消息
+const subscribeToAgentMessages = () => {
+  if (!wsService.isConnected()) {
+    wsService.connect()
+  }
   
-  // 添加用户消息
-  messages.value.push({
-    id: Date.now(),
-    role: 'user',
-    content: inputMessage.value,
-    time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-  })
-  
-  const userMessage = inputMessage.value
-  inputMessage.value = ''
-  loading.value = true
-  
-  // 滚动到底部
-  await nextTick()
-  scrollToBottom()
-  
-  // 模拟 AI 回复
-  setTimeout(() => {
-    messages.value.push({
-      id: Date.now() + 1,
-      role: 'assistant',
-      content: `您好，关于"${userMessage}"，这是一个很好的问题。作为 AI 客服，我会尽力为您解答...`,
-      time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    })
-    loading.value = false
+  // 订阅转接请求状态更新
+  wsService.subscribe(`/user/queue/transfer-status`, (message) => {
+    const data = JSON.parse(message.body)
+    console.log('[Chat] 收到转接状态更新:', data)
     
-    nextTick(() => {
-      scrollToBottom()
-    })
-  }, 1500)
+    if (data.recordId && data.status === 1) {
+      // 客服已接单
+      chatStore.stopWaitingForAgent()
+      chatStore.addSystemMessage('客服已接入，请开始沟通')
+      chatStore.switchSessionMode('human')
+      ElMessage.success('客服已接入')
+    }
+  })
 }
 
-const scrollToBottom = () => {
-  if (messagesContainer.value) {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+// 离开会话
+const leaveSession = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确定要离开当前会话吗？',
+      '离开会话',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    // 添加系统消息
+    chatStore.addSystemMessage('用户已离开会话')
+    
+    // 调用 API 离开会话
+    // TODO: 调用后端 leaveSession API
+    
+    // 切换回 AI 模式
+    chatStore.leaveSession()
+    
+    ElMessage.success('已离开会话')
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('离开失败')
+    }
   }
 }
+
+// 发送消息
+const sendMessage = async () => {
+  if (!inputMessage.value.trim() || chatStore.loading) return
+  
+  const content = inputMessage.value
+  inputMessage.value = ''
+  
+  // 如果没有当前会话，创建一个新会话
+  if (!chatStore.currentSessionId) {
+    const newSession = chatStore.createConversation('新对话', null)
+    console.log('[Chat] 创建新会话:', newSession)
+  }
+  
+  // 添加用户消息
+  chatStore.addMessage('user', content)
+  scrollToBottom()
+  
+  // 如果在等待人工客服期间
+  if (chatStore.isWaiting) {
+    // 消息已保存，但不调用 AI
+    return
+  }
+  
+  // 如果在人工客服模式
+  if (chatStore.sessionMode === 'human') {
+    // 发送消息给客服（通过 WebSocket）
+    // TODO: 实现 WebSocket 发送
+    return
+  }
+  
+  // AI 模式：调用 AI 接口
+  try {
+    chatStore.loading = true
+    
+    // 调用 Dify API
+    const response = await callDifyAPI(content)
+    
+    if (response) {
+      // 添加 AI 回复
+      chatStore.addMessage('assistant', response)
+      scrollToBottom()
+    }
+  } catch (error) {
+    console.error('[Chat] AI 调用失败:', error)
+    chatStore.addMessage('assistant', '抱歉，我暂时无法回答您的问题，请稍后再试。')
+  } finally {
+    chatStore.loading = false
+  }
+}
+
+// 调用 Dify API
+const callDifyAPI = async (query) => {
+  try {
+    const API_KEY = import.meta.env.VITE_DIFY_API_KEY || 'app-xxx'
+    const API_URL = import.meta.env.VITE_DIFY_API_URL || 'http://localhost/v1'
+    
+    const response = await fetch(`${API_URL}/chat-messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        inputs: {},
+        query,
+        response_mode: 'blocking',
+        user: authStore.user?.id?.toString() || 'anonymous'
+      })
+    })
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+    
+    const data = await response.json()
+    return data.answer
+  } catch (error) {
+    console.error('[Dify API] 调用失败:', error)
+    throw error
+  }
+}
+
+// 加载会话
+const loadSession = async (sessionKey) => {
+  chatStore.selectConversation(sessionKey)
+  showHistory.value = false
+  scrollToBottom()
+}
+
+// 生命周期
+onMounted(async () => {
+  // 初始化 WebSocket
+  if (!wsService.isConnected()) {
+    wsService.connect()
+  }
+  
+  // 加载历史会话 (按当前用户 ID 隔离)
+  chatStore.initializeFromLocalStorage()
+  
+  // 如果有历史会话，加载最后一个会话
+  if (chatStore.conversations.length > 0) {
+    const lastSession = chatStore.conversations[0]
+    console.log('[Chat] 加载最后一次会话:', lastSession)
+    chatStore.selectConversation(lastSession.sessionKey)
+    
+    // 从后端加载消息
+    await chatStore.loadMessagesFromCloud(lastSession.sessionKey)
+  } else {
+    // 如果没有会话，创建初始欢迎消息
+    const newSession = chatStore.createConversation('新对话', null)
+    // 添加欢迎消息
+    chatStore.addMessage('assistant', '您好！我是智能客服助手，有什么可以帮助您的吗？')
+    console.log('[Chat] 初始化欢迎消息')
+  }
+})
+
+onUnmounted(() => {
+  // 清理 WebSocket 订阅
+  // wsService.unsubscribeAll()
+})
 </script>
 
 <style scoped>
@@ -275,6 +464,10 @@ const scrollToBottom = () => {
   font-weight: bold;
 }
 
+.mode-tag {
+  margin-left: 8px;
+}
+
 .chat-messages {
   flex: 1;
   overflow-y: auto;
@@ -301,8 +494,27 @@ const scrollToBottom = () => {
   flex-direction: row-reverse;
 }
 
+.message-system {
+  justify-content: center;
+  width: 100%;
+  margin: 15px 0;
+}
+
+.system-message {
+  background: #f0f0f0;
+  color: #666;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  text-align: center;
+}
+
 .message-avatar {
   flex-shrink: 0;
+}
+
+.agent-avatar {
+  background: #67c23a;
 }
 
 .message-content {
@@ -316,8 +528,12 @@ const scrollToBottom = () => {
   line-height: 1.5;
 }
 
+.agent-bubble {
+  background: #f0f9ff;
+  border: 1px solid #bae7ff;
+}
+
 .message-ai .message-bubble {
-  background: white;
   border-bottom-left-radius: 0;
 }
 
@@ -337,6 +553,18 @@ const scrollToBottom = () => {
   font-size: 12px;
   color: #999;
   margin-top: 5px;
+}
+
+.waiting-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 15px;
+  background: #fff7e6;
+  border-radius: 8px;
+  margin: 10px 0;
+  color: #fa8c16;
 }
 
 .chat-input-area {
@@ -362,5 +590,10 @@ const scrollToBottom = () => {
   font-size: 14px;
   color: #666;
   padding: 10px;
+  cursor: pointer;
+}
+
+.session-content:hover {
+  background: #f5f5f5;
 }
 </style>

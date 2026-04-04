@@ -14,10 +14,10 @@ public class CustomerServiceMessage {
     @Column(name = "record_id", nullable = false)
     private Long recordId;
     
-    @Column(name = "sender_id", nullable = false)
+    @Column(name = "sender_id")
     private Long senderId;
     
-    @Column(name = "receiver_id", nullable = false)
+    @Column(name = "receiver_id")
     private Long receiverId;
     
     @Column(name = "content", nullable = false, length = 2000)

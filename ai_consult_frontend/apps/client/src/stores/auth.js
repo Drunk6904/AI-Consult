@@ -52,7 +52,16 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  const logout = () => {
+  const logout = async () => {
+    // 清理聊天记录 (动态导入避免循环依赖)
+    try {
+      const { useChatStore } = await import('./chat')
+      const chatStore = useChatStore()
+      chatStore.resetStore()
+    } catch (err) {
+      console.error('[Auth Store] 清理聊天记录失败:', err)
+    }
+    
     token.value = null
     user.value = null
     localStorage.removeItem('token')

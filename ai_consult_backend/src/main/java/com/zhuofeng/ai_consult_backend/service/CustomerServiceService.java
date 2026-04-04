@@ -22,12 +22,12 @@ public class CustomerServiceService {
     }
 
     /**
-     * 检查用户是否有未结束的会话
+     * 检查用户是否有未结束的会话 (客服已接单)
      */
     public TransferRecord getActiveSession(Long userId) {
         List<TransferRecord> records = transferRecordRepository.findByUserId(userId);
         for (TransferRecord record : records) {
-            if (record.getStatus() == 0 || record.getStatus() == 1) {
+            if (record.getStatus() == 1) {
                 return record;
             }
         }

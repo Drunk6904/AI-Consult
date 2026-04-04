@@ -143,6 +143,10 @@ export const wsService = {
     }
   },
 
+  isConnected() {
+    return stompClient !== null && stompClient.connected
+  },
+
   disconnect() {
     if (stompClient) {
       this.unsubscribeAll()

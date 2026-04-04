@@ -1,17 +1,22 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
+import com.zhuofeng.ai_consult_backend.model.ChatMessage;
+import com.zhuofeng.ai_consult_backend.model.ChatSession;
 import com.zhuofeng.ai_consult_backend.model.CustomerServiceMessage;
 import com.zhuofeng.ai_consult_backend.model.TransferRecord;
 import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.service.ChatSessionService;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceMessageService;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceService;
 import com.zhuofeng.ai_consult_backend.service.UserService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +30,12 @@ public class CustomerServiceController {
     
     @Autowired
     private CustomerServiceMessageService messageService;
+    
+    @Autowired
+    private ChatSessionService chatSessionService;
+    
+    @Autowired
+    private com.zhuofeng.ai_consult_backend.service.ChatMessageService chatMessageService;
     
     public CustomerServiceController(CustomerServiceService customerServiceService, UserService userService) {
         this.customerServiceService = customerServiceService;
@@ -55,9 +66,26 @@ public class CustomerServiceController {
             }
 
             TransferRecord record = customerServiceService.requestAgent(userId, reason, aiHistory);
+            
+            // 创建或更新 ChatSession，设置 session_mode="human"
+            ChatSession session = createOrUpdateChatSession(userId, record.getId(), "human");
+            
+            // 插入系统消息
+            ChatMessage systemMessage = chatMessageService.saveMessage(
+                session.getId(),
+                null,
+                "system",
+                "--- 用户已转接至人工客服 ---",
+                null,
+                null
+            );
+            systemMessage.setMessageType("system_notice");
+            chatMessageService.updateMessage(systemMessage);
+            
             Map<String, Object> result = new HashMap<>();
             result.put("exists", false);
             result.put("recordId", record.getId());
+            result.put("sessionId", session.getId());
             return ResponseEntity.ok(ApiResponse.success("请求已发送，等待客服接单", result));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
@@ -70,13 +98,28 @@ public class CustomerServiceController {
     @PostMapping("/grab/{recordId}")
     public ResponseEntity<ApiResponse<?>> grabRequest(
             Authentication authentication,
-            @PathVariable Long recordId) {
+            @PathVariable Long recordId,
+            @Autowired(required = false) SimpMessagingTemplate messagingTemplate) {
         try {
             Long agentId = getUserId(authentication);
             TransferRecord record = customerServiceService.grabRequest(recordId, agentId);
 
             // 保存系统消息：客服已接入
-            messageService.saveMessage(recordId, 0L, record.getUserId(), "客服已接入，请开始沟通", "system", "system");
+            messageService.saveMessage(recordId, null, null, "客服已接入，请开始沟通", "system", "system");
+            
+            // 发送 WebSocket 通知给用户
+            if (messagingTemplate != null) {
+                messagingTemplate.convertAndSendToUser(
+                    record.getUserId().toString(),
+                    "queue/transfer-status",
+                    Map.of(
+                        "type", "agent_accepted",
+                        "recordId", recordId,
+                        "status", 1,
+                        "agentId", agentId
+                    )
+                );
+            }
 
             return ResponseEntity.ok(ApiResponse.success("抢单成功", record));
         } catch (Exception e) {
@@ -230,10 +273,77 @@ public class CustomerServiceController {
             Long agentId = getUserId(authentication);
             TransferRecord record = customerServiceService.completeRequest(recordId, agentId);
 
-            // 保存系统消息：会话已结束
-            messageService.saveMessage(recordId, 0L, record.getUserId(), "会话已结束，感谢您的咨询", "system", "system");
+            // 获取关联的 ChatSession
+            List<ChatSession> sessions = chatSessionService.getSessionsByUserId(record.getUserId());
+            for (ChatSession session : sessions) {
+                if (session.getTransferRecordId() != null && session.getTransferRecordId().equals(recordId)) {
+                    // 插入系统消息：会话已结束
+                    ChatMessage systemMessage = chatMessageService.saveMessage(
+                        session.getId(),
+                        null,
+                        "system",
+                        "用户已离开会话",
+                        null,
+                        null
+                    );
+                    systemMessage.setMessageType("system_notice");
+                    chatMessageService.updateMessage(systemMessage);
+                    break;
+                }
+            }
 
             return ResponseEntity.ok(ApiResponse.success("会话已结束", record));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 用户主动离开人工客服会话
+     */
+    @PostMapping("/leave/{recordId}")
+    public ResponseEntity<ApiResponse<?>> leaveSession(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long userId = getUserId(authentication);
+            
+            // 获取转接记录
+            TransferRecord record = messageService.getTransferRecord(recordId)
+                    .orElseThrow(() -> new RuntimeException("会话记录不存在"));
+            
+            if (!record.getUserId().equals(userId)) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("无权操作此会话"));
+            }
+            
+            // 获取关联的 ChatSession
+            List<ChatSession> sessions = chatSessionService.getSessionsByUserId(userId);
+            ChatSession targetSession = null;
+            for (ChatSession session : sessions) {
+                if (session.getTransferRecordId() != null && session.getTransferRecordId().equals(recordId)) {
+                    targetSession = session;
+                    break;
+                }
+            }
+            
+            if (targetSession != null) {
+                // 切换 session_mode 回 "ai"
+                chatSessionService.updateSessionTransferRecord(targetSession.getId(), recordId, "ai");
+                
+                // 插入系统消息
+                ChatMessage systemMessage = chatMessageService.saveMessage(
+                    targetSession.getId(),
+                    null,
+                    "system",
+                "--- 用户已离开人工客服，转回 AI 客服 ---",
+                    null,
+                    null
+                );
+                systemMessage.setMessageType("system_notice");
+                chatMessageService.updateMessage(systemMessage);
+            }
+            
+            return ResponseEntity.ok(ApiResponse.success("已离开人工客服会话", null));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
@@ -289,7 +399,32 @@ public class CustomerServiceController {
         
         // 通过用户名查询用户 ID
         User user = userService.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("用户不存在: " + username));
+                .orElseThrow(() -> new RuntimeException("用户不存在：" + username));
         return user.getId();
+    }
+    
+    /**
+     * 创建或更新 ChatSession
+     */
+    private ChatSession createOrUpdateChatSession(Long userId, Long transferRecordId, String sessionMode) {
+        // 检查是否已有会话关联到此转接记录
+        List<ChatSession> sessions = chatSessionService.getSessionsByUserId(userId);
+        for (ChatSession session : sessions) {
+            if (session.getTransferRecordId() != null && session.getTransferRecordId().equals(transferRecordId)) {
+                // 更新现有会话的模式
+                return chatSessionService.updateSessionTransferRecord(
+                    session.getId(),
+                    transferRecordId,
+                    sessionMode
+                );
+            }
+        }
+        
+        // 创建新会话
+        String sessionKey = "sess_" + System.currentTimeMillis() + "_" + transferRecordId;
+        ChatSession createdSession = chatSessionService.createSession(userId, sessionKey, "人工客服会话", null);
+        createdSession.setTransferRecordId(transferRecordId);
+        createdSession.setSessionMode(sessionMode);
+        return createdSession;
     }
 }

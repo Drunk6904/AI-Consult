@@ -4,8 +4,8 @@ import { chatApi } from '@/services/chatApi'
 import { customerServiceChatApi } from '@/services/customerServiceChat'
 import { useAuthStore } from './auth'
 
-const STORAGE_KEY = 'chat_conversations'
-const CURRENT_SESSION_KEY = 'chat_current_session_id'
+const STORAGE_KEY_PREFIX = 'chat_conversations_'
+const CURRENT_SESSION_KEY_PREFIX = 'chat_current_session_id_'
 const MAX_LOCAL_CONVERSATIONS = 30
 
 export const useChatStore = defineStore('chat', () => {
@@ -31,26 +31,60 @@ export const useChatStore = defineStore('chat', () => {
   })
 
   const isLoggedIn = computed(() => authStore.isAuthenticated)
+  const currentUserId = computed(() => authStore.user?.id)
+
+  const getStorageKey = () => {
+    const userId = currentUserId.value
+    return userId ? `${STORAGE_KEY_PREFIX}${userId}` : STORAGE_KEY_PREFIX + 'anonymous'
+  }
+
+  const getCurrentSessionKey = () => {
+    const userId = currentUserId.value
+    return userId ? `${CURRENT_SESSION_KEY_PREFIX}${userId}` : CURRENT_SESSION_KEY_PREFIX + 'anonymous'
+  }
 
   const initializeFromLocalStorage = () => {
     try {
-      const data = localStorage.getItem(STORAGE_KEY)
+      const storageKey = getStorageKey()
+      const currentSessionKey = getCurrentSessionKey()
+      const data = localStorage.getItem(storageKey)
       if (data) {
         const parsed = JSON.parse(data)
         conversations.value = parsed.conversations || []
-        currentSessionId.value = localStorage.getItem(CURRENT_SESSION_KEY)
+        currentSessionId.value = localStorage.getItem(currentSessionKey)
+        console.log('[Chat Store] 从 localStorage 加载:', storageKey, conversations.value.length, '个会话')
+      } else {
+        console.log('[Chat Store] localStorage 无数据:', storageKey)
+        conversations.value = []
+        currentSessionId.value = null
       }
     } catch (err) {
       console.error('Failed to load from localStorage:', err)
+      conversations.value = []
+      currentSessionId.value = null
+    }
+  }
+
+  const clearLocalStorage = () => {
+    try {
+      const storageKey = getStorageKey()
+      const currentSessionKey = getCurrentSessionKey()
+      localStorage.removeItem(storageKey)
+      localStorage.removeItem(currentSessionKey)
+      console.log('[Chat Store] 已清理 localStorage:', storageKey)
+    } catch (err) {
+      console.error('Failed to clear localStorage:', err)
     }
   }
 
   const saveToLocalStorage = () => {
     try {
+      const storageKey = getStorageKey()
+      const currentSessionKey = getCurrentSessionKey()
       const data = { conversations: conversations.value }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+      localStorage.setItem(storageKey, JSON.stringify(data))
       if (currentSessionId.value) {
-        localStorage.setItem(CURRENT_SESSION_KEY, currentSessionId.value)
+        localStorage.setItem(currentSessionKey, currentSessionId.value)
       }
     } catch (err) {
       console.error('Failed to save to localStorage:', err)
@@ -394,6 +428,18 @@ export const useChatStore = defineStore('chat', () => {
     return systemMessages.value
   }
 
+  const resetStore = () => {
+    conversations.value = []
+    currentSessionId.value = null
+    currentMessages.value = []
+    sessionMode.value = 'ai'
+    isWaiting.value = false
+    isSessionCompleted.value = false
+    systemMessages.value = []
+    clearLocalStorage()
+    console.log('[Chat Store] Store 已重置')
+  }
+
   return {
     conversations,
     currentSessionId,
@@ -403,6 +449,7 @@ export const useChatStore = defineStore('chat', () => {
     currentConversation,
     sortedConversations,
     isLoggedIn,
+    currentUserId,
     sessionMode,
     isWaiting,
     isSessionCompleted,
@@ -424,6 +471,7 @@ export const useChatStore = defineStore('chat', () => {
     completeSession,
     leaveSession,
     addSystemMessage,
-    getSystemMessages
+    getSystemMessages,
+    resetStore
   }
 })
