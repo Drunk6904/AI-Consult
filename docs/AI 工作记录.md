@@ -1,5 +1,69 @@
 # AI 工作记录
 
+## 2026-04-04 第 8 天：测试基础设施创建
+
+### 任务 1: 创建测试基础设施
+
+#### 工作目标
+创建完整的测试基础设施，包括测试工具类、测试基类、测试数据工厂类，为后续单元测试和集成测试提供支持。
+
+#### 完成内容
+
+**1. 测试工具类 (TestUtils)**
+- 位置：`ai_consult_backend/src/test/java/com/zhuofeng/ai_consult_backend/common/TestUtils.java`
+- 功能:
+  - JSON 转换：`asJsonString()` 将对象转为 JSON 字符串
+  - 密码加密：`encodePassword()`, `matchesPassword()`
+  - 唯一字符串生成：`generateUniqueString()`
+  - 随机数据生成：`generateRandomEmail()`, `generateRandomUsername()`
+  - SHA-256 哈希：`generateSha256()`
+  - 对象克隆：`createClone()`
+  - 线程休眠：`sleep()`
+
+**2. 测试基类**
+- `BaseTest`: 基础集成测试类，带 MockMvc 和 WebApplicationContext
+- `BaseIntegrationTest`: 集成测试专用，使用随机端口
+- `BaseUnitTest`: 单元测试专用，轻量级
+- `BaseRepositoryTest`: Repository 层测试专用，使用@DataJpaTest
+
+**3. 测试数据工厂类 (TestDataFactory)**
+- 位置：`ai_consult_backend/src/test/java/com/zhuofeng/ai_consult_backend/common/TestDataFactory.java`
+- 功能：创建各种测试数据
+  - User: `createUser()`, `createAdminUser()`, `createUserWithRoles()`
+  - Role: `createRole()`, `createAdminRole()`, `createUserRole()`
+  - Permission: `createPermission()`, `createPermissions()`
+  - ChatSession: `createChatSession()`, `createHumanServiceSession()`
+  - ChatMessage: `createUserMessage()`, `createAssistantMessage()`, `createAgentMessage()`
+
+**4. 测试配置文件**
+- 位置：`ai_consult_backend/src/test/resources/application-test.properties`
+- 配置：H2 内存数据库、JWT 测试密钥、日志级别等
+
+**5. 示例测试类**
+- `TestDataFactoryTest`: 展示如何使用测试数据工厂和工具类
+- 测试覆盖：9 个测试用例，全部通过
+
+#### 技术细节
+
+**pom.xml 更新**:
+- 添加 `spring-boot-starter-web` (test scope)
+- 添加 `spring-security-test` (test scope)
+- 添加 `jackson-datatype-jsr310` (处理 LocalDateTime 序列化)
+
+**测试运行结果**:
+```
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+```
+
+#### 验收情况
+✅ 测试工具类功能完整，通过所有测试
+✅ 测试基类支持多种测试场景
+✅ 测试数据工厂可创建所有主要实体
+✅ 测试配置文件正确
+✅ 示例测试类展示正确用法
+
+---
+
 ## 2026-04-04 第 7 天：转接人工客服和聊天记录隔离 bug 修复
 
 ### 任务 1: 修复转接人工客服失败问题
