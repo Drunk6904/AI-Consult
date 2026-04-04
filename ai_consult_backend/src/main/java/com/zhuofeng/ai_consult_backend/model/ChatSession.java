@@ -25,6 +25,12 @@ public class ChatSession {
     @Column(name = "dify_conversation_id", length = 64)
     private String difyConversationId;
 
+    @Column(name = "transfer_record_id")
+    private Long transferRecordId;
+
+    @Column(name = "session_mode", length = 20)
+    private String sessionMode;  // "ai" 或 "human"
+
     @Column(name = "status")
     private Integer status;
 
@@ -105,6 +111,22 @@ public class ChatSession {
 
     public void setDifyConversationId(String difyConversationId) {
         this.difyConversationId = difyConversationId;
+    }
+
+    public Long getTransferRecordId() {
+        return transferRecordId;
+    }
+
+    public void setTransferRecordId(Long transferRecordId) {
+        this.transferRecordId = transferRecordId;
+    }
+
+    public String getSessionMode() {
+        return sessionMode;
+    }
+
+    public void setSessionMode(String sessionMode) {
+        this.sessionMode = sessionMode;
     }
 
     public Integer getStatus() {

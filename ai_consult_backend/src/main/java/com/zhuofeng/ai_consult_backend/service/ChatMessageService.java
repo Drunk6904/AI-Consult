@@ -133,4 +133,9 @@ public class ChatMessageService {
     public void deleteBySessionId(Long sessionId) {
         messageRepository.deleteBySessionId(sessionId);
     }
+
+    @Transactional
+    public ChatMessage updateMessage(ChatMessage message) {
+        return messageRepository.save(message);
+    }
 }

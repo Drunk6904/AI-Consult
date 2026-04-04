@@ -151,4 +151,18 @@ public class ChatSessionService {
             sessionRepository.delete(session);
         }
     }
+
+    @Transactional
+    public ChatSession switchSessionMode(Long sessionId, String sessionMode) {
+        Optional<ChatSession> optional = sessionRepository.findById(sessionId);
+        if (optional.isPresent()) {
+            ChatSession session = optional.get();
+            if (!"ai".equals(sessionMode) && !"human".equals(sessionMode)) {
+                throw new IllegalArgumentException("Invalid session mode: " + sessionMode + ". Valid modes are: ai, human");
+            }
+            session.setSessionMode(sessionMode);
+            return sessionRepository.save(session);
+        }
+        return null;
+    }
 }

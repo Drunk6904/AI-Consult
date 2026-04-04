@@ -21,6 +21,9 @@ public class ChatMessage {
     @Column(name = "role", length = 20)
     private String role;
 
+    @Column(name = "message_type", length = 20)
+    private String messageType;
+
     @Column(name = "content", columnDefinition = "TEXT")
     private String content;
 
@@ -41,6 +44,9 @@ public class ChatMessage {
         createdAt = LocalDateTime.now();
         if (isRead == null) {
             isRead = false;
+        }
+        if (messageType == null) {
+            messageType = "normal";
         }
     }
 
@@ -73,7 +79,21 @@ public class ChatMessage {
     }
 
     public void setRole(String role) {
+        if (!isValidRole(role)) {
+            throw new IllegalArgumentException("Invalid role: " + role + ". Valid roles are: user, assistant, agent, system");
+        }
         this.role = role;
+    }
+
+    public String getMessageType() {
+        return messageType;
+    }
+
+    public void setMessageType(String messageType) {
+        if (!isValidMessageType(messageType)) {
+            throw new IllegalArgumentException("Invalid message_type: " + messageType + ". Valid types are: normal, system_notice, ai_history");
+        }
+        this.messageType = messageType;
     }
 
     public String getContent() {
@@ -114,5 +134,13 @@ public class ChatMessage {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    private boolean isValidRole(String role) {
+        return "user".equals(role) || "assistant".equals(role) || "agent".equals(role) || "system".equals(role);
+    }
+
+    private boolean isValidMessageType(String messageType) {
+        return "normal".equals(messageType) || "system_notice".equals(messageType) || "ai_history".equals(messageType);
     }
 }

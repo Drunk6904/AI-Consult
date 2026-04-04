@@ -1,6 +1,8 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
+import com.zhuofeng.ai_consult_backend.model.ChatMessage;
 import com.zhuofeng.ai_consult_backend.model.ChatSession;
+import com.zhuofeng.ai_consult_backend.service.ChatMessageService;
 import com.zhuofeng.ai_consult_backend.service.ChatSessionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -19,6 +21,9 @@ public class ChatSessionController {
 
     @Autowired
     private ChatSessionService sessionService;
+
+    @Autowired
+    private ChatMessageService messageService;
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> createSession(@RequestBody Map<String, Object> request) {
@@ -207,6 +212,68 @@ public class ChatSessionController {
             sessionService.deleteSessionByKey(sessionKey);
             response.put("success", true);
             response.put("message", "Session deleted");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+
+    @PostMapping("/{id}/switch-mode")
+    public ResponseEntity<Map<String, Object>> switchSessionMode(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            String sessionMode = (String) request.get("sessionMode");
+            if (sessionMode == null || sessionMode.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "sessionMode is required");
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            ChatSession session = sessionService.switchSessionMode(id, sessionMode);
+            if (session != null) {
+                response.put("success", true);
+                response.put("data", session);
+                return ResponseEntity.ok(response);
+            } else {
+                response.put("success", false);
+                response.put("message", "Session not found");
+                return ResponseEntity.notFound().build();
+            }
+        } catch (IllegalArgumentException e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+
+    @PostMapping("/system-message")
+    public ResponseEntity<Map<String, Object>> insertSystemMessage(@RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            Long sessionId = Long.valueOf(request.get("sessionId").toString());
+            String content = (String) request.get("content");
+            String messageType = request.containsKey("messageType") ? (String) request.get("messageType") : "system_notice";
+
+            if (content == null || content.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "content is required");
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            ChatMessage message = messageService.saveMessage(sessionId, null, "system", content, null, null);
+            message.setMessageType(messageType);
+            message = messageService.updateMessage(message);
+
+            response.put("success", true);
+            response.put("data", message);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);

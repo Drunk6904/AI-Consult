@@ -1,5 +1,225 @@
 # AI 工作记录
 
+## 2026-04-04 第 7 天：统一会话管理 API 实现
+
+### 任务：统一会话管理 API
+
+#### 需求说明
+创建统一会话管理 API，扩展 ChatSessionController 和 ChatMessageController 功能
+
+#### 实现内容
+
+##### 1. ChatSessionController 扩展
+
+**新增接口：**
+1. `POST /api/v1/chat/sessions/:id/switch-mode` - 切换会话模式（AI/人工）
+2. `POST /api/v1/chat/system-message` - 插入系统消息到指定会话
+
+**实现细节：**
+
+###### switch-mode 接口
+- **路径**: `/api/v1/chat/sessions/{id}/switch-mode`
+- **方法**: POST
+- **请求体**:
+  ```json
+  {
+    "sessionMode": "ai"  // 或 "human"
+  }
+  ```
+- **功能**: 切换会话的 AI/人工模式
+- **验证**: 
+  - sessionMode 参数必填
+  - 只接受 "ai" 或 "human" 两个值
+  - 会话不存在时返回 404
+
+###### system-message 接口
+- **路径**: `/api/v1/chat/system-message`
+- **方法**: POST
+- **请求体**:
+  ```json
+  {
+    "sessionId": 123,
+    "content": "系统消息内容",
+    "messageType": "system_notice"  // 可选，默认为 system_notice
+  }
+  ```
+- **功能**: 向指定会话插入系统消息
+- **验证**:
+  - sessionId 必填
+  - content 必填
+  - messageType 可选，支持 "system_notice" 等类型
+
+##### 2. ChatMessageController 扩展
+
+**修改内容：**
+- 优化 `POST /api/v1/chat/messages` 接口
+- 新增支持 `messageType` 参数
+- 允许保存系统消息时指定消息类型
+
+**请求体示例**:
+```json
+{
+  "sessionId": 123,
+  "messageId": "msg_xxx",
+  "role": "system",
+  "content": "系统通知内容",
+  "messageType": "system_notice",
+  "sources": null,
+  "difyMessageId": null
+}
+```
+
+##### 3. Service 层扩展
+
+**ChatSessionService 新增方法**:
+```java
+@Transactional
+public ChatSession switchSessionMode(Long sessionId, String sessionMode) {
+    // 实现会话模式切换
+    // 验证 sessionMode 必须是 "ai" 或 "human"
+    // 返回更新后的会话
+}
+```
+
+**ChatMessageService 新增方法**:
+```java
+@Transactional
+public ChatMessage updateMessage(ChatMessage message) {
+    // 更新消息（用于设置 messageType）
+    return messageRepository.save(message);
+}
+```
+
+##### 4. 模型支持
+
+**ChatMessage 模型验证**:
+- `role` 字段支持："user", "assistant", "agent", "system"
+- `messageType` 字段支持："normal", "system_notice", "ai_history"
+- 自动验证角色和消息类型的合法性
+
+#### 技术实现
+
+**代码结构**:
+```
+ChatSessionController
+├── switchSessionMode() - 切换会话模式
+└── insertSystemMessage() - 插入系统消息
+
+ChatMessageController
+└── saveMessage() - 已支持 messageType 参数
+
+ChatSessionService
+└── switchSessionMode() - 业务逻辑
+
+ChatMessageService
+└── updateMessage() - 更新消息
+```
+
+**数据流程**:
+```
+切换会话模式:
+Controller → Service → Repository → Database
+    ↓
+验证模式 → 更新会话 → 返回结果
+
+插入系统消息:
+Controller → Service → Repository → Database
+    ↓
+创建消息 → 设置类型 → 保存返回
+```
+
+#### 验收情况
+
+✅ 编译成功，无错误
+✅ switch-mode 接口实现完成
+✅ system-message 接口实现完成
+✅ ChatMessageController 支持保存系统消息
+✅ Service 层方法实现完整
+✅ 参数验证逻辑正确
+✅ 错误处理完善
+✅ 后端服务启动成功
+
+#### API 使用示例
+
+**1. 切换会话模式**:
+```bash
+POST /api/v1/chat/sessions/123/switch-mode
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{
+  "sessionMode": "human"
+}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 123,
+    "sessionMode": "human",
+    ...
+  }
+}
+```
+
+**2. 插入系统消息**:
+```bash
+POST /api/v1/chat/system-message
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{
+  "sessionId": 123,
+  "content": "正在为您转接人工客服...",
+  "messageType": "system_notice"
+}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 456,
+    "sessionId": 123,
+    "role": "system",
+    "messageType": "system_notice",
+    "content": "正在为您转接人工客服...",
+    "createdAt": "2026-04-04T18:37:44"
+  }
+}
+```
+
+**3. 保存系统消息（使用 ChatMessageController）**:
+```bash
+POST /api/v1/chat/messages
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{
+  "sessionId": 123,
+  "role": "system",
+  "content": "系统通知",
+  "messageType": "system_notice"
+}
+```
+
+#### 文件清单
+
+**修改文件**:
+- `ChatSessionController.java` - 新增 2 个接口
+- `ChatSessionService.java` - 新增 switchSessionMode 方法
+- `ChatMessageController.java` - 支持 messageType 参数
+- `ChatMessageService.java` - 新增 updateMessage 方法
+
+#### 后续优化
+
+1. **批量插入系统消息**: 支持一次插入多条系统消息
+2. **系统消息模板**: 预定义常用系统消息模板
+3. **会话模式切换日志**: 记录模式切换历史
+4. **权限控制**: 限制只有管理员可以切换会话模式
+5. **前端集成**: 在前端调用这些新接口
+
+---
+
 ## 2026-04-04 第 6 天：后端架构优化 (SPEC-007) + 登录功能修复
 
 ### 任务 1: 后端架构优化

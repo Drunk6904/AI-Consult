@@ -34,8 +34,14 @@ public class ChatMessageController {
             String content = (String) request.get("content");
             String sources = request.containsKey("sources") ? request.get("sources").toString() : null;
             String difyMessageId = (String) request.get("difyMessageId");
+            String messageType = (String) request.get("messageType");
 
             ChatMessage message = messageService.saveMessage(sessionId, messageId, role, content, sources, difyMessageId);
+            
+            if (messageType != null) {
+                message.setMessageType(messageType);
+                message = messageService.updateMessage(message);
+            }
 
             response.put("success", true);
             response.put("data", message);
