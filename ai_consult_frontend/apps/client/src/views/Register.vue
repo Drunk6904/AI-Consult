@@ -59,6 +59,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { authApi } from '@/services/auth'
 
 const router = useRouter()
 const formRef = ref(null)
@@ -101,10 +102,25 @@ const rules = {
 const handleRegister = async () => {
   if (!formRef.value) return
   
-  await formRef.value.validate((valid) => {
-    if (valid) {
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return
+    
+    loading.value = true
+    try {
+      // 调用注册 API
+      await authApi.register({
+        username: registerForm.username,
+        email: registerForm.email,
+        password: registerForm.password
+      })
+      
       ElMessage.success('注册成功，请登录')
       router.push('/login')
+    } catch (error) {
+      console.error('注册失败:', error)
+      ElMessage.error(error.response?.data?.error || '注册失败')
+    } finally {
+      loading.value = false
     }
   })
 }

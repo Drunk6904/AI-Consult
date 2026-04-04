@@ -158,13 +158,20 @@ ON CONFLICT (code) DO NOTHING;
 
 -- 默认管理员账户（密码：admin123）
 INSERT INTO users (username, password, email, status) VALUES
-('admin', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iDJ3LX6N.zmdr9k7uOCQb376NoUnu', 'admin@example.com', 'active')
+('admin', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iDJ3LX6N.zmdr9k7uOCQb376NoUnu', 'admin@example.com', 'active'),
+('testuser', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'test@example.com', 'active')
 ON CONFLICT (username) DO NOTHING;
 
 -- 给管理员分配 ADMIN 角色
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u, roles r 
 WHERE u.username = 'admin' AND r.code = 'ADMIN'
+ON CONFLICT (user_id, role_id) DO NOTHING;
+
+-- 给测试用户分配 USER 角色
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id FROM users u, roles r 
+WHERE u.username = 'testuser' AND r.code = 'USER'
 ON CONFLICT (user_id, role_id) DO NOTHING;
 
 -- 转接记录表（人工客服）

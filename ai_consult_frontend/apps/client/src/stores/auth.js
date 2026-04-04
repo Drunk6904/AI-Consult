@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { authApi } from '../services/auth'
 
 export const useAuthStore = defineStore('auth', () => {
   // State
@@ -17,20 +18,20 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
     
     try {
-      // TODO: 调用登录 API
-      // const response = await authApi.login(credentials)
-      // token.value = response.data.token
-      // localStorage.setItem('token', response.data.token)
-      // await fetchUserInfo()
+      const response = await authApi.login(credentials)
+      console.log('[Auth Store] 登录响应:', response)
       
-      // 模拟登录
-      token.value = 'mock_token'
-      localStorage.setItem('token', token.value)
-      user.value = { id: 1, username: 'user', email: 'user@example.com' }
-      
-      return { success: true }
+      if (response.success) {
+        token.value = response.token
+        localStorage.setItem('token', token.value)
+        user.value = response.user
+        return { success: true }
+      } else {
+        return { success: false, error: '登录失败' }
+      }
     } catch (err) {
-      error.value = err.response?.data?.message || '登录失败'
+      console.error('[Auth Store] 登录错误:', err)
+      error.value = err.response?.data?.error || '登录失败'
       return { success: false, error: error.value }
     } finally {
       loading.value = false
@@ -47,12 +48,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value) return
     
     try {
-      // TODO: 调用 API 获取用户信息
-      // const userInfo = await authApi.getCurrentUser()
-      // user.value = userInfo.data
-      
-      // 模拟用户信息
-      user.value = { id: 1, username: 'user', email: 'user@example.com' }
+      const userInfo = await authApi.getCurrentUser()
+      user.value = userInfo.data
     } catch (err) {
       console.error('Fetch user info error:', err)
       token.value = null
