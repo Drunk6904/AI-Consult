@@ -71,10 +71,12 @@ export const useAuthStore = defineStore('auth', () => {
     
     try {
       const userInfo = await authApi.getCurrentUser()
-      console.log('[Auth Store] 获取用户信息成功:', userInfo.data)
-      user.value = userInfo.data
+      console.log('[Auth Store] 获取用户信息成功:', userInfo)
+      // 后端直接返回用户数据，不是 { data: user } 格式
+      const userData = userInfo.data || userInfo
+      user.value = userData
       // 更新 localStorage 中的用户信息
-      localStorage.setItem('user', JSON.stringify(userInfo.data))
+      localStorage.setItem('user', JSON.stringify(userData))
     } catch (err) {
       console.error('[Auth Store] 获取用户信息失败:', err)
       // 如果是 401 错误，说明 token 过期或无效
