@@ -17,6 +17,11 @@ export const useChatStore = defineStore('chat', () => {
   const loading = ref(false)
   const error = ref(null)
 
+  const sessionMode = ref('ai')
+  const isWaiting = ref(false)
+  const isSessionCompleted = ref(false)
+  const systemMessages = ref([])
+
   const currentConversation = computed(() => {
     return conversations.value.find(c => c.id === currentSessionId.value)
   })
@@ -159,7 +164,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null) => {
+  const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null, messageType = null) => {
     const conversation = conversations.value.find(c => c.sessionKey === currentSessionId.value)
     if (!conversation) return
 
@@ -169,7 +174,8 @@ export const useChatStore = defineStore('chat', () => {
       content,
       sources,
       timestamp: Date.now(),
-      difyMessageId
+      difyMessageId,
+      messageType: messageType || (role === 'system' ? 'system_notice' : 'normal')
     }
 
     conversation.messages.push(message)
@@ -199,11 +205,62 @@ export const useChatStore = defineStore('chat', () => {
         message.role,
         message.content,
         message.sources ? JSON.stringify(message.sources) : null,
-        message.difyMessageId
+        message.difyMessageId,
+        message.messageType
       )
     } catch (err) {
       console.error('Failed to sync message to cloud:', err)
     }
+  }
+
+  const syncMessages = async (sessionKey, retryCount = 3) => {
+    if (!isLoggedIn.value) return { success: false, error: '未登录' }
+
+    const conversation = conversations.value.find(c => c.sessionKey === sessionKey)
+    if (!conversation) return { success: false, error: '会话不存在' }
+
+    if (!conversation.id) {
+      await syncCreateToCloud(conversation)
+      if (!conversation.id) {
+        return { success: false, error: '云端会话创建失败' }
+      }
+    }
+
+    let attempts = 0
+    const failedMessages = []
+
+    for (const message of conversation.messages) {
+      try {
+        await chatApi.saveMessage(
+          conversation.id,
+          message.id,
+          message.role,
+          message.content,
+          message.sources ? JSON.stringify(message.sources) : null,
+          message.difyMessageId,
+          message.messageType
+        )
+      } catch (err) {
+        console.error('Failed to sync message:', message.id, err)
+        failedMessages.push(message)
+        attempts++
+        if (attempts >= retryCount) {
+          console.error('Max retry attempts reached')
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempts))
+      }
+    }
+
+    if (failedMessages.length > 0) {
+      return {
+        success: false,
+        error: `部分消息同步失败 (${failedMessages.length}/${conversation.messages.length})`,
+        failedMessages
+      }
+    }
+
+    return { success: true, message: '所有消息已同步' }
   }
 
   const loadMessagesFromCloud = async (sessionKey) => {
@@ -292,6 +349,51 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  const switchSessionMode = (mode) => {
+    if (!['ai', 'human'].includes(mode)) {
+      console.error('Invalid session mode:', mode)
+      return
+    }
+    sessionMode.value = mode
+  }
+
+  const startWaitingForAgent = () => {
+    isWaiting.value = true
+    isSessionCompleted.value = false
+    addSystemMessage('正在为您转接人工客服，请稍候...')
+  }
+
+  const stopWaitingForAgent = () => {
+    isWaiting.value = false
+  }
+
+  const completeSession = () => {
+    isSessionCompleted.value = true
+    isWaiting.value = false
+    addSystemMessage('会话已结束，感谢您的咨询！')
+  }
+
+  const leaveSession = () => {
+    sessionMode.value = 'ai'
+    isWaiting.value = false
+    isSessionCompleted.value = false
+    systemMessages.value = []
+  }
+
+  const addSystemMessage = (content) => {
+    const message = {
+      id: 'sys_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+      content,
+      timestamp: Date.now(),
+      type: 'system'
+    }
+    systemMessages.value.push(message)
+  }
+
+  const getSystemMessages = () => {
+    return systemMessages.value
+  }
+
   return {
     conversations,
     currentSessionId,
@@ -301,16 +403,27 @@ export const useChatStore = defineStore('chat', () => {
     currentConversation,
     sortedConversations,
     isLoggedIn,
+    sessionMode,
+    isWaiting,
+    isSessionCompleted,
     initializeFromLocalStorage,
     syncFromCloud,
     createConversation,
     selectConversation,
     addMessage,
+    syncMessages,
     loadMessagesFromCloud,
     deleteConversation,
     clearCurrentSession,
     updateConversationTitle,
     getMessagesForSync,
-    syncAiMessagesToCustomerService
+    syncAiMessagesToCustomerService,
+    switchSessionMode,
+    startWaitingForAgent,
+    stopWaitingForAgent,
+    completeSession,
+    leaveSession,
+    addSystemMessage,
+    getSystemMessages
   }
 })

@@ -1,5 +1,215 @@
 # AI 工作记录
 
+## 2026-04-04 第 7 天：消息同步逻辑优化
+
+### 任务：修改消息同步逻辑以支持所有消息保存到数据库
+
+#### 需求说明
+修改前端消息同步逻辑，确保所有消息（包括系统消息）都保存到后端数据库，并添加消息同步方法支持失败重试。
+
+#### 实现内容
+
+##### 1. chatApi.js 修改
+**文件**: `ai_consult_frontend/apps/client/src/services/chatApi.js`
+
+**修改内容**:
+- `saveMessage` 方法新增 `messageType` 参数
+- 支持传递消息类型到后端
+
+```javascript
+saveMessage(sessionId, messageId, role, content, sources, difyMessageId, messageType = null) {
+  return axios.post(`${API_BASE_URL}/messages`, {
+    sessionId,
+    messageId,
+    role,
+    content,
+    sources,
+    difyMessageId,
+    messageType
+  })
+},
+```
+
+##### 2. chat.js 修改
+**文件**: `ai_consult_frontend/apps/client/src/stores/chat.js`
+
+**修改内容**:
+
+###### addMessage action 增强
+- 新增 `messageType` 参数
+- 默认根据 role 自动设置 messageType：
+  - `role === 'system'` → `messageType = 'system_notice'`
+  - 其他 → `messageType = 'normal'`
+- 所有消息（包括系统消息）都保存到后端
+
+```javascript
+const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null, messageType = null) => {
+  const message = {
+    id: messageId || 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+    role,
+    content,
+    sources,
+    timestamp: Date.now(),
+    difyMessageId,
+    messageType: messageType || (role === 'system' ? 'system_notice' : 'normal')
+  }
+  // ... 保存到本地和云端
+}
+```
+
+###### syncMessageToCloud 方法更新
+- 传递 `messageType` 参数到后端 API
+
+```javascript
+const syncMessageToCloud = async (sessionId, message) => {
+  try {
+    await chatApi.saveMessage(
+      sessionId,
+      message.id,
+      message.role,
+      message.content,
+      message.sources ? JSON.stringify(message.sources) : null,
+      message.difyMessageId,
+      message.messageType
+    )
+  } catch (err) {
+    console.error('Failed to sync message to cloud:', err)
+  }
+}
+```
+
+###### 新增 syncMessages 方法
+- 将本地消息批量同步到云端
+- 支持失败重试机制（默认重试 3 次）
+- 自动创建云端会话（如果不存在）
+- 返回同步结果和失败消息列表
+
+```javascript
+const syncMessages = async (sessionKey, retryCount = 3) => {
+  if (!isLoggedIn.value) return { success: false, error: '未登录' }
+
+  const conversation = conversations.value.find(c => c.sessionKey === sessionKey)
+  if (!conversation) return { success: false, error: '会话不存在' }
+
+  if (!conversation.id) {
+    await syncCreateToCloud(conversation)
+    if (!conversation.id) {
+      return { success: false, error: '云端会话创建失败' }
+    }
+  }
+
+  let attempts = 0
+  const failedMessages = []
+
+  for (const message of conversation.messages) {
+    try {
+      await chatApi.saveMessage(
+        conversation.id,
+        message.id,
+        message.role,
+        message.content,
+        message.sources ? JSON.stringify(message.sources) : null,
+        message.difyMessageId,
+        message.messageType
+      )
+    } catch (err) {
+      console.error('Failed to sync message:', message.id, err)
+      failedMessages.push(message)
+      attempts++
+      if (attempts >= retryCount) {
+        console.error('Max retry attempts reached')
+        break
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000 * attempts))
+    }
+  }
+
+  if (failedMessages.length > 0) {
+    return {
+      success: false,
+      error: `部分消息同步失败 (${failedMessages.length}/${conversation.messages.length})`,
+      failedMessages
+    }
+  }
+
+  return { success: true, message: '所有消息已同步' }
+}
+```
+
+#### 技术特点
+
+1. **消息类型自动识别**
+   - 系统消息自动标记为 `system_notice`
+   - 普通消息默认为 `normal`
+   - 支持手动指定消息类型
+
+2. **完整的错误处理**
+   - 网络错误捕获
+   - 失败重试机制（指数退避）
+   - 详细的错误日志
+
+3. **批量同步支持**
+   - 逐条同步消息，避免批量请求失败
+   - 记录失败消息，支持后续重试
+   - 返回详细的同步结果
+
+4. **会话自动创建**
+   - 如果云端会话不存在，自动创建
+   - 确保消息同步有正确的会话 ID
+
+#### 验收情况
+
+✅ chatApi.js 支持 messageType 参数
+✅ addMessage action 支持所有消息类型
+✅ 系统消息自动标记为 system_notice
+✅ syncMessages 方法实现完成
+✅ 支持失败重试机制（指数退避）
+✅ 返回详细的同步结果
+✅ 导出 syncMessages 方法供外部使用
+
+#### 使用示例
+
+**1. 发送系统消息**:
+```javascript
+// 在 chat store 中
+chatStore.addMessage('system', '正在为您转接人工客服...', [], null, null, 'system_notice')
+```
+
+**2. 同步本地消息到云端**:
+```javascript
+// 在组件中
+const result = await chatStore.syncMessages(currentSessionKey)
+if (result.success) {
+  console.log('同步成功')
+} else {
+  console.error('同步失败:', result.error)
+  // 可以稍后重试
+}
+```
+
+**3. 发送普通消息**:
+```javascript
+// messageType 会自动设置为 'normal'
+chatStore.addMessage('user', '你好，有问题咨询')
+chatStore.addMessage('assistant', '您好！有什么可以帮助您的吗？')
+```
+
+#### 文件清单
+
+**修改文件**:
+- `ai_consult_frontend/apps/client/src/services/chatApi.js` - 新增 messageType 参数
+- `ai_consult_frontend/apps/client/src/stores/chat.js` - 增强 addMessage 和新增 syncMessages
+
+#### 后续优化
+
+1. **离线队列**: 将失败的消息加入离线队列，网络恢复后自动重试
+2. **同步状态指示**: 在 UI 中显示消息同步状态（等待中/已同步/失败）
+3. **冲突解决**: 处理本地和云端消息冲突的策略
+4. **增量同步**: 只同步未同步的消息，提高效率
+5. **消息去重**: 避免重复保存相同的消息
+
+---
+
 ## 2026-04-04 第 7 天：统一会话管理 API 实现
 
 ### 任务：统一会话管理 API

@@ -82,14 +82,15 @@ export const chatApi = {
     return axios.get(`${API_BASE_URL}/messages/session/key/${sessionKey}`)
   },
 
-  saveMessage(sessionId, messageId, role, content, sources, difyMessageId) {
+  saveMessage(sessionId, messageId, role, content, sources, difyMessageId, messageType = null) {
     return axios.post(`${API_BASE_URL}/messages`, {
       sessionId,
       messageId,
       role,
       content,
       sources,
-      difyMessageId
+      difyMessageId,
+      messageType
     })
   },
 
