@@ -167,6 +167,18 @@ SELECT u.id, r.id FROM users u, roles r
 WHERE u.username = 'admin' AND r.code = 'ADMIN'
 ON CONFLICT (user_id, role_id) DO NOTHING;
 
+-- 转接记录表（人工客服）
+CREATE TABLE IF NOT EXISTS transfer_records (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    from_agent_id BIGINT,
+    to_agent_id BIGINT,
+    reason VARCHAR(500),
+    status INTEGER NOT NULL DEFAULT 0,  -- 0:待处理，1:已处理，2:已拒绝
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 创建索引
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);

@@ -10,6 +10,9 @@
           <span class="chat-title">智能客服</span>
         </div>
         <div class="header-right">
+          <el-button link @click="transferToAgent" title="转人工客服">
+            <el-icon><Service /></el-icon>
+          </el-button>
           <el-button link @click="showHistory = true">
             <el-icon><History /></el-icon>
           </el-button>
@@ -91,7 +94,12 @@
 
 <script setup>
 import { ref, reactive, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Service } from '@element-plus/icons-vue'
+import { customerServiceApi } from '@/services/customerService'
 
+const router = useRouter()
 const messages = ref([
   {
     id: 1,
@@ -106,6 +114,35 @@ const inputMessage = ref('')
 const loading = ref(false)
 const showHistory = ref(false)
 const messagesContainer = ref(null)
+
+// 转人工客服
+const transferToAgent = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确定要转接人工客服吗？当前 AI 对话将会暂停。',
+      '转人工客服',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+    )
+    
+    // 先发送请求
+    const result = await customerServiceApi.requestAgent('需要人工客服帮助')
+    if (result.success) {
+      ElMessage.success('已发送请求，正在为您转接...')
+      // 跳转到人工客服聊天页面
+      router.push('/customer-service-chat')
+    } else {
+      ElMessage.error(result.error || '转接失败')
+    }
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('转接失败：' + (err.message || '未知错误'))
+    }
+  }
+}
 
 const sendMessage = async () => {
   if (!inputMessage.value.trim() || loading.value) return

@@ -30,6 +30,12 @@ const routes = [
     name: 'Chat',
     component: () => import('@/views/Chat.vue'),
     meta: { requiresAuth: false }
+  },
+  {
+    path: '/customer-service-chat',
+    name: 'CustomerServiceChat',
+    component: () => import('@/views/CustomerServiceChat.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 

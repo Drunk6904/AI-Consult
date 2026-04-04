@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3002",
+    "dev": "vite --port 3001",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix"
@@ -15,7 +15,9 @@
     "pinia": "catalog:",
     "pinia-plugin-persistedstate": "catalog:",
     "element-plus": "catalog:",
-    "axios": "catalog:"
+    "axios": "catalog:",
+    "sockjs-client": "^1.6.1",
+    "@stomp/stompjs": "^7.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.4",

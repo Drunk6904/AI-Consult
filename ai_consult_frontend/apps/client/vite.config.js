@@ -11,7 +11,7 @@ export default defineConfig({
     }
   },
   server: {
-    port: 3002,
+    port: 3001,
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
