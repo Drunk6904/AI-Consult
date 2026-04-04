@@ -1,6 +1,7 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,10 +12,10 @@ import com.zhuofeng.ai_consult_backend.service.DifyService;
 import java.util.HashMap;
 import java.util.Map;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/v1/webhook")
 public class WebhookController {
+    private static final Logger log = LoggerFactory.getLogger(WebhookController.class);
     private final DifyService difyService;
     
     @Value("${dify.webhook.url}")

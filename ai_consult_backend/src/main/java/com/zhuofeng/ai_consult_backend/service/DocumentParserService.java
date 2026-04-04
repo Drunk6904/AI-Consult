@@ -1,6 +1,7 @@
 package com.zhuofeng.ai_consult_backend.service;
 
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
@@ -16,9 +17,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-@Slf4j
 @Service
 public class DocumentParserService {
+    private static final Logger log = LoggerFactory.getLogger(DocumentParserService.class);
 
     /**
      * 解析文档文件，提取文本内容

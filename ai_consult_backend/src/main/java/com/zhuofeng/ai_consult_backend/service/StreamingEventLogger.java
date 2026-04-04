@@ -1,15 +1,16 @@
 package com.zhuofeng.ai_consult_backend.service;
 
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-@Slf4j
 @Service
 public class StreamingEventLogger {
+    private static final Logger log = LoggerFactory.getLogger(StreamingEventLogger.class);
 
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
