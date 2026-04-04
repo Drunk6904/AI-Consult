@@ -183,6 +183,7 @@ const inputMessage = ref('')
 const loading = ref(false)
 const sending = ref(false)
 const messagesContainer = ref(null)
+const currentSubscribedRecordId = ref(null)
 
 // 获取待处理请求
 const fetchPendingRequests = async () => {
@@ -332,13 +333,26 @@ const endSession = async () => {
 }
 
 // 订阅会话消息
-const subscribeToChatMessages = (recordId) => {
-  wsService.subscribeToChatMessages(recordId, (message) => {
-    chatMessages.value.push(message)
-    nextTick(() => {
-      scrollToBottom()
-    })
+const subscribeToChatMessages = (newRecordId) => {
+  console.log('管理端订阅聊天消息频道:', newRecordId)
+  
+  // 如果已有订阅，先取消旧订阅
+  if (currentSubscribedRecordId.value && currentSubscribedRecordId.value !== newRecordId) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+  }
+  
+  wsService.subscribeToChatMessages(newRecordId, (message) => {
+    // 避免重复添加消息
+    const exists = chatMessages.value.some(m => m.id === message.id)
+    if (!exists) {
+      chatMessages.value.push(message)
+      nextTick(() => {
+        scrollToBottom()
+      })
+    }
   })
+  
+  currentSubscribedRecordId.value = newRecordId
 }
 
 // 滚动到底部
@@ -390,6 +404,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (currentSubscribedRecordId.value) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+  }
   wsService.disconnect()
 })
 </script>

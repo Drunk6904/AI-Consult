@@ -154,6 +154,7 @@ const messagesContainer = ref(null)
 const isWaiting = ref(false)
 const waitingRecordId = ref(null)
 const checkingStatus = ref(false)
+const currentSubscribedRecordId = ref(null)
 
 // 从路由参数获取 recordId
 const initFromRoute = () => {
@@ -223,10 +224,29 @@ const loadChatHistory = async () => {
       nextTick(() => {
         scrollToBottom()
       })
+
+      // 订阅聊天消息频道
+      subscribeToChatMessages(recordId.value)
     }
   } catch (err) {
     console.error('加载聊天记录失败:', err)
   }
+}
+
+// 订阅聊天消息
+const subscribeToChatMessages = (newRecordId) => {
+  console.log('订阅聊天消息频道:', newRecordId)
+  
+  // 如果已有订阅，先取消旧订阅
+  if (currentSubscribedRecordId.value && currentSubscribedRecordId.value !== newRecordId) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+  }
+  
+  wsService.subscribeToChatMessages(newRecordId, (msg) => {
+    handleIncomingMessage(msg)
+  })
+  
+  currentSubscribedRecordId.value = newRecordId
 }
 
 // 连接 WebSocket
@@ -256,10 +276,6 @@ const connectWebSocket = async () => {
         isWaiting.value = false
         waitingRecordId.value = null
         ElMessage.success('客服已接入')
-        // 订阅聊天消息频道
-        wsService.subscribeToChatMessages(recordId.value, (msg) => {
-          handleIncomingMessage(msg)
-        })
         loadChatHistory()
       } else if (message.type === 'session_completed') {
         sessionEnded.value = true
@@ -268,6 +284,12 @@ const connectWebSocket = async () => {
     })
 
     console.log('WebSocket 连接成功')
+
+    // 如果已经有recordId，直接订阅聊天消息
+    if (recordId.value && !isWaiting.value) {
+      console.log('WebSocket连接后直接订阅聊天消息:', recordId.value)
+      subscribeToChatMessages(recordId.value)
+    }
   } catch (err) {
     console.error('WebSocket 连接失败:', err)
     isConnected.value = false
@@ -369,6 +391,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (currentSubscribedRecordId.value) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+  }
   wsService.disconnect()
 })
 </script>
