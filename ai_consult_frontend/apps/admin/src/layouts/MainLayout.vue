@@ -41,7 +41,7 @@
           <el-dropdown @command="handleCommand">
             <span class="user-info">
               <el-avatar :size="32" icon="User" />
-              <span class="username">管理员</span>
+              <span class="username">{{ username }}</span>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
@@ -63,12 +63,15 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const route = useRoute()
+const authStore = useAuthStore()
 
 const activeMenu = computed(() => route.path)
 const currentPage = computed(() => route.meta.title || '首页')
+const username = computed(() => authStore.user?.username || '管理员')
 
 const handleCommand = (command) => {
   if (command === 'logout') {
@@ -76,8 +79,8 @@ const handleCommand = (command) => {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'
-    }).then(() => {
-      localStorage.removeItem('token')
+    }).then(async () => {
+      await authStore.logout()
       router.push('/login')
     })
   }
