@@ -1,0 +1,316 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { chatApi } from '@/services/chatApi'
+import { customerServiceChatApi } from '@/services/customerServiceChat'
+import { useAuthStore } from './auth'
+
+const STORAGE_KEY = 'chat_conversations'
+const CURRENT_SESSION_KEY = 'chat_current_session_id'
+const MAX_LOCAL_CONVERSATIONS = 30
+
+export const useChatStore = defineStore('chat', () => {
+  const authStore = useAuthStore()
+
+  const conversations = ref([])
+  const currentSessionId = ref(null)
+  const currentMessages = ref([])
+  const loading = ref(false)
+  const error = ref(null)
+
+  const currentConversation = computed(() => {
+    return conversations.value.find(c => c.id === currentSessionId.value)
+  })
+
+  const sortedConversations = computed(() => {
+    return [...conversations.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  })
+
+  const isLoggedIn = computed(() => authStore.isAuthenticated)
+
+  const initializeFromLocalStorage = () => {
+    try {
+      const data = localStorage.getItem(STORAGE_KEY)
+      if (data) {
+        const parsed = JSON.parse(data)
+        conversations.value = parsed.conversations || []
+        currentSessionId.value = localStorage.getItem(CURRENT_SESSION_KEY)
+      }
+    } catch (err) {
+      console.error('Failed to load from localStorage:', err)
+    }
+  }
+
+  const saveToLocalStorage = () => {
+    try {
+      const data = { conversations: conversations.value }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+      if (currentSessionId.value) {
+        localStorage.setItem(CURRENT_SESSION_KEY, currentSessionId.value)
+      }
+    } catch (err) {
+      console.error('Failed to save to localStorage:', err)
+    }
+  }
+
+  const syncFromCloud = async () => {
+    if (!isLoggedIn.value) return
+
+    loading.value = true
+    error.value = null
+    try {
+      const response = await chatApi.getSessions()
+      if (response && response.success) {
+        const cloudSessions = response.data || []
+        mergeConversations(cloudSessions)
+        saveToLocalStorage()
+      }
+    } catch (err) {
+      console.error('Failed to sync from cloud:', err)
+      error.value = err.message
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const mergeConversations = (cloudSessions) => {
+    const cloudMap = new Map(cloudSessions.map(s => [s.sessionKey || s.id, s]))
+
+    cloudSessions.forEach(cloudSession => {
+      const localIndex = conversations.value.findIndex(
+        c => c.sessionKey === cloudSession.sessionKey || c.id === cloudSession.id
+      )
+
+      if (localIndex >= 0) {
+        const local = conversations.value[localIndex]
+        if (new Date(cloudSession.updatedAt) > new Date(local.updatedAt)) {
+          conversations.value[localIndex] = cloudSession
+        }
+      } else {
+        conversations.value.push(cloudSession)
+      }
+    })
+
+    cleanupOldConversations()
+  }
+
+  const cleanupOldConversations = () => {
+    if (conversations.value.length > MAX_LOCAL_CONVERSATIONS) {
+      const sorted = [...conversations.value].sort((a, b) => b.updatedAt - a.updatedAt)
+      conversations.value = sorted.slice(0, MAX_LOCAL_CONVERSATIONS)
+    }
+  }
+
+  const createConversation = (title, difyConversationId) => {
+    const sessionKey = 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
+    const now = Date.now()
+
+    const conversation = {
+      id: null,
+      sessionKey,
+      title: title || '新会话',
+      difyConversationId,
+      messages: [
+        {
+          role: 'assistant',
+          content: '您好！我是智能客服助手，有什么可以帮助您的吗？',
+          sources: [],
+          timestamp: now
+        }
+      ],
+      createdAt: now,
+      updatedAt: now,
+      messageCount: 1,
+      lastMessagePreview: '您好！我是智能客服助手...'
+    }
+
+    conversations.value.unshift(conversation)
+    currentSessionId.value = sessionKey
+    saveToLocalStorage()
+
+    if (isLoggedIn.value) {
+      syncCreateToCloud(conversation)
+    }
+
+    return conversation
+  }
+
+  const syncCreateToCloud = async (conversation) => {
+    try {
+      const response = await chatApi.createSession(
+        conversation.sessionKey,
+        conversation.title,
+        conversation.difyConversationId
+      )
+      if (response && response.success) {
+        conversation.id = response.data.id
+        saveToLocalStorage()
+      }
+    } catch (err) {
+      console.error('Failed to sync create to cloud:', err)
+    }
+  }
+
+  const selectConversation = (sessionKey) => {
+    const conversation = conversations.value.find(c => c.sessionKey === sessionKey)
+    if (conversation) {
+      currentSessionId.value = sessionKey
+      currentMessages.value = conversation.messages || []
+      localStorage.setItem(CURRENT_SESSION_KEY, sessionKey)
+    }
+  }
+
+  const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null) => {
+    const conversation = conversations.value.find(c => c.sessionKey === currentSessionId.value)
+    if (!conversation) return
+
+    const message = {
+      id: messageId || 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+      role,
+      content,
+      sources,
+      timestamp: Date.now(),
+      difyMessageId
+    }
+
+    conversation.messages.push(message)
+    conversation.updatedAt = Date.now()
+    conversation.lastMessagePreview = content.substring(0, 100)
+    conversation.messageCount = conversation.messages.length
+
+    if (role === 'user' && conversation.messages.filter(m => m.role === 'user').length === 1) {
+      conversation.title = content.substring(0, 20) + (content.length > 20 ? '...' : '')
+    }
+
+    currentMessages.value = conversation.messages
+    saveToLocalStorage()
+
+    if (isLoggedIn.value && conversation.id) {
+      syncMessageToCloud(conversation.id, message)
+    }
+
+    return message
+  }
+
+  const syncMessageToCloud = async (sessionId, message) => {
+    try {
+      await chatApi.saveMessage(
+        sessionId,
+        message.id,
+        message.role,
+        message.content,
+        message.sources ? JSON.stringify(message.sources) : null,
+        message.difyMessageId
+      )
+    } catch (err) {
+      console.error('Failed to sync message to cloud:', err)
+    }
+  }
+
+  const loadMessagesFromCloud = async (sessionKey) => {
+    try {
+      const response = await chatApi.getMessagesBySessionKey(sessionKey)
+      if (response && response.success) {
+        const cloudMessages = response.data || []
+        const conversation = conversations.value.find(c => c.sessionKey === sessionKey)
+        if (conversation) {
+          conversation.messages = cloudMessages.map(m => ({
+            id: m.messageId,
+            role: m.role,
+            content: m.content,
+            sources: m.sources ? JSON.parse(m.sources) : [],
+            timestamp: new Date(m.createdAt).getTime(),
+            difyMessageId: m.difyMessageId
+          }))
+          currentMessages.value = conversation.messages
+          saveToLocalStorage()
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load messages from cloud:', err)
+    }
+  }
+
+  const getMessagesForSync = () => {
+    const conversation = conversations.value.find(c => c.sessionKey === currentSessionId.value)
+    if (!conversation) return []
+    
+    return conversation.messages.map(m => ({
+      role: m.role,
+      content: m.content,
+      sources: m.sources,
+      timestamp: m.timestamp
+    }))
+  }
+
+  const syncAiMessagesToCustomerService = async (recordId, aiMessages) => {
+    try {
+      // 使用批量保存 API
+      await customerServiceChatApi.saveAiMessages(recordId, aiMessages)
+    } catch (err) {
+      console.error('Failed to sync AI messages to customer service:', err)
+    }
+  }
+
+  const deleteConversation = (sessionKey) => {
+    const index = conversations.value.findIndex(c => c.sessionKey === sessionKey)
+    if (index >= 0) {
+      const conversation = conversations.value[index]
+      conversations.value.splice(index, 1)
+
+      if (currentSessionId.value === sessionKey) {
+        currentSessionId.value = conversations.value.length > 0 ? conversations.value[0].sessionKey : null
+        currentMessages.value = currentConversation.value?.messages || []
+      }
+
+      saveToLocalStorage()
+
+      if (isLoggedIn.value) {
+        if (conversation.id) {
+          chatApi.deleteSession(conversation.id)
+        } else {
+          chatApi.deleteSessionByKey(sessionKey)
+        }
+      }
+    }
+  }
+
+  const clearCurrentSession = () => {
+    localStorage.removeItem(CURRENT_SESSION_KEY)
+    currentSessionId.value = null
+    currentMessages.value = []
+  }
+
+  const updateConversationTitle = (sessionKey, title) => {
+    const conversation = conversations.value.find(c => c.sessionKey === sessionKey)
+    if (conversation) {
+      conversation.title = title
+      saveToLocalStorage()
+
+      if (isLoggedIn.value && conversation.id) {
+        chatApi.updateSession(conversation.id, { title })
+      }
+    }
+  }
+
+  return {
+    conversations,
+    currentSessionId,
+    currentMessages,
+    loading,
+    error,
+    currentConversation,
+    sortedConversations,
+    isLoggedIn,
+    initializeFromLocalStorage,
+    syncFromCloud,
+    createConversation,
+    selectConversation,
+    addMessage,
+    loadMessagesFromCloud,
+    deleteConversation,
+    clearCurrentSession,
+    updateConversationTitle,
+    getMessagesForSync,
+    syncAiMessagesToCustomerService
+  }
+})

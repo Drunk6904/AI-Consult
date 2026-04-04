@@ -67,6 +67,16 @@ export const customerServiceChatApi = {
    */
   getUserRecords() {
     return apiClient.get('/records').then(res => res.data)
+  },
+
+  /**
+   * 批量保存 AI 历史消息
+   */
+  saveAiMessages(recordId, messages) {
+    return apiClient.post('/ai-messages/batch', {
+      recordId,
+      messages
+    }).then(res => res.data)
   }
 }
 

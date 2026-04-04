@@ -146,6 +146,53 @@ public class CustomerServiceController {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }
+
+    /**
+     * 保存 AI 历史消息（用于同步）
+     */
+    @PostMapping("/ai-messages/batch")
+    public ResponseEntity<ApiResponse<?>> saveAiMessages(
+            @RequestBody Map<String, Object> request) {
+        try {
+            Long recordId = Long.valueOf(request.get("recordId").toString());
+            List<Map<String, Object>> messages = (List<Map<String, Object>>) request.get("messages");
+            
+            if (messages == null || messages.isEmpty()) {
+                return ResponseEntity.ok(ApiResponse.success("没有消息需要同步", null));
+            }
+
+            TransferRecord record = messageService.getTransferRecord(recordId)
+                    .orElseThrow(() -> new RuntimeException("会话记录不存在"));
+            
+            int savedCount = 0;
+            for (Map<String, Object> msg : messages) {
+                try {
+                    String role = (String) msg.get("role");
+                    String content = (String) msg.get("content");
+                    Long timestamp = msg.get("timestamp") != null ? 
+                            Long.valueOf(msg.get("timestamp").toString()) : null;
+                    
+                    if (role != null && content != null) {
+                        String senderType = "user".equals(role) ? "user" : "agent";
+                        messageService.saveMessage(
+                                recordId,
+                                record.getUserId(),
+                                record.getToAgentId() != null ? record.getToAgentId() : record.getUserId(),
+                                content,
+                                senderType,
+                                "ai_history");
+                        savedCount++;
+                    }
+                } catch (Exception e) {
+                    // 忽略单条消息保存失败，继续处理其他消息
+                }
+            }
+            
+            return ResponseEntity.ok(ApiResponse.success("已同步 " + savedCount + " 条 AI 消息", null));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
     
     /**
      * 获取聊天记录

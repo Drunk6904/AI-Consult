@@ -137,10 +137,12 @@ import { ElMessage } from 'element-plus'
 import { wsService } from '@/services/websocket'
 import { customerServiceChatApi } from '@/services/customerServiceChat'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const chatStore = useChatStore()
 
 const recordId = ref(null)
 const currentAgent = ref(null)
@@ -155,6 +157,7 @@ const isWaiting = ref(false)
 const waitingRecordId = ref(null)
 const checkingStatus = ref(false)
 const currentSubscribedRecordId = ref(null)
+const hasSyncedAiMessages = ref(false)
 
 // 从路由参数获取 recordId
 const initFromRoute = () => {
@@ -213,12 +216,12 @@ const loadChatHistory = async () => {
     const response = await customerServiceChatApi.getChatHistory(recordId.value)
     if (response && response.code === 200) {
       chatMessages.value = response.data.messages || []
-      // 解析并加载AI历史记录
+      // 解析并加载 AI 历史记录
       if (response.data.aiHistory) {
         try {
           aiHistory.value = JSON.parse(response.data.aiHistory)
         } catch (e) {
-          console.error('解析AI历史记录失败:', e)
+          console.error('解析 AI 历史记录失败:', e)
           aiHistory.value = []
         }
       }
@@ -228,9 +231,42 @@ const loadChatHistory = async () => {
 
       // 订阅聊天消息频道
       subscribeToChatMessages(recordId.value)
+
+      // 同步 AI 聊天记录到客服会话（只在第一次加载时同步）
+      if (!hasSyncedAiMessages.value) {
+        await syncAiMessagesToService()
+        hasSyncedAiMessages.value = true
+      }
     }
   } catch (err) {
     console.error('加载聊天记录失败:', err)
+  }
+}
+
+// 同步 AI 聊天记录到客服会话
+const syncAiMessagesToService = async () => {
+  try {
+    console.log('[CustomerServiceChat] 开始同步 AI 聊天记录到客服会话')
+    
+    // 从 chatStore 获取当前会话的 AI 消息
+    const aiMessages = chatStore.getMessagesForSync().filter(m => 
+      m.role === 'user' || m.role === 'assistant'
+    )
+    
+    if (aiMessages.length === 0) {
+      console.log('[CustomerServiceChat] 没有需要同步的 AI 消息')
+      return
+    }
+
+    console.log('[CustomerServiceChat] 有', aiMessages.length, '条 AI 消息需要同步')
+    
+    // 将这些消息保存到客服会话
+    await chatStore.syncAiMessagesToCustomerService(recordId.value, aiMessages)
+    
+    ElMessage.success('已同步 AI 聊天记录给客服')
+    console.log('[CustomerServiceChat] AI 消息同步完成')
+  } catch (err) {
+    console.error('[CustomerServiceChat] 同步 AI 消息失败:', err)
   }
 }
 
