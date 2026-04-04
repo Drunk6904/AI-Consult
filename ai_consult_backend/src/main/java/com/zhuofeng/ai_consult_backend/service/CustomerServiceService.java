@@ -79,21 +79,7 @@ public class CustomerServiceService {
 
         record.setToAgentId(agentId);
         record.setStatus(1); // 已处理
-        TransferRecord saved = transferRecordRepository.save(record);
-
-        // 通知用户和其他客服
-        messagingTemplate.convertAndSend("/user/" + record.getUserId() + "/queue/service", (Object) Map.of(
-                "type", "agent_assigned",
-                "agentId", agentId,
-                "recordId", recordId,
-                "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty()));
-
-        messagingTemplate.convertAndSend("/topic/agent/requests", (Object) Map.of(
-                "type", "request_grabbed",
-                "recordId", recordId,
-                "agentId", agentId));
-
-        return saved;
+        return transferRecordRepository.save(record);
     }
 
     /**

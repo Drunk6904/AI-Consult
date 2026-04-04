@@ -60,7 +60,7 @@ public class CustomerServiceMessageService {
     public void markAllAsRead(Long recordId, Long receiverId) {
         List<CustomerServiceMessage> unreadMessages = messageRepository.findByRecordIdOrderByCreatedAtAsc(recordId);
         unreadMessages.stream()
-            .filter(m -> m.getReceiverId().equals(receiverId) && !m.getIsRead())
+            .filter(m -> receiverId != null && m.getReceiverId() != null && m.getReceiverId().equals(receiverId) && !m.getIsRead())
             .forEach(m -> {
                 m.setIsRead(true);
                 messageRepository.save(m);
