@@ -1,15 +1,274 @@
 <template>
   <div class="chat">
-    <h2>聊天窗口</h2>
-    <p>聊天页面 - 待开发</p>
+    <div class="chat-container">
+      <!-- 标题栏 -->
+      <div class="chat-header">
+        <div class="header-left">
+          <el-button link @click="$router.push('/')">
+            <el-icon><ArrowLeft /></el-icon>
+          </el-button>
+          <span class="chat-title">智能客服</span>
+        </div>
+        <div class="header-right">
+          <el-button link @click="showHistory = true">
+            <el-icon><History /></el-icon>
+          </el-button>
+        </div>
+      </div>
+      
+      <!-- 消息列表 -->
+      <div class="chat-messages" ref="messagesContainer">
+        <div v-if="messages.length === 0" class="welcome-message">
+          <el-empty description="有什么可以帮您？" />
+        </div>
+        
+        <div v-for="message in messages" :key="message.id" 
+             class="message-item" 
+             :class="message.role === 'assistant' ? 'message-ai' : 'message-user'">
+          <div class="message-avatar">
+            <el-avatar v-if="message.role === 'assistant'" icon="Service" />
+            <el-avatar v-else icon="User" />
+          </div>
+          <div class="message-content">
+            <div class="message-bubble">
+              {{ message.content }}
+            </div>
+            <div class="message-time">
+              {{ message.time }}
+            </div>
+          </div>
+        </div>
+        
+        <div v-if="loading" class="message-item message-ai">
+          <div class="message-avatar">
+            <el-avatar icon="Service" />
+          </div>
+          <div class="message-content">
+            <div class="message-bubble loading">
+              <el-icon class="is-loading"><Loading /></el-icon>
+              <span>思考中...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 输入区域 -->
+      <div class="chat-input-area">
+        <el-input
+          v-model="inputMessage"
+          type="textarea"
+          :rows="3"
+          placeholder="请输入您的问题..."
+          @keydown.enter.exact.prevent="sendMessage"
+          resize="none"
+        />
+        <el-button type="primary" @click="sendMessage" :loading="loading" :disabled="!inputMessage.trim()">
+          <el-icon><Promotion /></el-icon>
+          发送
+        </el-button>
+      </div>
+    </div>
+    
+    <!-- 历史对话侧边栏 -->
+    <el-drawer v-model="showHistory" title="历史对话" size="300px">
+      <el-empty v-if="history.length === 0" description="暂无历史对话" />
+      <el-collapse v-else accordion>
+        <el-collapse-item v-for="session in history" :key="session.id" :name="session.id">
+          <template #title>
+            <div class="session-title">
+              <el-icon><ChatLineSquare /></el-icon>
+              <span>{{ session.title || '新对话' }}</span>
+            </div>
+          </template>
+          <div class="session-content">
+            {{ session.preview }}
+          </div>
+        </el-collapse-item>
+      </el-collapse>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
+import { ref, reactive, nextTick } from 'vue'
+
+const messages = ref([
+  {
+    id: 1,
+    role: 'assistant',
+    content: '您好！我是 AI 智能客服，有什么可以帮您？',
+    time: '10:00'
+  }
+])
+
+const history = ref([])
+const inputMessage = ref('')
+const loading = ref(false)
+const showHistory = ref(false)
+const messagesContainer = ref(null)
+
+const sendMessage = async () => {
+  if (!inputMessage.value.trim() || loading.value) return
+  
+  // 添加用户消息
+  messages.value.push({
+    id: Date.now(),
+    role: 'user',
+    content: inputMessage.value,
+    time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  })
+  
+  const userMessage = inputMessage.value
+  inputMessage.value = ''
+  loading.value = true
+  
+  // 滚动到底部
+  await nextTick()
+  scrollToBottom()
+  
+  // 模拟 AI 回复
+  setTimeout(() => {
+    messages.value.push({
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: `您好，关于"${userMessage}"，这是一个很好的问题。作为 AI 客服，我会尽力为您解答...`,
+      time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    })
+    loading.value = false
+    
+    nextTick(() => {
+      scrollToBottom()
+    })
+  }, 1500)
+}
+
+const scrollToBottom = () => {
+  if (messagesContainer.value) {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  }
+}
 </script>
 
 <style scoped>
 .chat {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #f5f5f5;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 20px;
+  background: white;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat-title {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
   padding: 20px;
+}
+
+.welcome-message {
+  display: flex;
+  justify-content: center;
+  padding-top: 100px;
+}
+
+.message-item {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.message-ai {
+  flex-direction: row;
+}
+
+.message-user {
+  flex-direction: row-reverse;
+}
+
+.message-avatar {
+  flex-shrink: 0;
+}
+
+.message-content {
+  max-width: 70%;
+}
+
+.message-bubble {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: white;
+  line-height: 1.5;
+}
+
+.message-ai .message-bubble {
+  background: white;
+  border-bottom-left-radius: 0;
+}
+
+.message-user .message-bubble {
+  background: #1890ff;
+  color: white;
+  border-bottom-right-radius: 0;
+}
+
+.message-bubble.loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.message-time {
+  font-size: 12px;
+  color: #999;
+  margin-top: 5px;
+}
+
+.chat-input-area {
+  padding: 20px;
+  background: white;
+  border-top: 1px solid #e6e6e6;
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.chat-input-area :deep(.el-textarea__inner) {
+  flex: 1;
+}
+
+.session-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-content {
+  font-size: 14px;
+  color: #666;
+  padding: 10px;
 }
 </style>
