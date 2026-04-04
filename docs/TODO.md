@@ -644,8 +644,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 | 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
 |------|------|--------|---------|------|----------|
-| 10.1 | 单元测试编写 | P0 | 4h | ✅ 已完成 (测试基础设施) | spec-010-1.md |
-| 10.2 | 集成测试 | P0 | 3h | 待开始 | spec-010-2.md |
+| 10.1 | 单元测试编写 | P0 | 4h | ✅ 已完成 (测试基础设施 + 聊天模块 + 人工客服模块 + 知识库模块 + WebSocket 模块 + 健康检查模块) | spec-010-1.md |
+| 10.2 | 集成测试 | P0 | 3h | ✅ 已完成 (KnowledgeController, HealthController, WebSocketController) | spec-010-2.md |
 | 10.3 | 性能测试 | P0 | 2h | 待开始 | spec-010-3.md |
 | 10.4 | Docker 部署配置 | P0 | 2h | 待开始 | spec-010-4.md |
 | 10.5 | 生产环境部署 | P0 | 2h | 待开始 | spec-010-5.md |

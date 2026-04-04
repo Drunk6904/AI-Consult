@@ -1,0 +1,73 @@
+# =============================================================================
+# 测试环境配置
+# =============================================================================
+
+spring:
+  application:
+    name: ai_consult_backend_test
+  
+  # 使用 H2 内存数据库进行测试
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  
+  # 禁用文件上传
+  servlet:
+    multipart:
+      enabled: false
+
+# JWT 测试配置
+jwt:
+  secret:
+    key: test-secret-key-for-testing-purposes-only-min-32-chars
+  expiration:
+    time: 3600000
+
+# Dify API 测试配置（空配置）
+dify:
+  api:
+    url: http://localhost/test
+    workflow:
+      api:
+        key: test-key
+    chatflow:
+      api:
+        key: test-key
+    dataset:
+      api:
+        key: test-key
+  knowledge:
+    base:
+      id: test-id
+    private:
+      base:
+        id: test-id
+  workflow:
+    id: test-workflow
+  webhook:
+    url: http://localhost/test
+  streaming:
+    enabled: disabled
+
+# 日志配置
+logging:
+  level:
+    com.zhuofeng.ai_consult_backend: DEBUG
+    org.springframework.security: DEBUG
+    org.hibernate: WARN

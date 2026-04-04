@@ -11,7 +11,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/permissions")
-@CrossOrigin(origins = "*")
 public class PermissionController {
     private final PermissionService permissionService;
 

@@ -54,6 +54,7 @@ public class ChatSession {
 
     @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<ChatMessage> messages = new ArrayList<>();
 
     @PrePersist
