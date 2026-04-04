@@ -5,6 +5,7 @@ import 'element-plus/dist/index.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import App from './App.vue'
 import { router } from './router'
+import { useAuthStore } from './stores/auth'
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -14,5 +15,11 @@ app.use(router)
 app.use(ElementPlus, {
   locale: zhCn
 })
+
+// 初始化认证状态
+const authStore = useAuthStore()
+if (localStorage.getItem('token')) {
+  authStore.fetchUserInfo()
+}
 
 app.mount('#app')

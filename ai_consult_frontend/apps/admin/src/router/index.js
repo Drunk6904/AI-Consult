@@ -1,11 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { ElMessage } from 'element-plus'
 
 const routes = [
   {
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Login.vue'),
-    meta: { requiresAuth: false }
+    meta: { requiresAuth: false, title: '登录' }
   },
   {
     path: '/',
@@ -17,33 +19,38 @@ const routes = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/Dashboard.vue'),
-        meta: { requiresAuth: true, requiresAdmin: true }
+        meta: { requiresAuth: true, requiresAdmin: true, title: '数据统计' }
       },
       {
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('@/views/Knowledge.vue'),
-        meta: { requiresAuth: true, permission: 'knowledge:view' }
+        meta: { requiresAuth: true, permission: 'knowledge:view', title: '知识库' }
       },
       {
         path: 'users',
         name: 'Users',
         component: () => import('@/views/Users.vue'),
-        meta: { requiresAuth: true, permission: 'user:view' }
+        meta: { requiresAuth: true, permission: 'user:view', title: '用户管理' }
       },
       {
         path: 'roles',
         name: 'Roles',
         component: () => import('@/views/Roles.vue'),
-        meta: { requiresAuth: true, permission: 'role:view' }
+        meta: { requiresAuth: true, permission: 'role:view', title: '角色管理' }
       },
       {
         path: 'settings',
         name: 'Settings',
         component: () => import('@/views/Settings.vue'),
-        meta: { requiresAuth: true, permission: 'settings:view' }
+        meta: { requiresAuth: true, permission: 'settings:view', title: '系统配置' }
       }
     ]
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/NotFound.vue')
   }
 ]
 
@@ -52,15 +59,48 @@ export const router = createRouter({
   routes
 })
 
-// 路由守卫
-router.beforeEach((to, from, next) => {
+// 路由守卫 - 增强版
+router.beforeEach(async (to, from, next) => {
+  const authStore = useAuthStore()
   const token = localStorage.getItem('token')
   
+  // 设置页面标题
+  document.title = to.meta.title ? `${to.meta.title} - AI 客服管理` : 'AI 客服管理'
+  
+  // 1. 检查是否需要认证
   if (to.meta.requiresAuth && !token) {
+    ElMessage.warning('请先登录')
     next('/login')
-  } else if (to.path === '/login' && token) {
-    next('/')
-  } else {
-    next()
+    return
   }
+  
+  // 2. 已登录用户访问登录页，重定向到首页
+  if (to.path === '/login' && token) {
+    next('/')
+    return
+  }
+  
+  // 3. 需要认证的路由，验证用户信息和权限
+  if (to.meta.requiresAuth && token) {
+    // 如果没有用户信息，先获取
+    if (!authStore.user) {
+      await authStore.fetchUserInfo()
+    }
+    
+    // 检查是否需要管理员权限
+    if (to.meta.requiresAdmin && !authStore.isAdmin) {
+      ElMessage.error('没有访问权限')
+      next('/dashboard')
+      return
+    }
+    
+    // 检查是否有页面权限
+    if (to.meta.permission && !authStore.hasPermission(to.meta.permission)) {
+      ElMessage.error('没有访问权限')
+      next('/dashboard')
+      return
+    }
+  }
+  
+  next()
 })
