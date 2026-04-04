@@ -61,19 +61,40 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const fetchUserInfo = async () => {
-    if (!token.value) return
+    if (!token.value) {
+      console.log('[Auth Store] 没有 token，跳过获取用户信息')
+      return
+    }
+    
+    loading.value = true
+    console.log('[Auth Store] 开始获取用户信息...')
     
     try {
       const userInfo = await authApi.getCurrentUser()
+      console.log('[Auth Store] 获取用户信息成功:', userInfo.data)
       user.value = userInfo.data
       // 更新 localStorage 中的用户信息
       localStorage.setItem('user', JSON.stringify(userInfo.data))
     } catch (err) {
-      console.error('Fetch user info error:', err)
-      token.value = null
-      user.value = null
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
+      console.error('[Auth Store] 获取用户信息失败:', err)
+      // 如果是 401 错误，说明 token 过期或无效
+      if (err.response?.status === 401) {
+        console.log('[Auth Store] Token 无效，清除登录状态')
+        token.value = null
+        user.value = null
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+      }
+    } finally {
+      loading.value = false
+    }
+  }
+  
+  // 初始化时，如果有 token 但没有用户信息，自动获取用户信息
+  const initAuth = async () => {
+    if (token.value && !user.value) {
+      console.log('[Auth Store] 初始化：有 token 但没有用户信息，自动获取')
+      await fetchUserInfo()
     }
   }
 
@@ -85,6 +106,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     login,
     logout,
-    fetchUserInfo
+    fetchUserInfo,
+    initAuth
   }
 })

@@ -29,6 +29,7 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
@@ -36,7 +37,14 @@ import { useAuthStore } from '@/stores/auth'
 const router = useRouter()
 const authStore = useAuthStore()
 
-console.log('[UserCenter] 当前用户信息:', authStore.user)
+// 进入页面时获取最新用户信息
+onMounted(async () => {
+  console.log('[UserCenter] 页面加载，当前用户信息:', authStore.user)
+  if (authStore.isAuthenticated && !authStore.user) {
+    console.log('[UserCenter] 用户已登录但信息为空，重新获取用户信息')
+    await authStore.fetchUserInfo()
+  }
+})
 
 const handleEdit = () => {
   ElMessage.info('编辑资料功能待开发')

@@ -18,8 +18,6 @@ app.use(ElementPlus, {
 
 // 初始化认证状态
 const authStore = useAuthStore()
-if (localStorage.getItem('token')) {
-  authStore.fetchUserInfo()
-}
+authStore.initAuth()
 
 app.mount('#app')
