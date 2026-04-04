@@ -1,88 +1,179 @@
 <template>
   <div class="customer-service-panel">
     <div class="panel-header">
-      <h2>人工客服接单</h2>
+      <h2>人工客服</h2>
       <el-button type="primary" @click="refreshRequests" :loading="loading">
         <el-icon><Refresh /></el-icon>
         刷新
       </el-button>
     </div>
-    
-    <!-- 待处理请求列表 -->
-    <div class="requests-list">
-      <el-empty v-if="pendingRequests.length === 0" description="暂无待处理的请求" />
-      
-      <el-card v-for="request in pendingRequests" :key="request.id" class="request-card" shadow="hover">
-        <div class="request-header">
-          <el-tag type="warning">待处理</el-tag>
-          <span class="request-time">{{ formatTime(request.createdAt) }}</span>
-        </div>
-        
-        <div class="request-content">
-          <div class="request-info">
-            <el-icon><User /></el-icon>
-            <span>用户 ID: {{ request.userId }}</span>
-          </div>
-          <div class="request-reason">
-            <strong>问题描述：</strong>
-            <span>{{ request.reason || '无' }}</span>
-          </div>
-        </div>
-        
-        <div class="request-actions">
-          <el-button type="primary" @click="grabRequest(request.id)" :loading="grabbingId === request.id">
-            <el-icon><Check /></el-icon>
-            抢单
-          </el-button>
-          <el-button type="info" @click="viewDetail(request)">
-            <el-icon><View /></el-icon>
-            详情
-          </el-button>
-        </div>
-      </el-card>
-    </div>
-    
-    <!-- 已接单列表 -->
-    <div class="my-requests" v-if="myRequests.length > 0">
-      <h3>我的已接单</h3>
-      <el-card v-for="request in myRequests" :key="request.id" class="request-card" shadow="hover">
-        <div class="request-header">
-          <el-tag type="success">已接单</el-tag>
-          <span class="request-time">{{ formatTime(request.createdAt) }}</span>
-        </div>
-        
-        <div class="request-content">
-          <div class="request-info">
-            <el-icon><User /></el-icon>
-            <span>用户 ID: {{ request.userId }}</span>
-          </div>
-          <div class="request-reason">
-            <strong>问题描述：</strong>
-            <span>{{ request.reason || '无' }}</span>
+
+    <div class="service-container">
+      <!-- 左侧：请求列表 -->
+      <div class="sidebar">
+        <!-- 待处理请求 -->
+        <div class="section">
+          <h3>待处理请求</h3>
+          <el-empty v-if="pendingRequests.length === 0" description="暂无待处理请求" />
+          <div v-else class="request-list">
+            <div
+              v-for="request in pendingRequests"
+              :key="request.id"
+              class="request-item"
+              @click="selectPendingRequest(request)"
+            >
+              <div class="request-item-header">
+                <el-tag type="warning" size="small">待处理</el-tag>
+                <span class="request-time">{{ formatTime(request.createdAt) }}</span>
+              </div>
+              <div class="request-user">用户 ID: {{ request.userId }}</div>
+              <div class="request-preview">{{ request.reason || '无问题描述' }}</div>
+            </div>
           </div>
         </div>
-        
-        <div class="request-actions">
-          <el-button type="success" @click="startChat(request)">
-            <el-icon><ChatDotRound /></el-icon>
-            开始聊天
-          </el-button>
+
+        <!-- 我的会话 -->
+        <div class="section">
+          <h3>我的会话</h3>
+          <el-empty v-if="myRequests.length === 0" description="暂无进行中的会话" />
+          <div v-else class="request-list">
+            <div
+              v-for="request in myRequests"
+              :key="request.id"
+              class="request-item"
+              :class="{ active: currentRequest?.id === request.id }"
+              @click="selectMyRequest(request)"
+            >
+              <div class="request-item-header">
+                <el-tag type="success" size="small">进行中</el-tag>
+                <span class="request-time">{{ formatTime(request.createdAt) }}</span>
+              </div>
+              <div class="request-user">用户 ID: {{ request.userId }}</div>
+              <div class="request-preview">{{ request.reason || '无问题描述' }}</div>
+            </div>
+          </div>
         </div>
-      </el-card>
+      </div>
+
+      <!-- 右侧：聊天区域 -->
+      <div class="chat-area">
+        <div v-if="!currentRequest" class="empty-chat">
+          <el-empty description="请选择左侧的请求开始服务" />
+        </div>
+
+        <template v-else>
+          <!-- 聊天头部 -->
+          <div class="chat-header">
+            <div class="chat-header-info">
+              <h4>用户 {{ currentRequest.userId }}</h4>
+              <span class="session-status">会话中</span>
+            </div>
+            <div class="chat-header-actions">
+              <el-button type="danger" size="small" @click="endSession">
+                <el-icon><CircleClose /></el-icon>
+                结束会话
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 消息区域 -->
+          <div class="chat-messages" ref="messagesContainer">
+            <!-- AI 历史记录分隔线 -->
+            <div v-if="aiHistory.length > 0" class="history-divider">
+              <span>以下是用户与 AI 的对话记录</span>
+            </div>
+
+            <!-- AI 历史消息 -->
+            <div
+              v-for="message in aiHistory"
+              :key="'ai-' + message.id"
+              class="message-item"
+              :class="message.role === 'assistant' ? 'message-ai' : 'message-user'"
+            >
+              <div class="message-avatar">
+                <el-avatar v-if="message.role === 'assistant'" :size="36" icon="Service" />
+                <el-avatar v-else :size="36" icon="User" />
+              </div>
+              <div class="message-content">
+                <div class="message-bubble">{{ message.content }}</div>
+                <div class="message-time">{{ message.time }}</div>
+              </div>
+            </div>
+
+            <!-- 转人工分隔线 -->
+            <div v-if="aiHistory.length > 0 || chatMessages.length > 0" class="handover-divider">
+              <span>用户已转接至人工客服</span>
+            </div>
+
+            <!-- 人工客服消息 -->
+            <div
+              v-for="message in chatMessages"
+              :key="message.id"
+              class="message-item"
+              :class="message.senderType === 'agent' ? 'message-agent' : 'message-user'"
+            >
+              <div class="message-avatar">
+                <el-avatar
+                  v-if="message.senderType === 'agent'"
+                  :size="36"
+                  icon="Service"
+                  class="agent-avatar"
+                />
+                <el-avatar v-else :size="36" icon="User" />
+              </div>
+              <div class="message-content">
+                <div class="message-sender">{{ message.senderType === 'agent' ? '客服' : '用户' }}</div>
+                <div class="message-bubble">{{ message.content }}</div>
+                <div class="message-time">{{ formatTime(message.createdAt) }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 输入区域 -->
+          <div class="chat-input-area">
+            <el-input
+              v-model="inputMessage"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入回复内容..."
+              @keydown.enter.exact.prevent="sendMessage"
+              resize="none"
+            />
+            <el-button
+              type="primary"
+              @click="sendMessage"
+              :loading="sending"
+              :disabled="!inputMessage.trim()"
+            >
+              <el-icon><Promotion /></el-icon>
+              发送
+            </el-button>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Refresh, User, Check, View, ChatDotRound } from '@element-plus/icons-vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh, CircleClose, Promotion } from '@element-plus/icons-vue'
 import { customerServiceApi } from '@/services/customerService'
+import { wsService } from '@/services/websocket'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
 
 const pendingRequests = ref([])
 const myRequests = ref([])
+const currentRequest = ref(null)
+const chatMessages = ref([])
+const aiHistory = ref([])
+const inputMessage = ref('')
 const loading = ref(false)
-const grabbingId = ref(null)
+const sending = ref(false)
+const messagesContainer = ref(null)
 
 // 获取待处理请求
 const fetchPendingRequests = async () => {
@@ -104,43 +195,138 @@ const refreshRequests = () => {
   ElMessage.success('刷新成功')
 }
 
-// 抢单
-const grabRequest = async (recordId) => {
-  grabbingId.value = recordId
+// 选择待处理请求（抢单）
+const selectPendingRequest = async (request) => {
   try {
-    const response = await customerServiceApi.grabRequest(recordId)
-    if (response.success) {
-      ElMessage.success('抢单成功')
-      // 从待处理列表移除
-      pendingRequests.value = pendingRequests.value.filter(r => r.id !== recordId)
-      // 添加到已接单列表
+    await ElMessageBox.confirm(
+      `确定要接用户 ${request.userId} 的客服请求吗？`,
+      '确认接单',
+      {
+        confirmButtonText: '接单',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+    )
+
+    const response = await customerServiceApi.grabRequest(request.id)
+    if (response && response.code === 200) {
+      ElMessage.success('接单成功')
+      pendingRequests.value = pendingRequests.value.filter(r => r.id !== request.id)
       myRequests.value.push(response.data)
+      selectMyRequest(response.data)
     } else {
-      ElMessage.error(response.error || '抢单失败')
+      ElMessage.error(response?.message || response?.error || '接单失败')
     }
   } catch (err) {
-    ElMessage.error('抢单失败')
-    console.error(err)
-  } finally {
-    grabbingId.value = null
+    if (err !== 'cancel') {
+      ElMessage.error('接单失败')
+      console.error(err)
+    }
   }
 }
 
-// 查看详情
-const viewDetail = (request) => {
-  ElMessageBox.alert(
-    `用户 ID: ${request.userId}\n问题描述：${request.reason || '无'}\n请求时间：${formatTime(request.createdAt)}`,
-    '请求详情',
-    {
-      confirmButtonText: '确定'
-    }
-  )
+// 选择我的会话
+const selectMyRequest = async (request) => {
+  currentRequest.value = request
+  chatMessages.value = []
+  aiHistory.value = []
+
+  // 加载聊天记录
+  await loadChatHistory(request.id)
+
+  // 订阅会话消息频道
+  subscribeToChatMessages(request.id)
 }
 
-// 开始聊天
-const startChat = (request) => {
-  // TODO: 跳转到与用户的聊天页面
-  ElMessage.info('聊天功能开发中...')
+// 加载聊天记录
+const loadChatHistory = async (recordId) => {
+  try {
+    const response = await customerServiceApi.getChatHistory(recordId)
+    if (response && response.code === 200) {
+      chatMessages.value = response.data.messages || []
+    }
+  } catch (err) {
+    console.error('加载聊天记录失败:', err)
+  }
+}
+
+// 发送消息
+const sendMessage = async () => {
+  if (!inputMessage.value.trim() || !currentRequest.value) return
+
+  sending.value = true
+  try {
+    // 通过 WebSocket 发送消息
+    wsService.sendChatMessage(
+      currentRequest.value.id,
+      inputMessage.value,
+      'agent'
+    )
+
+    // 同时通过 HTTP 发送确保消息保存
+    await customerServiceApi.sendMessage(
+      currentRequest.value.id,
+      inputMessage.value,
+      'agent'
+    )
+
+    inputMessage.value = ''
+    scrollToBottom()
+  } catch (err) {
+    ElMessage.error('发送失败')
+    console.error(err)
+  } finally {
+    sending.value = false
+  }
+}
+
+// 结束会话
+const endSession = async () => {
+  if (!currentRequest.value) return
+
+  try {
+    await ElMessageBox.confirm(
+      '确定要结束当前会话吗？结束后用户将无法再发送消息。',
+      '结束会话',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    const response = await customerServiceApi.completeRequest(currentRequest.value.id)
+    if (response && response.code === 200) {
+      ElMessage.success('会话已结束')
+      myRequests.value = myRequests.value.filter(r => r.id !== currentRequest.value.id)
+      currentRequest.value = null
+      chatMessages.value = []
+    } else {
+      ElMessage.error(response?.message || response?.error || '操作失败')
+    }
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error('操作失败')
+      console.error(err)
+    }
+  }
+}
+
+// 订阅会话消息
+const subscribeToChatMessages = (recordId) => {
+  wsService.subscribeToChatMessages(recordId, (message) => {
+    chatMessages.value.push(message)
+    nextTick(() => {
+      scrollToBottom()
+    })
+  })
+}
+
+// 滚动到底部
+const scrollToBottom = () => {
+  if (messagesContainer.value) {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  }
 }
 
 // 格式化时间
@@ -150,9 +336,42 @@ const formatTime = (timeString) => {
   return date.toLocaleString('zh-CN')
 }
 
+// WebSocket 连接和订阅
+const connectWebSocket = async () => {
+  try {
+    const token = authStore.token
+    if (!token) return
+
+    await wsService.connect(token)
+
+    // 订阅客服请求通知
+    wsService.subscribeToAgentRequests((message) => {
+      if (message.type === 'new_request') {
+        ElMessage.info('有新的客服请求')
+        fetchPendingRequests()
+      }
+    })
+
+    // 订阅当前客服的消息频道
+    if (authStore.user?.id) {
+      wsService.subscribeToAgentMessages(authStore.user.id, (message) => {
+        // 如果当前正在和这个用户聊天，消息会自动通过会话频道接收
+        console.log('收到消息:', message)
+      })
+    }
+  } catch (err) {
+    console.error('WebSocket 连接失败:', err)
+  }
+}
+
 // 生命周期
 onMounted(() => {
   fetchPendingRequests()
+  connectWebSocket()
+})
+
+onUnmounted(() => {
+  wsService.disconnect()
 })
 </script>
 
@@ -180,26 +399,70 @@ onMounted(() => {
   color: #303133;
 }
 
-.requests-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+.service-container {
+  display: flex;
   gap: 20px;
-  margin-bottom: 30px;
+  height: calc(100vh - 140px);
 }
 
-.request-card {
+.sidebar {
+  width: 320px;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  overflow-y: auto;
+}
+
+.section {
+  padding: 16px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.section h3 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #606266;
+  font-weight: 600;
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.request-item {
+  padding: 12px;
+  border-radius: 6px;
+  background-color: #f5f7fa;
+  cursor: pointer;
   transition: all 0.3s;
 }
 
-.request-card:hover {
-  transform: translateY(-4px);
+.request-item:hover {
+  background-color: #e6f7ff;
 }
 
-.request-header {
+.request-item.active {
+  background-color: #1890ff;
+  color: #fff;
+}
+
+.request-item.active .request-time,
+.request-item.active .request-user,
+.request-item.active .request-preview {
+  color: #fff;
+}
+
+.request-item-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .request-time {
@@ -207,46 +470,164 @@ onMounted(() => {
   color: #909399;
 }
 
-.request-content {
+.request-user {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.request-preview {
+  font-size: 12px;
+  color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-area {
+  flex: 1;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.empty-chat {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #ebeef5;
+  background-color: #fafafa;
+}
+
+.chat-header-info h4 {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+}
+
+.session-status {
+  font-size: 12px;
+  color: #67c23a;
+}
+
+.chat-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  background-color: #f5f5f5;
+}
+
+.history-divider,
+.handover-divider {
+  text-align: center;
+  margin: 16px 0;
+  position: relative;
+}
+
+.history-divider::before,
+.handover-divider::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: #dcdfe6;
+}
+
+.history-divider span,
+.handover-divider span {
+  position: relative;
+  background-color: #f5f5f5;
+  padding: 0 12px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.message-item {
+  display: flex;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
-.request-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  color: #606266;
+.message-ai,
+.message-agent {
+  flex-direction: row;
 }
 
-.request-reason {
-  padding: 12px;
-  background-color: #f5f7fa;
-  border-radius: 4px;
-  font-size: 14px;
-  line-height: 1.6;
+.message-user {
+  flex-direction: row-reverse;
 }
 
-.request-reason strong {
-  color: #303133;
+.message-avatar {
+  flex-shrink: 0;
 }
 
-.request-actions {
+.agent-avatar {
+  background-color: #1890ff;
+}
+
+.message-content {
+  max-width: 60%;
+}
+
+.message-sender {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 4px;
+}
+
+.message-bubble {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: white;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.message-ai .message-bubble,
+.message-agent .message-bubble {
+  background: white;
+  border-bottom-left-radius: 0;
+}
+
+.message-user .message-bubble {
+  background: #1890ff;
+  color: white;
+  border-bottom-right-radius: 0;
+}
+
+.message-time {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
+}
+
+.chat-input-area {
+  padding: 16px 20px;
+  border-top: 1px solid #ebeef5;
+  background-color: #fff;
   display: flex;
   gap: 12px;
-  justify-content: flex-end;
+  align-items: flex-end;
 }
 
-.my-requests {
-  background-color: #fff;
-  padding: 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.my-requests h3 {
-  margin-top: 0;
-  margin-bottom: 20px;
-  color: #303133;
+.chat-input-area :deep(.el-textarea__inner) {
+  flex: 1;
 }
 </style>

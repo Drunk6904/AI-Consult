@@ -4,13 +4,10 @@ import { Client } from '@stomp/stompjs'
 let stompClient = null
 
 export const wsService = {
-  /**
-   * 连接 WebSocket 服务器
-   */
   connect(token) {
     return new Promise((resolve, reject) => {
       const socket = new SockJS('http://localhost:8080/ws')
-      
+
       stompClient = new Client({
         webSocketFactory: () => socket,
         reconnectDelay: 5000,
@@ -18,28 +15,25 @@ export const wsService = {
           Authorization: `Bearer ${token}`
         }
       })
-      
+
       stompClient.onConnect = (frame) => {
         console.log('WebSocket 连接成功:', frame)
         resolve(stompClient)
       }
-      
+
       stompClient.onDisconnect = (frame) => {
         console.log('WebSocket 断开连接:', frame)
       }
-      
+
       stompClient.onStompError = (frame) => {
         console.error('WebSocket 错误:', frame)
         reject(new Error(frame.headers['message']))
       }
-      
+
       stompClient.activate()
     })
   },
-  
-  /**
-   * 订阅公开聊天主题
-   */
+
   subscribeToPublic(callback) {
     if (stompClient && stompClient.connected) {
       stompClient.subscribe('/topic/public', (message) => {
@@ -47,10 +41,7 @@ export const wsService = {
       })
     }
   },
-  
-  /**
-   * 订阅客服请求主题
-   */
+
   subscribeToAgentRequests(callback) {
     if (stompClient && stompClient.connected) {
       stompClient.subscribe('/topic/agent/requests', (message) => {
@@ -58,10 +49,7 @@ export const wsService = {
       })
     }
   },
-  
-  /**
-   * 订阅用户专属消息
-   */
+
   subscribeToUserQueue(userId, callback) {
     if (stompClient && stompClient.connected) {
       stompClient.subscribe(`/user/${userId}/queue/service`, (message) => {
@@ -69,19 +57,52 @@ export const wsService = {
       })
     }
   },
-  
-  /**
-   * 发送消息
-   */
-  send(destination, message) {
+
+  subscribeToUserMessages(callback) {
     if (stompClient && stompClient.connected) {
-      stompClient.send(destination, {}, JSON.stringify(message))
+      stompClient.subscribe('/user/queue/messages', (message) => {
+        callback(JSON.parse(message.body))
+      })
     }
   },
-  
-  /**
-   * 断开连接
-   */
+
+  subscribeToChatMessages(recordId, callback) {
+    if (stompClient && stompClient.connected) {
+      stompClient.subscribe(`/topic/chat/${recordId}/messages`, (message) => {
+        callback(JSON.parse(message.body))
+      })
+    }
+  },
+
+  subscribeToAgentMessages(agentId, callback) {
+    if (stompClient && stompClient.connected) {
+      stompClient.subscribe(`/topic/agent/${agentId}/messages`, (message) => {
+        callback(JSON.parse(message.body))
+      })
+    }
+  },
+
+  send(destination, message) {
+    if (stompClient && stompClient.connected) {
+      stompClient.publish({
+        destination,
+        body: JSON.stringify(message)
+      })
+    }
+  },
+
+  sendChatMessage(recordId, content, senderType) {
+    if (stompClient && stompClient.connected) {
+      stompClient.publish({
+        destination: `/app/chat/send/${recordId}`,
+        body: JSON.stringify({
+          content,
+          senderType
+        })
+      })
+    }
+  },
+
   disconnect() {
     if (stompClient) {
       stompClient.deactivate()

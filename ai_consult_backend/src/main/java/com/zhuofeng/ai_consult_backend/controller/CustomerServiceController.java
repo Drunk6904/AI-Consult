@@ -1,14 +1,18 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
+import com.zhuofeng.ai_consult_backend.model.CustomerServiceMessage;
 import com.zhuofeng.ai_consult_backend.model.TransferRecord;
 import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.service.CustomerServiceMessageService;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceService;
 import com.zhuofeng.ai_consult_backend.service.UserService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +22,9 @@ public class CustomerServiceController {
     
     private final CustomerServiceService customerServiceService;
     private final UserService userService;
+    
+    @Autowired
+    private CustomerServiceMessageService messageService;
     
     public CustomerServiceController(CustomerServiceService customerServiceService, UserService userService) {
         this.customerServiceService = customerServiceService;
@@ -80,6 +87,108 @@ public class CustomerServiceController {
             Long userId = getUserId(authentication);
             List<TransferRecord> records = customerServiceService.getUserRecords(userId);
             return ResponseEntity.ok(ApiResponse.success(records));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 发送消息（用户或客服）
+     */
+    @PostMapping("/message")
+    public ResponseEntity<ApiResponse<?>> sendMessage(
+            Authentication authentication,
+            @RequestBody Map<String, Object> request) {
+        try {
+            Long senderId = getUserId(authentication);
+            Long recordId = Long.valueOf(request.get("recordId").toString());
+            String content = (String) request.get("content");
+            String senderType = (String) request.get("senderType");
+            
+            TransferRecord record = messageService.getTransferRecord(recordId)
+                    .orElseThrow(() -> new RuntimeException("会话记录不存在"));
+            
+            Long receiverId;
+            if ("user".equals(senderType)) {
+                receiverId = record.getToAgentId();
+            } else {
+                receiverId = record.getUserId();
+            }
+            
+            if (receiverId == null) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("对方尚未接单，无法发送消息"));
+            }
+            
+            CustomerServiceMessage message = messageService.saveMessage(
+                    recordId, senderId, receiverId, content, senderType, "text");
+            
+            return ResponseEntity.ok(ApiResponse.success("消息发送成功", message));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 获取聊天记录
+     */
+    @GetMapping("/history/{recordId}")
+    public ResponseEntity<ApiResponse<?>> getChatHistory(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long userId = getUserId(authentication);
+            List<CustomerServiceMessage> messages = messageService.getMessagesByRecordId(recordId);
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("messages", messages);
+            result.put("unreadCount", messageService.getUnreadCount(recordId, userId));
+            
+            return ResponseEntity.ok(ApiResponse.success(result));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 结束会话
+     */
+    @PostMapping("/complete/{recordId}")
+    public ResponseEntity<ApiResponse<?>> completeRequest(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long agentId = getUserId(authentication);
+            TransferRecord record = customerServiceService.completeRequest(recordId, agentId);
+            return ResponseEntity.ok(ApiResponse.success("会话已结束", record));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 标记消息为已读
+     */
+    @PostMapping("/read/{messageId}")
+    public ResponseEntity<ApiResponse<?>> markAsRead(@PathVariable Long messageId) {
+        try {
+            messageService.markAsRead(messageId);
+            return ResponseEntity.ok(ApiResponse.success("已标记为已读", null));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 标记所有消息为已读
+     */
+    @PostMapping("/read-all/{recordId}")
+    public ResponseEntity<ApiResponse<?>> markAllAsRead(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long receiverId = getUserId(authentication);
+            messageService.markAllAsRead(recordId, receiverId);
+            return ResponseEntity.ok(ApiResponse.success("全部标记为已读", null));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }

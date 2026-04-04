@@ -155,12 +155,12 @@ const transferToAgent = async () => {
     
     // 先发送请求
     const result = await customerServiceApi.requestAgent('需要人工客服帮助')
-    if (result.success) {
+    if (result && result.code === 200) {
       ElMessage.success('已发送请求，正在为您转接...')
       // 跳转到人工客服聊天页面
       router.push('/customer-service-chat')
     } else {
-      ElMessage.error(result.error || '转接失败')
+      ElMessage.error(result?.message || result?.error || '转接失败')
     }
   } catch (err) {
     if (err !== 'cancel') {

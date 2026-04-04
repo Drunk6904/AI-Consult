@@ -53,5 +53,49 @@ export const customerServiceApi = {
   async getUserRecords() {
     const response = await apiClient.get('/records')
     return response.data
+  },
+
+  /**
+   * 发送消息
+   */
+  async sendMessage(recordId, content, senderType) {
+    const response = await apiClient.post('/message', {
+      recordId,
+      content,
+      senderType
+    })
+    return response.data
+  },
+
+  /**
+   * 获取聊天记录
+   */
+  async getChatHistory(recordId) {
+    const response = await apiClient.get(`/history/${recordId}`)
+    return response.data
+  },
+
+  /**
+   * 结束会话
+   */
+  async completeRequest(recordId) {
+    const response = await apiClient.post(`/complete/${recordId}`)
+    return response.data
+  },
+
+  /**
+   * 标记消息为已读
+   */
+  async markAsRead(messageId) {
+    const response = await apiClient.post(`/read/${messageId}`)
+    return response.data
+  },
+
+  /**
+   * 标记所有消息为已读
+   */
+  async markAllAsRead(recordId) {
+    const response = await apiClient.post(`/read-all/${recordId}`)
+    return response.data
   }
 }

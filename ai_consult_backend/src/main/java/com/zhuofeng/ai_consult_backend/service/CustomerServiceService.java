@@ -87,4 +87,29 @@ public class CustomerServiceService {
     public List<TransferRecord> getUserRecords(Long userId) {
         return transferRecordRepository.findByUserId(userId);
     }
+
+    /**
+     * 结束会话
+     */
+    public TransferRecord completeRequest(Long recordId, Long agentId) {
+        Optional<TransferRecord> optional = transferRecordRepository.findById(recordId);
+        if (optional.isEmpty()) {
+            throw new RuntimeException("转接记录不存在");
+        }
+
+        TransferRecord record = optional.get();
+        if (!record.getToAgentId().equals(agentId)) {
+            throw new RuntimeException("只有接单的客服可以结束会话");
+        }
+
+        record.setStatus(2); // 已结束
+        TransferRecord saved = transferRecordRepository.save(record);
+
+        // 通知用户会话已结束
+        messagingTemplate.convertAndSend("/user/" + record.getUserId() + "/queue/service", (Object) Map.of(
+                "type", "session_completed",
+                "recordId", recordId));
+
+        return saved;
+    }
 }

@@ -10,12 +10,14 @@
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix"
   },
   "dependencies": {
-    "vue": "catalog:",
-    "vue-router": "catalog:",
+    "@stomp/stompjs": "^7.3.0",
+    "axios": "catalog:",
+    "element-plus": "catalog:",
     "pinia": "catalog:",
     "pinia-plugin-persistedstate": "catalog:",
-    "element-plus": "catalog:",
-    "axios": "catalog:"
+    "sockjs-client": "^1.6.1",
+    "vue": "catalog:",
+    "vue-router": "catalog:"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.4",

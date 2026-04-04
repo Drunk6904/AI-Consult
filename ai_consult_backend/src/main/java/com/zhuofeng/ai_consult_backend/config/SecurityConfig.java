@@ -42,10 +42,14 @@ public class SecurityConfig {
                         // 公开接口
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/health/**").permitAll()
+                        // WebSocket 端点
+                        .requestMatchers("/ws/**").permitAll()
                         // 聊天接口允许未注册用户访问
                         .requestMatchers("/api/v1/chat/**").permitAll()
                         // 工作流接口允许未注册用户访问
                         .requestMatchers("/api/v1/workflow/**").permitAll()
+                        // 客服接口需要认证
+                        .requestMatchers("/api/v1/customer-service/**").authenticated()
                         // 需要认证的接口
                         .requestMatchers("/api/v1/roles/**").authenticated()
                         .requestMatchers("/api/v1/permissions/**").authenticated()
