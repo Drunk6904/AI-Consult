@@ -908,3 +908,27 @@ while (true) {
 - ✅ 离开后重新进入 UserCenter 仍显示正确信息
 - ✅ 页面刷新后用户信息正确恢复
 - ✅ Token 过期时自动清除登录状态
+
+---
+
+## 十三、修复后端 API 数据格式问题
+
+**完成日期**: 2026-04-04  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 已完成
+
+### 13.1 问题描述
+调试发现后端 `/api/v1/auth/me` 接口返回的是直接的用户数据，不是 `{ data: user }` 这种包装格式，导致前端获取 `userInfo.data` 为 `undefined`。
+
+### 13.2 修复内容
+
+#### 13.2.1 修改 auth.js
+- 修复 `fetchUserInfo` 函数，兼容后端直接返回用户数据的格式
+- 使用 `userInfo.data || userInfo` 来适配两种格式
+
+### 13.3 文件变更
+- `apps/client/src/stores/auth.js` - 修复 API 响应数据解析
+
+### 13.4 验证结果
+- ✅ 正确解析后端返回的用户数据
+- ✅ UserCenter 正常显示用户信息
