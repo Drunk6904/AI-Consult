@@ -3,6 +3,8 @@ package com.zhuofeng.ai_consult_backend.service;
 import com.zhuofeng.ai_consult_backend.config.AppProperties;
 import com.zhuofeng.ai_consult_backend.model.SystemConfig;
 import com.zhuofeng.ai_consult_backend.repository.SystemConfigRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,10 @@ public class SystemConfigService {
     
     private final SystemConfigRepository systemConfigRepository;
     private final AppProperties appProperties;
+    
+    @Autowired
+    @Lazy
+    private DifyService difyService;
     
     private final Map<String, String> configCache = new ConcurrentHashMap<>();
     
@@ -82,6 +88,10 @@ public class SystemConfigService {
     public void updateConfigs(Map<String, String> configs) {
         for (Map.Entry<String, String> entry : configs.entrySet()) {
             updateConfig(entry.getKey(), entry.getValue());
+        }
+        
+        if (difyService != null) {
+            difyService.refreshConfig();
         }
     }
     

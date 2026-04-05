@@ -26,16 +26,17 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 public class DifyService {
-    private final WebClient webClient;
-    private final WebClient datasetWebClient;
+    private final SystemConfigService systemConfigService;
+    private WebClient webClient;
+    private WebClient datasetWebClient;
     private final WebClient webhookWebClient;
-    private final String publicKnowledgeBaseId; // 公开知识库（30%）
-    private final String privateKnowledgeBaseId; // 非公开知识库（70%）
-    private final String baseUrl;
-    private final String chatflowApiKey;
-    private final String datasetApiKey;
-    private final String webhookUrl;
-    private final String webhookDebugUrl;
+    private String publicKnowledgeBaseId;
+    private String privateKnowledgeBaseId;
+    private String baseUrl;
+    private String chatflowApiKey;
+    private String datasetApiKey;
+    private String webhookUrl;
+    private String webhookDebugUrl;
 
     @Value("${dify.feature.workflow.type:workflow}")
     private String workflowType;
@@ -51,6 +52,7 @@ public class DifyService {
     private StreamingErrorHandler streamingErrorHandler;
 
     public DifyService(
+            SystemConfigService systemConfigService,
             @Value("${dify.api.url}") String apiUrl,
             @Value("${dify.chatflow.api.key}") String chatflowApiKey,
             @Value("${dify.dataset.api.key}") String datasetApiKey,
@@ -58,29 +60,53 @@ public class DifyService {
             @Value("${dify.knowledge.private.base.id}") String privateKnowledgeBaseId,
             @Value("${dify.webhook.url}") String webhookUrl,
             @Value("${dify.webhook.debug.url}") String webhookDebugUrl) {
-        this.publicKnowledgeBaseId = knowledgeBaseId;
-        this.privateKnowledgeBaseId = privateKnowledgeBaseId;
+        this.systemConfigService = systemConfigService;
+        this.webhookWebClient = WebClient.builder().build();
+        this.webhookDebugUrl = webhookDebugUrl;
+        
+        this.baseUrl = apiUrl;
         this.chatflowApiKey = chatflowApiKey;
         this.datasetApiKey = datasetApiKey;
+        this.publicKnowledgeBaseId = knowledgeBaseId;
+        this.privateKnowledgeBaseId = privateKnowledgeBaseId;
         this.webhookUrl = webhookUrl;
-        this.webhookDebugUrl = webhookDebugUrl;
-        // 直接使用配置中提供的 URL
-        this.baseUrl = apiUrl;
+        
         this.webClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
-                .defaultHeader("Authorization", "Bearer " + chatflowApiKey)
+                .defaultHeader("Authorization", "Bearer " + this.chatflowApiKey)
                 .build();
         this.datasetWebClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
-                .defaultHeader("Authorization", "Bearer " + datasetApiKey)
+                .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
                 .build();
-        this.webhookWebClient = WebClient.builder()
-                .build();
+        
         System.out.println("DifyService initialized with base URL: " + this.baseUrl);
         System.out.println("Public knowledge base ID: " + this.publicKnowledgeBaseId);
         System.out.println("Private knowledge base ID: " + this.privateKnowledgeBaseId);
         System.out.println("Webhook URL: " + this.webhookUrl);
-        System.out.println("Webhook Debug URL: " + this.webhookDebugUrl);
+    }
+    
+    public void refreshConfig() {
+        this.baseUrl = systemConfigService.getDifyApiUrl();
+        this.chatflowApiKey = systemConfigService.getDifyChatflowApiKey();
+        this.datasetApiKey = systemConfigService.getDifyDatasetApiKey();
+        this.publicKnowledgeBaseId = systemConfigService.getDifyKnowledgeBaseId();
+        this.privateKnowledgeBaseId = systemConfigService.getDifyKnowledgePrivateBaseId();
+        this.webhookUrl = systemConfigService.getDifyWebhookUrl();
+        
+        this.webClient = WebClient.builder()
+                .baseUrl(this.baseUrl)
+                .defaultHeader("Authorization", "Bearer " + this.chatflowApiKey)
+                .build();
+        this.datasetWebClient = WebClient.builder()
+                .baseUrl(this.baseUrl)
+                .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
+                .build();
+        
+        System.out.println("DifyService config refreshed with base URL: " + this.baseUrl);
+        System.out.println("Public knowledge base ID: " + this.publicKnowledgeBaseId);
+        System.out.println("Private knowledge base ID: " + this.privateKnowledgeBaseId);
+        System.out.println("Webhook URL: " + this.webhookUrl);
     }
 
     @PostConstruct
