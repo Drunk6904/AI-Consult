@@ -497,6 +497,12 @@ const callDifyAPI = async (query) => {
 const loadSession = async (sessionKey) => {
   chatStore.selectConversation(sessionKey)
   showHistory.value = false
+  
+  // 从后端加载最新消息
+  if (authStore.isAuthenticated) {
+    await chatStore.loadMessagesFromCloud(sessionKey)
+  }
+  
   scrollToBottom()
 }
 
@@ -509,6 +515,11 @@ onMounted(async () => {
   
   // 加载历史会话 (按当前用户 ID 隔离)
   chatStore.initializeFromLocalStorage()
+  
+  // 从后端同步会话
+  if (authStore.isAuthenticated) {
+    await chatStore.syncFromCloud()
+  }
   
   // 如果有历史会话，加载最后一个会话
   if (chatStore.conversations.length > 0) {

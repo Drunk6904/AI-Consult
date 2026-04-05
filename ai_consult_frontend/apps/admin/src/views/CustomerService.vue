@@ -41,12 +41,34 @@
               v-for="request in myRequests"
               :key="request.id"
               class="request-item"
-              :class="{ active: currentRequest?.id === request.id }"
+              :class="{ active: currentRequest?.id === request.id && currentRequest?.status === 1 }"
               @click="selectMyRequest(request)"
             >
               <div class="request-item-header">
                 <el-tag type="success" size="small">进行中</el-tag>
                 <span class="request-time">{{ formatTime(request.createdAt) }}</span>
+              </div>
+              <div class="request-user">用户 ID: {{ request.userId }}</div>
+              <div class="request-preview">{{ request.reason || '无问题描述' }}</div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 历史会话 -->
+        <div class="section">
+          <h3>历史会话</h3>
+          <el-empty v-if="historyRequests.length === 0" description="暂无历史会话" />
+          <div v-else class="request-list">
+            <div
+              v-for="request in historyRequests"
+              :key="request.id"
+              class="request-item"
+              :class="{ active: currentRequest?.id === request.id && currentRequest?.status === 2 }"
+              @click="selectHistoryRequest(request)"
+            >
+              <div class="request-item-header">
+                <el-tag type="info" size="small">已结束</el-tag>
+                <span class="request-time">{{ formatTime(request.updatedAt) }}</span>
               </div>
               <div class="request-user">用户 ID: {{ request.userId }}</div>
               <div class="request-preview">{{ request.reason || '无问题描述' }}</div>
@@ -66,9 +88,10 @@
           <div class="chat-header">
             <div class="chat-header-info">
               <h4>用户 {{ currentRequest.userId }}</h4>
-              <span class="session-status">会话中</span>
+              <span v-if="currentRequest.status === 1" class="session-status session-status--active">会话中</span>
+              <span v-else class="session-status session-status--ended">已结束</span>
             </div>
-            <div class="chat-header-actions">
+            <div v-if="currentRequest.status === 1" class="chat-header-actions">
               <el-button type="danger" size="small" @click="endSession">
                 <el-icon><CircleClose /></el-icon>
                 结束会话
@@ -139,7 +162,7 @@
           </div>
 
           <!-- 输入区域 -->
-          <div class="chat-input-area">
+          <div v-if="currentRequest.status === 1" class="chat-input-area">
             <el-input
               v-model="inputMessage"
               type="textarea"
@@ -157,6 +180,15 @@
               <el-icon><Promotion /></el-icon>
               发送
             </el-button>
+          </div>
+          <div v-else class="chat-input-area chat-input-area--disabled">
+            <el-input
+              type="textarea"
+              :rows="3"
+              placeholder="此会话已结束，无法发送新消息"
+              disabled
+              resize="none"
+            />
           </div>
         </template>
       </div>
@@ -176,6 +208,7 @@ const authStore = useAuthStore()
 
 const pendingRequests = ref([])
 const myRequests = ref([])
+const historyRequests = ref([])
 const currentRequest = ref(null)
 const chatMessages = ref([])
 const aiHistory = ref([])
@@ -199,9 +232,31 @@ const fetchPendingRequests = async () => {
   }
 }
 
+// 获取进行中会话
+const fetchMyRequests = async () => {
+  try {
+    const response = await customerServiceApi.getMyRequests()
+    myRequests.value = response.data || []
+  } catch (err) {
+    console.error('获取我的会话失败', err)
+  }
+}
+
+// 获取历史会话
+const fetchHistoryRequests = async () => {
+  try {
+    const response = await customerServiceApi.getHistoryRequests()
+    historyRequests.value = response.data || []
+  } catch (err) {
+    console.error('获取历史会话失败', err)
+  }
+}
+
 // 刷新请求列表
 const refreshRequests = () => {
   fetchPendingRequests()
+  fetchMyRequests()
+  fetchHistoryRequests()
   ElMessage.success('刷新成功')
 }
 
@@ -250,6 +305,22 @@ const selectMyRequest = async (request) => {
 
   // 订阅会话消息频道
   subscribeToChatMessages(request.id)
+}
+
+// 选择历史会话
+const selectHistoryRequest = async (request) => {
+  currentRequest.value = request
+  chatMessages.value = []
+  aiHistory.value = []
+
+  // 加载聊天记录
+  await loadChatHistory(request.id)
+  
+  // 取消任何订阅（历史会话不需要订阅）
+  if (currentSubscribedRecordId.value) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+    currentSubscribedRecordId.value = null
+  }
 }
 
 // 加载聊天记录
@@ -396,6 +467,8 @@ const connectWebSocket = async () => {
 // 生命周期
 onMounted(() => {
   fetchPendingRequests()
+  fetchMyRequests()
+  fetchHistoryRequests()
   connectWebSocket()
 })
 
@@ -549,7 +622,14 @@ onUnmounted(() => {
 
 .session-status {
   font-size: 12px;
+}
+
+.session-status--active {
   color: #67c23a;
+}
+
+.session-status--ended {
+  color: #909399;
 }
 
 .chat-header-actions {
@@ -657,6 +737,10 @@ onUnmounted(() => {
   display: flex;
   gap: 12px;
   align-items: flex-end;
+}
+
+.chat-input-area--disabled {
+  background-color: #f5f7fa;
 }
 
 .chat-input-area :deep(.el-textarea__inner) {

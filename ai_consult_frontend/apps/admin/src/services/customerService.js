@@ -48,6 +48,22 @@ export const customerServiceApi = {
   },
   
   /**
+   * 获取客服的进行中会话列表
+   */
+  async getMyRequests() {
+    const response = await apiClient.get('/requests/my')
+    return response.data
+  },
+  
+  /**
+   * 获取客服的历史会话列表
+   */
+  async getHistoryRequests() {
+    const response = await apiClient.get('/requests/history')
+    return response.data
+  },
+  
+  /**
    * 获取用户的转接记录
    */
   async getUserRecords() {

@@ -95,6 +95,20 @@ public class CustomerServiceService {
     public List<TransferRecord> getUserRecords(Long userId) {
         return transferRecordRepository.findByUserId(userId);
     }
+    
+    /**
+     * 获取客服的历史会话（已结束的）
+     */
+    public List<TransferRecord> getHistoryRequests(Long agentId) {
+        return transferRecordRepository.findByToAgentIdAndStatusOrderByUpdatedAtDesc(agentId, 2);
+    }
+    
+    /**
+     * 获取客服的进行中会话
+     */
+    public List<TransferRecord> getMyRequests(Long agentId) {
+        return transferRecordRepository.findByToAgentIdAndStatusOrderByUpdatedAtDesc(agentId, 1);
+    }
 
     /**
      * 结束会话

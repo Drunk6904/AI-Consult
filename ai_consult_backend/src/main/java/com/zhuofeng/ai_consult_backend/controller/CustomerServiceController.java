@@ -162,6 +162,34 @@ public class CustomerServiceController {
     }
     
     /**
+     * 获取客服的进行中会话列表（客服专用）
+     */
+    @GetMapping("/requests/my")
+    public ResponseEntity<ApiResponse<?>> getMyRequests(Authentication authentication) {
+        try {
+            Long agentId = getUserId(authentication);
+            List<TransferRecord> requests = customerServiceService.getMyRequests(agentId);
+            return ResponseEntity.ok(ApiResponse.success(requests));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 获取客服的历史会话列表（客服专用）
+     */
+    @GetMapping("/requests/history")
+    public ResponseEntity<ApiResponse<?>> getHistoryRequests(Authentication authentication) {
+        try {
+            Long agentId = getUserId(authentication);
+            List<TransferRecord> requests = customerServiceService.getHistoryRequests(agentId);
+            return ResponseEntity.ok(ApiResponse.success(requests));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
      * 获取用户的转接记录
      */
     @GetMapping("/records")
