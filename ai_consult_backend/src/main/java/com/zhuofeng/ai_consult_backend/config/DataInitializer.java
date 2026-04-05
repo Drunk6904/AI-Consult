@@ -2,9 +2,11 @@ package com.zhuofeng.ai_consult_backend.config;
 
 import com.zhuofeng.ai_consult_backend.model.Permission;
 import com.zhuofeng.ai_consult_backend.model.Role;
+import com.zhuofeng.ai_consult_backend.model.SystemConfig;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.repository.PermissionRepository;
 import com.zhuofeng.ai_consult_backend.repository.RoleRepository;
+import com.zhuofeng.ai_consult_backend.repository.SystemConfigRepository;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
@@ -12,14 +14,17 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Configuration
 public class DataInitializer {
 
     @Bean
     CommandLineRunner initDatabase(RoleRepository roleRepository, PermissionRepository permissionRepository, 
-                                   UserRepository userRepository, PasswordEncoder passwordEncoder) {
+                                   UserRepository userRepository, PasswordEncoder passwordEncoder,
+                                   SystemConfigRepository systemConfigRepository, AppProperties appProperties) {
         return args -> {
             System.out.println("========== 开始初始化角色和权限数据 ==========");
             
@@ -33,6 +38,10 @@ public class DataInitializer {
             initAdminUser(userRepository, roleRepository, passwordEncoder);
             
             System.out.println("========== 角色和权限数据初始化完成 ==========");
+            
+            System.out.println("========== 开始初始化系统配置 ==========");
+            initSystemConfig(systemConfigRepository, appProperties);
+            System.out.println("========== 系统配置初始化完成 ==========");
         };
     }
 
@@ -183,6 +192,114 @@ public class DataInitializer {
             System.out.println("创建默认管理员账号：admin / admin");
         } else {
             System.out.println("管理员账号已存在，跳过创建");
+        }
+    }
+    
+    private void initSystemConfig(SystemConfigRepository systemConfigRepository, AppProperties appProperties) {
+        Map<String, ConfigItem> defaultConfigs = new HashMap<>();
+        
+        defaultConfigs.put("dify.api.url", new ConfigItem(
+            appProperties.getDify().getApiUrl(),
+            "Dify API基础URL",
+            "string",
+            false
+        ));
+        
+        defaultConfigs.put("dify.workflow.api-key", new ConfigItem(
+            appProperties.getDify().getWorkflowApiKey(),
+            "Workflow API Key",
+            "string",
+            true
+        ));
+        
+        defaultConfigs.put("dify.chatflow.api-key", new ConfigItem(
+            appProperties.getDify().getChatflowApiKey(),
+            "Chatflow API Key",
+            "string",
+            true
+        ));
+        
+        defaultConfigs.put("dify.dataset.api-key", new ConfigItem(
+            appProperties.getDify().getDatasetApiKey(),
+            "Dataset API Key",
+            "string",
+            true
+        ));
+        
+        defaultConfigs.put("dify.knowledge-base.id", new ConfigItem(
+            appProperties.getDify().getKnowledgeBaseId(),
+            "公开知识库ID",
+            "string",
+            false
+        ));
+        
+        defaultConfigs.put("dify.knowledge-private-base.id", new ConfigItem(
+            appProperties.getDify().getKnowledgePrivateBaseId(),
+            "私有知识库ID",
+            "string",
+            false
+        ));
+        
+        if (appProperties.getDify().getWebhookUrl() != null) {
+            defaultConfigs.put("dify.webhook.url", new ConfigItem(
+                appProperties.getDify().getWebhookUrl(),
+                "Webhook URL",
+                "string",
+                false
+            ));
+        }
+        
+        defaultConfigs.put("client.logged-in.history.enabled", new ConfigItem(
+            "true",
+            "登录后用户历史记录开关",
+            "boolean",
+            false
+        ));
+        
+        defaultConfigs.put("client.guest.history.enabled", new ConfigItem(
+            "false",
+            "未登录用户历史记录开关",
+            "boolean",
+            false
+        ));
+        
+        defaultConfigs.put("client.local.history.limit", new ConfigItem(
+            "30",
+            "本地聊天记录保留条数",
+            "number",
+            false
+        ));
+        
+        for (Map.Entry<String, ConfigItem> entry : defaultConfigs.entrySet()) {
+            String key = entry.getKey();
+            ConfigItem item = entry.getValue();
+            
+            if (!systemConfigRepository.existsByConfigKey(key)) {
+                SystemConfig config = new SystemConfig();
+                config.setConfigKey(key);
+                config.setConfigValue(item.value);
+                config.setDescription(item.description);
+                config.setConfigType(item.type);
+                config.setIsSensitive(item.sensitive);
+                systemConfigRepository.save(config);
+                System.out.println("创建系统配置：" + key);
+            } else {
+                System.out.println("系统配置已存在，跳过创建：" + key);
+            }
+        }
+    }
+    
+    private static class ConfigItem {
+        String value;
+        String description;
+        String type;
+        boolean sensitive;
+        
+        ConfigItem(String value, String description, String type, boolean sensitive) {
+            this.value = value;
+            this.description = description;
+            this.type = type;
+            this.sensitive = sensitive;
         }
     }
 }
