@@ -170,6 +170,7 @@ const inputMessage = ref('')
 const showHistory = ref(false)
 const messagesContainer = ref(null)
 const currentRecordId = ref(null)
+const hasSubscribedUserQueue = ref(false)
 
 // 计算属性
 const chatTitle = computed(() => {
@@ -272,6 +273,13 @@ const loadExistingSession = async (recordId) => {
 const subscribeToAgentMessages = () => {
   console.log('[Chat] 开始订阅客服消息，用户 ID:', authStore.user?.id)
   console.log('[Chat] WebSocket 连接状态:', wsService.isConnected())
+  console.log('[Chat] 是否已订阅用户队列:', hasSubscribedUserQueue.value)
+  
+  // 如果已经订阅过，不再重复订阅
+  if (hasSubscribedUserQueue.value) {
+    console.log('[Chat] 用户队列已订阅，跳过重复订阅')
+    return
+  }
   
   if (!wsService.isConnected()) {
     console.log('[Chat] WebSocket 未连接，开始连接...')
@@ -279,7 +287,9 @@ const subscribeToAgentMessages = () => {
   }
   
   // 订阅用户服务通知频道
-  console.log('[Chat] 准备订阅频道：/user/' + authStore.user?.id + '/queue/service')
+  const destination = `/topic/user/${authStore.user?.id}/service`
+  console.log('[Chat] 准备订阅频道：', destination)
+  
   wsService.subscribeToUserQueue(authStore.user?.id, (message) => {
     console.log('[Chat] 收到服务通知:', message)
     
@@ -292,8 +302,17 @@ const subscribeToAgentMessages = () => {
       ElMessage.success('客服已接入')
       
       // 订阅聊天消息频道
-      console.log('[Chat] 订阅聊天消息频道：/topic/chat/' + message.recordId + '/messages')
+      console.log('[Chat] 准备订阅聊天消息频道，recordId:', message.recordId)
+      console.log('[Chat] 当前已订阅的 recordId:', currentRecordId.value)
+      
+      // 如果已有订阅，先取消旧订阅
+      if (currentRecordId.value && currentRecordId.value !== message.recordId) {
+        console.log('[Chat] 取消旧订阅，recordId:', currentRecordId.value)
+        wsService.unsubscribeChatMessages(currentRecordId.value)
+      }
+      
       currentRecordId.value = message.recordId
+      console.log('[Chat] 订阅聊天消息频道：/topic/chat/' + message.recordId + '/messages')
       wsService.subscribeToChatMessages(message.recordId, (chatMessage) => {
         console.log('[Chat] 收到聊天消息:', chatMessage)
         // 将聊天消息添加到消息列表
@@ -302,10 +321,21 @@ const subscribeToAgentMessages = () => {
     } else if (message.type === 'session_completed') {
       // 会话已结束
       chatStore.stopWaitingForAgent()
+      chatStore.addSystemMessage('--- 会话已结束 ---')
+      
+      // 取消聊天消息订阅
+      if (currentRecordId.value) {
+        wsService.unsubscribeChatMessages(currentRecordId.value)
+        currentRecordId.value = null
+      }
+      
+      chatStore.leaveSession()
       ElMessage.info('会话已结束')
     }
   })
-  console.log('[Chat] 订阅完成')
+  
+  hasSubscribedUserQueue.value = true
+  console.log('[Chat] 订阅完成，标记为已订阅')
 }
 
 // WebSocket 测试函数
@@ -359,6 +389,11 @@ const testWebSocket = async () => {
 
 // 离开会话
 const leaveSession = async () => {
+  if (!currentRecordId.value) {
+    ElMessage.error('没有可用的会话')
+    return
+  }
+  
   try {
     await ElMessageBox.confirm(
       '确定要离开当前会话吗？',
@@ -370,11 +405,21 @@ const leaveSession = async () => {
       }
     )
 
-    // 添加系统消息
-    chatStore.addSystemMessage('用户已离开会话')
+    // 先保存 recordId
+    const recordId = currentRecordId.value
+    console.log('[Chat] 用户主动离开会话，取消订阅，recordId:', recordId)
+    
+    // 取消聊天消息订阅，防止重复订阅
+    if (recordId) {
+      wsService.unsubscribeChatMessages(recordId)
+      currentRecordId.value = null
+    }
     
     // 调用 API 离开会话
-    // TODO: 调用后端 leaveSession API
+    await customerServiceApi.leaveSession(recordId)
+    
+    // 添加系统消息
+    chatStore.addSystemMessage('--- 用户已离开人工客服，转回 AI 客服 ---')
     
     // 切换回 AI 模式
     chatStore.leaveSession()
@@ -383,6 +428,7 @@ const leaveSession = async () => {
   } catch (err) {
     if (err !== 'cancel') {
       ElMessage.error('离开失败')
+      console.error(err)
     }
   }
 }

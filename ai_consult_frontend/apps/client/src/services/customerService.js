@@ -101,5 +101,21 @@ export const customerServiceApi = {
   async sendMessage(recordId, content, senderType) {
     const response = await apiClient.post('/message', { recordId, content, senderType })
     return response.data
+  },
+  
+  /**
+   * 用户主动离开人工客服会话
+   */
+  async leaveSession(recordId) {
+    const response = await apiClient.post(`/leave/${recordId}`)
+    return response.data
+  },
+  
+  /**
+   * 获取聊天记录
+   */
+  async getChatHistory(recordId) {
+    const response = await apiClient.get(`/history/${recordId}`)
+    return response.data
   }
 }

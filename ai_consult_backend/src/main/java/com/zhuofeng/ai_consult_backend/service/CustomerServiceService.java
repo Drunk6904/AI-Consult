@@ -128,7 +128,45 @@ public class CustomerServiceService {
         TransferRecord saved = transferRecordRepository.save(record);
 
         // 通知用户会话已结束
-        messagingTemplate.convertAndSend("/user/" + record.getUserId() + "/queue/service", (Object) Map.of(
+        messagingTemplate.convertAndSend("/topic/user/" + record.getUserId() + "/service", (Object) Map.of(
+                "type", "session_completed",
+                "recordId", recordId));
+        
+        // 通知客服会话已结束
+        messagingTemplate.convertAndSend("/topic/agent/" + agentId + "/service", (Object) Map.of(
+                "type", "session_completed",
+                "recordId", recordId));
+
+        return saved;
+    }
+    
+    /**
+     * 用户主动离开会话
+     */
+    public TransferRecord userLeaveSession(Long recordId, Long userId) {
+        Optional<TransferRecord> optional = transferRecordRepository.findById(recordId);
+        if (optional.isEmpty()) {
+            throw new RuntimeException("转接记录不存在");
+        }
+
+        TransferRecord record = optional.get();
+        if (!record.getUserId().equals(userId)) {
+            throw new RuntimeException("无权操作此会话");
+        }
+
+        record.setStatus(2); // 已结束
+        TransferRecord saved = transferRecordRepository.save(record);
+
+        // 通知客服用户已离开
+        if (record.getToAgentId() != null) {
+            messagingTemplate.convertAndSend("/topic/agent/" + record.getToAgentId() + "/service", (Object) Map.of(
+                    "type", "user_left",
+                    "recordId", recordId,
+                    "userId", userId));
+        }
+        
+        // 通知用户会话已结束
+        messagingTemplate.convertAndSend("/topic/user/" + userId + "/service", (Object) Map.of(
                 "type", "session_completed",
                 "recordId", recordId));
 

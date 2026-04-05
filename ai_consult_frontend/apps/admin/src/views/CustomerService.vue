@@ -385,7 +385,9 @@ const endSession = async () => {
     const response = await customerServiceApi.completeRequest(currentRequest.value.id)
     if (response && response.code === 200) {
       ElMessage.success('会话已结束')
-      myRequests.value = myRequests.value.filter(r => r.id !== currentRequest.value.id)
+      // 刷新会话列表
+      fetchMyRequests()
+      fetchHistoryRequests()
       currentRequest.value = null
       chatMessages.value = []
     } else {
@@ -455,8 +457,29 @@ const connectWebSocket = async () => {
     // 订阅当前客服的消息频道
     if (authStore.user?.id) {
       wsService.subscribeToAgentMessages(authStore.user.id, (message) => {
-        // 如果当前正在和这个用户聊天，消息会自动通过会话频道接收
-        console.log('收到消息:', message)
+        console.log('收到客服频道消息:', message)
+        
+        if (message.type === 'session_completed') {
+          ElMessage.info('会话已结束')
+          // 刷新会话列表
+          fetchMyRequests()
+          fetchHistoryRequests()
+          // 如果当前查看的是这个会话，清空
+          if (currentRequest.value?.id === message.recordId) {
+            currentRequest.value = null
+            chatMessages.value = []
+          }
+        } else if (message.type === 'user_left') {
+          ElMessage.info(`用户 ${message.userId} 已离开会话`)
+          // 刷新会话列表
+          fetchMyRequests()
+          fetchHistoryRequests()
+          // 如果当前查看的是这个会话，清空
+          if (currentRequest.value?.id === message.recordId) {
+            currentRequest.value = null
+            chatMessages.value = []
+          }
+        }
       })
     }
   } catch (err) {

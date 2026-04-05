@@ -350,7 +350,7 @@ public class CustomerServiceController {
                         session.getId(),
                         null,
                         "system",
-                        "用户已离开会话",
+                        "会话已结束",
                         null,
                         null
                     );
@@ -376,13 +376,8 @@ public class CustomerServiceController {
         try {
             Long userId = getUserId(authentication);
             
-            // 获取转接记录
-            TransferRecord record = messageService.getTransferRecord(recordId)
-                    .orElseThrow(() -> new RuntimeException("会话记录不存在"));
-            
-            if (!record.getUserId().equals(userId)) {
-                return ResponseEntity.badRequest().body(ApiResponse.error("无权操作此会话"));
-            }
+            // 调用Service层处理
+            TransferRecord record = customerServiceService.userLeaveSession(recordId, userId);
             
             // 获取关联的 ChatSession
             List<ChatSession> sessions = chatSessionService.getSessionsByUserId(userId);
@@ -411,7 +406,7 @@ public class CustomerServiceController {
                 chatMessageService.updateMessage(systemMessage);
             }
             
-            return ResponseEntity.ok(ApiResponse.success("已离开人工客服会话", null));
+            return ResponseEntity.ok(ApiResponse.success("已离开人工客服会话", record));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
