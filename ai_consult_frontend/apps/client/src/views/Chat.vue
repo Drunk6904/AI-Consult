@@ -169,6 +169,7 @@ const authStore = useAuthStore()
 const inputMessage = ref('')
 const showHistory = ref(false)
 const messagesContainer = ref(null)
+const currentRecordId = ref(null)
 
 // 计算属性
 const chatTitle = computed(() => {
@@ -292,6 +293,7 @@ const subscribeToAgentMessages = () => {
       
       // 订阅聊天消息频道
       console.log('[Chat] 订阅聊天消息频道：/topic/chat/' + message.recordId + '/messages')
+      currentRecordId.value = message.recordId
       wsService.subscribeToChatMessages(message.recordId, (chatMessage) => {
         console.log('[Chat] 收到聊天消息:', chatMessage)
         // 将聊天消息添加到消息列表
@@ -398,24 +400,48 @@ const sendMessage = async () => {
     console.log('[Chat] 创建新会话:', newSession)
   }
   
-  // 添加用户消息
-  chatStore.addMessage('user', content)
-  scrollToBottom()
-  
   // 如果在等待人工客服期间
   if (chatStore.isWaiting) {
+    // 添加用户消息
+    chatStore.addMessage('user', content)
+    scrollToBottom()
     // 消息已保存，但不调用 AI
     return
   }
   
   // 如果在人工客服模式
   if (chatStore.sessionMode === 'human') {
-    // 发送消息给客服（通过 WebSocket）
-    // TODO: 实现 WebSocket 发送
+    // 发送消息给客服 - 等收到 WebSocket 消息后再显示
+    if (!currentRecordId.value) {
+      ElMessage.error('没有可用的会话')
+      inputMessage.value = content
+      return
+    }
+    
+    try {
+      console.log('[Chat] 发送消息给客服，recordId:', currentRecordId.value)
+      const result = await customerServiceApi.sendMessage(currentRecordId.value, content, 'user')
+      
+      if (result && result.code === 200) {
+        console.log('[Chat] 消息发送成功')
+      } else {
+        ElMessage.error(result?.message || '发送失败')
+        // 发送失败，重新显示消息
+        inputMessage.value = content
+      }
+    } catch (err) {
+      console.error('[Chat] 发送消息失败:', err)
+      ElMessage.error('发送失败')
+      // 发送失败，重新显示消息
+      inputMessage.value = content
+    }
     return
   }
   
-  // AI 模式：调用 AI 接口
+  // AI 模式：添加用户消息并调用 AI 接口
+  chatStore.addMessage('user', content)
+  scrollToBottom()
+  
   try {
     chatStore.loading = true
     

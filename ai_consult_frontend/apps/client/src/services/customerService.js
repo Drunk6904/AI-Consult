@@ -93,5 +93,13 @@ export const customerServiceApi = {
   async getUserRecords() {
     const response = await apiClient.get('/records')
     return response.data
+  },
+  
+  /**
+   * 发送消息
+   */
+  async sendMessage(recordId, content, senderType) {
+    const response = await apiClient.post('/message', { recordId, content, senderType })
+    return response.data
   }
 }

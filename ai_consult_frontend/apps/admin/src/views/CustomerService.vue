@@ -279,15 +279,7 @@ const sendMessage = async () => {
 
   sending.value = true
   try {
-    // 通过 WebSocket 发送消息
-    wsService.sendChatMessage(
-      currentRequest.value.id,
-      inputMessage.value,
-      'agent',
-      authStore.user?.id
-    )
-
-    // 同时通过 HTTP 发送确保消息保存
+    // 只通过 HTTP 发送，后端会通过 WebSocket 推送给双方
     await customerServiceApi.sendMessage(
       currentRequest.value.id,
       inputMessage.value,
