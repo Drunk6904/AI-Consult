@@ -38,6 +38,16 @@
           <el-button link @click="showHistory = true">
             <el-icon><Clock /></el-icon>
           </el-button>
+          <!-- WebSocket 测试按钮（开发环境） -->
+          <el-button 
+            link 
+            @click="testWebSocket"
+            title="测试 WebSocket"
+            style="color: #ff9800;"
+          >
+            <el-icon><Connection /></el-icon>
+            测试
+          </el-button>
         </div>
       </div>
       
@@ -259,26 +269,90 @@ const loadExistingSession = async (recordId) => {
 
 // 订阅客服消息
 const subscribeToAgentMessages = () => {
+  console.log('[Chat] 开始订阅客服消息，用户 ID:', authStore.user?.id)
+  console.log('[Chat] WebSocket 连接状态:', wsService.isConnected())
+  
   if (!wsService.isConnected()) {
+    console.log('[Chat] WebSocket 未连接，开始连接...')
     wsService.connect(authStore.token)
   }
   
   // 订阅用户服务通知频道
+  console.log('[Chat] 准备订阅频道：/user/' + authStore.user?.id + '/queue/service')
   wsService.subscribeToUserQueue(authStore.user?.id, (message) => {
     console.log('[Chat] 收到服务通知:', message)
     
     if (message.type === 'agent_assigned') {
       // 客服已接单
+      console.log('[Chat] 客服已接单，切换模式')
       chatStore.stopWaitingForAgent()
       chatStore.addSystemMessage('客服已接入，请开始沟通')
       chatStore.switchSessionMode('human')
       ElMessage.success('客服已接入')
+      
+      // 订阅聊天消息频道
+      console.log('[Chat] 订阅聊天消息频道：/topic/chat/' + message.recordId + '/messages')
+      wsService.subscribeToChatMessages(message.recordId, (chatMessage) => {
+        console.log('[Chat] 收到聊天消息:', chatMessage)
+        // 将聊天消息添加到消息列表
+        chatStore.addMessage(chatMessage.senderType === 'agent' ? 'agent' : 'user', chatMessage.content)
+      })
     } else if (message.type === 'session_completed') {
       // 会话已结束
       chatStore.stopWaitingForAgent()
       ElMessage.info('会话已结束')
     }
   })
+  console.log('[Chat] 订阅完成')
+}
+
+// WebSocket 测试函数
+const testWebSocket = async () => {
+  console.log('========== [WebSocket 测试按钮被点击] ==========')
+  
+  const userId = authStore.user?.id
+  console.log('当前用户 ID:', userId)
+  
+  // 测试订阅状态
+  const status = wsService.testReceive(userId)
+  console.log('WebSocket 状态:', status)
+  
+  if (!status.hasUserQueueSubscription) {
+    ElMessage.warning('未找到用户队列订阅，请刷新页面后重试')
+    return
+  }
+  
+  // 调用后端测试接口发送测试消息
+  try {
+    const response = await fetch('/api/v1/test/websocket/send-to-user/' + userId, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + authStore.token
+      },
+      body: JSON.stringify({
+        type: 'test_message',
+        content: '这是一条测试消息 - ' + new Date().toLocaleTimeString(),
+        timestamp: Date.now()
+      })
+    })
+    
+    const result = await response.json()
+    console.log('后端测试接口响应:', result)
+    
+    if (result.success) {
+      ElMessage.success('测试消息已发送，请检查控制台日志')
+      console.log('✓ 测试消息发送成功')
+    } else {
+      ElMessage.error('发送失败：' + (result.error || '未知错误'))
+      console.error('✗ 测试消息发送失败:', result.error)
+    }
+  } catch (error) {
+    ElMessage.error('调用失败：' + error.message)
+    console.error('✗ 调用后端测试接口失败:', error)
+  }
+  
+  console.log('===========================================')
 }
 
 // 离开会话

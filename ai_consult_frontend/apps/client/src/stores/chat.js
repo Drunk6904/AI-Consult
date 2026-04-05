@@ -194,7 +194,7 @@ export const useChatStore = defineStore('chat', () => {
     if (conversation) {
       currentSessionId.value = sessionKey
       currentMessages.value = conversation.messages || []
-      localStorage.setItem(CURRENT_SESSION_KEY, sessionKey)
+      localStorage.setItem(getCurrentSessionKey(), sessionKey)
     }
   }
 
@@ -366,7 +366,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const clearCurrentSession = () => {
-    localStorage.removeItem(CURRENT_SESSION_KEY)
+    localStorage.removeItem(getCurrentSessionKey())
     currentSessionId.value = null
     currentMessages.value = []
   }

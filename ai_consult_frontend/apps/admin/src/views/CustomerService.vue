@@ -207,6 +207,7 @@ const refreshRequests = () => {
 
 // 选择待处理请求（抢单）
 const selectPendingRequest = async (request) => {
+  console.log('[CustomerService] 点击抢单，request:', request)
   try {
     await ElMessageBox.confirm(
       `确定要接用户 ${request.userId} 的客服请求吗？`,
@@ -218,7 +219,10 @@ const selectPendingRequest = async (request) => {
       }
     )
 
+    console.log('[CustomerService] 确认接单，调用 grabRequest API, recordId:', request.id)
     const response = await customerServiceApi.grabRequest(request.id)
+    console.log('[CustomerService] grabRequest 响应:', response)
+    
     if (response && response.code === 200) {
       ElMessage.success('接单成功')
       pendingRequests.value = pendingRequests.value.filter(r => r.id !== request.id)
@@ -230,7 +234,7 @@ const selectPendingRequest = async (request) => {
   } catch (err) {
     if (err !== 'cancel') {
       ElMessage.error('接单失败')
-      console.error(err)
+      console.error('[CustomerService] 抢单异常:', err)
     }
   }
 }

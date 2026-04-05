@@ -14,15 +14,18 @@ import static org.mockito.Mockito.*;
 class WebSocketConfigTest extends BaseTest {
 
     private WebSocketConfig webSocketConfig;
+    private StompHandler stompHandler;
 
     @Override
     public void init() {
-        webSocketConfig = new WebSocketConfig();
+        stompHandler = mock(StompHandler.class);
+        webSocketConfig = new WebSocketConfig(stompHandler);
     }
 
     @BeforeEach
     public void setUp() {
-        webSocketConfig = new WebSocketConfig();
+        stompHandler = mock(StompHandler.class);
+        webSocketConfig = new WebSocketConfig(stompHandler);
     }
 
     @Test

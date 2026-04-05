@@ -56,11 +56,76 @@ export const wsService = {
 
   subscribeToUserQueue(userId, callback) {
     if (stompClient && stompClient.connected) {
-      const destination = `/user/${userId}/queue/service`
+      const destination = `/topic/user/${userId}/service`
+      console.log('[WebSocket] 开始订阅用户队列:', destination)
+      
       const subscription = stompClient.subscribe(destination, (message) => {
-        callback(JSON.parse(message.body))
+        console.log('✅ [WebSocket] 收到用户队列消息！')
+        console.log('消息内容:', message)
+        console.log('消息体:', message.body)
+        try {
+          const parsed = JSON.parse(message.body)
+          console.log('解析后的数据:', parsed)
+          callback(parsed)
+        } catch (e) {
+          console.error('解析消息失败:', e)
+        }
       })
+      
       subscriptions.set(destination, subscription)
+      console.log('[WebSocket] 订阅成功:', destination)
+      console.log('[WebSocket] 订阅对象:', subscription)
+      
+      // 添加订阅确认：5 秒后检查是否收到消息
+      setTimeout(() => {
+        const sub = subscriptions.get(destination)
+        if (sub) {
+          console.log('[WebSocket] ✓ 订阅确认：', destination, '仍然活跃')
+        } else {
+          console.warn('[WebSocket] ✗ 订阅确认：', destination, '订阅已消失')
+        }
+      }, 5000)
+      
+      // 返回订阅信息用于测试
+      return {
+        destination,
+        subscription,
+        timestamp: Date.now()
+      }
+    } else {
+      console.warn('[WebSocket] 无法订阅，连接未建立:', destination)
+      return null
+    }
+  },
+  
+  /**
+   * 测试接收：手动触发消息接收测试
+   */
+  testReceive(userId) {
+    console.log('========== [WebSocket 测试] ==========')
+    console.log('测试用户 ID:', userId)
+    console.log('STOMP 连接状态:', stompClient?.connected)
+    console.log('当前订阅数量:', subscriptions.size)
+    console.log('订阅列表:', Array.from(subscriptions.keys()))
+    
+    const destination = `/topic/user/${userId}/service`
+    const subscription = subscriptions.get(destination)
+    
+    if (subscription) {
+      console.log('✓ 找到订阅:', destination)
+      console.log('订阅 ID:', subscription.id)
+    } else {
+      console.warn('✗ 未找到订阅:', destination)
+      console.log('提示：请确保已经调用了 subscribeToUserQueue()')
+    }
+    
+    console.log('=====================================')
+    
+    return {
+      connected: stompClient?.connected || false,
+      subscriptionCount: subscriptions.size,
+      subscriptions: Array.from(subscriptions.keys()),
+      hasUserQueueSubscription: !!subscription
     }
   },
 

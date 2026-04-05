@@ -37,6 +37,12 @@ public class CustomerServiceController {
     @Autowired
     private com.zhuofeng.ai_consult_backend.service.ChatMessageService chatMessageService;
     
+    @Autowired(required = false)
+    private SimpMessagingTemplate messagingTemplate;
+    
+    @Autowired(required = false)
+    private org.springframework.messaging.simp.SimpMessageSendingOperations messagingTemplate2;
+    
     public CustomerServiceController(CustomerServiceService customerServiceService, UserService userService) {
         this.customerServiceService = customerServiceService;
         this.userService = userService;
@@ -98,30 +104,46 @@ public class CustomerServiceController {
     @PostMapping("/grab/{recordId}")
     public ResponseEntity<ApiResponse<?>> grabRequest(
             Authentication authentication,
-            @PathVariable Long recordId,
-            @Autowired(required = false) SimpMessagingTemplate messagingTemplate) {
+            @PathVariable Long recordId) {
         try {
             Long agentId = getUserId(authentication);
+            System.out.println("【抢单】开始，recordId=" + recordId + ", 客服 ID=" + agentId);
+            
             TransferRecord record = customerServiceService.grabRequest(recordId, agentId);
-
+            System.out.println("【抢单】成功，用户 ID=" + record.getUserId());
+            
             // 保存系统消息：客服已接入
             messageService.saveMessage(recordId, null, null, "客服已接入，请开始沟通", "system", "system");
+            System.out.println("【抢单】系统消息已保存");
             
             // 发送 WebSocket 通知给用户
             if (messagingTemplate != null) {
+                System.out.println("【抢单】准备发送 WebSocket 通知到用户 " + record.getUserId());
+                
+                // 使用普通 topic 频道，绕过用户认证问题
+                String destination = "/topic/user/" + record.getUserId() + "/service";
+                System.out.println("【抢单】发送目标频道：" + destination);
+                
                 messagingTemplate.convertAndSend(
-                    "/user/" + record.getUserId() + "/queue/service",
+                    destination,
                     Map.of(
                         "type", "agent_assigned",
                         "recordId", recordId,
                         "agentId", agentId,
-                        "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty()
+                        "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty(),
+                        "timestamp", System.currentTimeMillis()
                     )
                 );
+                
+                System.out.println("【抢单】✓ WebSocket 通知已发送到 " + destination);
+            } else {
+                System.out.println("【抢单】✗ 警告：messagingTemplate 为 null，无法发送 WebSocket 通知");
             }
-
+            
             return ResponseEntity.ok(ApiResponse.success("抢单成功", record));
         } catch (Exception e) {
+            System.err.println("【抢单】失败：" + e.getMessage());
+            e.printStackTrace();
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }
@@ -182,6 +204,25 @@ public class CustomerServiceController {
             
             CustomerServiceMessage message = messageService.saveMessage(
                     recordId, senderId, receiverId, content, senderType, "text");
+            
+            // 通过 WebSocket 发送实时通知
+            if (messagingTemplate2 != null) {
+                try {
+                    Map<String, Object> wsMessage = new HashMap<>();
+                    wsMessage.put("id", message.getId());
+                    wsMessage.put("recordId", recordId);
+                    wsMessage.put("senderId", senderId);
+                    wsMessage.put("content", content);
+                    wsMessage.put("senderType", senderType);
+                    wsMessage.put("messageType", "text");
+                    wsMessage.put("createdAt", message.getCreatedAt().toString());
+                    
+                    messagingTemplate2.convertAndSend("/topic/chat/" + recordId + "/messages", wsMessage);
+                    System.out.println("[CustomerServiceController] WebSocket 消息已发送到 /topic/chat/" + recordId + "/messages");
+                } catch (Exception e) {
+                    System.err.println("[CustomerServiceController] 发送 WebSocket 消息失败：" + e.getMessage());
+                }
+            }
             
             return ResponseEntity.ok(ApiResponse.success("消息发送成功", message));
         } catch (Exception e) {

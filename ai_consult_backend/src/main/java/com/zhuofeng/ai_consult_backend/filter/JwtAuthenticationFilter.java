@@ -32,44 +32,40 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         
-        System.out.println("========== JWT 过滤器开始执行 ==========");
-        System.out.println("请求 URL: " + request.getRequestURI());
-        
-        // 从请求头中获取 JWT token
+        String requestURI = request.getRequestURI();
         String authHeader = request.getHeader("Authorization");
-        System.out.println("Authorization Header: " + authHeader);
+        
+        // 跳过 WebSocket 连接的认证（由 STOMP 拦截器处理）
+        if ("/ws".equals(requestURI) || requestURI.startsWith("/ws/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         
         if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
-            System.out.println("Token: " + token);
-            
             String username = jwtService.extractUsername(token);
-            System.out.println("从 JWT 中提取的用户名：" + username);
             
             if (StringUtils.hasText(username) && SecurityContextHolder.getContext().getAuthentication() == null) {
-                System.out.println("开始加载用户详情：" + username);
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                System.out.println("用户详情加载成功：" + username);
-                System.out.println("用户权限：" + userDetails.getAuthorities());
-                
-                if (jwtService.validateToken(token, username)) {
-                    System.out.println("JWT Token 验证成功");
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails, null, userDetails.getAuthorities());
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                    System.out.println("安全上下文已设置，认证对象：" + authToken);
-                } else {
-                    System.out.println("JWT Token 验证失败");
+                try {
+                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                    
+                    if (jwtService.validateToken(token, username)) {
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                                userDetails, null, userDetails.getAuthorities());
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                        System.out.println("✓ JWT 认证成功：用户=" + username);
+                    } else {
+                        System.out.println("✗ JWT 认证失败：Token 无效或已过期，用户=" + username);
+                    }
+                } catch (Exception e) {
+                    System.out.println("✗ JWT 认证失败：用户不存在或加载失败，用户=" + username + "，原因=" + e.getMessage());
                 }
-            } else {
-                System.out.println("用户名为空或安全上下文已存在");
             }
         } else {
-            System.out.println("Authorization Header 不存在或格式不正确");
+            System.out.println("✗ JWT 认证失败：缺少或无效的 Authorization 头，URL=" + requestURI);
         }
         
-        System.out.println("========== JWT 过滤器执行完成 ==========");
         filterChain.doFilter(request, response);
     }
 }
