@@ -1,6 +1,6 @@
 <template>
   <div class="chat-widget">
-    <div class="chat-widget-container">
+    <div class="chat-widget-container" :style="{ height: height + 'px' }">
       <!-- 标题栏 -->
       <div class="chat-header">
         <div class="header-left">
@@ -161,6 +161,13 @@ import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
+
+const props = defineProps({
+  height: {
+    type: Number,
+    default: 800
+  }
+})
 
 const router = useRouter()
 const chatStore = useChatStore()
@@ -605,8 +612,8 @@ onUnmounted(() => {
 }
 
 .chat-header {
-  max-height: 50px;
-  min-height: 50px;
+  max-height: 7%;
+  min-height: 7%;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -634,7 +641,7 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   padding: 20px;
-  max-height: 650px;
+  max-height: 80%;
 }
 
 .welcome-message {
@@ -731,8 +738,8 @@ onUnmounted(() => {
 }
 
 .chat-input-area {
-  min-height: 100px;
-  max-height: 100px;
+  min-height: 13%;
+  max-height: 13%;
   padding: 20px;
   background: white;
   border-top: 1px solid #e6e6e6;

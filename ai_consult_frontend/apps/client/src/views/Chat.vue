@@ -1,7 +1,7 @@
 <template>
   <div class="chat-view">
     <div class="chat-container">
-      <ChatWidget />
+      <ChatWidget :height="800" />
     </div>
   </div>
 </template>
