@@ -128,18 +128,17 @@
               <span>用户已转接至人工客服</span>
             </div>
 
-            <!-- 系统消息 -->
+            <!-- 系统消息（去重，只显示最新的一条） -->
             <div
-              v-for="message in chatMessages.filter(m => m.messageType === 'system')"
-              :key="'sys-' + message.id"
+              v-if="uniqueSystemMessage"
               class="system-message"
             >
-              <span class="system-bubble">{{ message.content }}</span>
+              <span class="system-bubble">{{ uniqueSystemMessage.content }}</span>
             </div>
 
             <!-- 人工客服消息 -->
             <div
-              v-for="message in chatMessages"
+              v-for="message in chatMessages.filter(m => m.messageType !== 'system')"
               :key="message.id"
               class="message-item"
               :class="message.senderType === 'agent' ? 'message-agent' : 'message-user'"
@@ -197,7 +196,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, CircleClose, Promotion } from '@element-plus/icons-vue'
 import { customerServiceApi } from '@/services/customerService'
@@ -217,6 +216,24 @@ const loading = ref(false)
 const sending = ref(false)
 const messagesContainer = ref(null)
 const currentSubscribedRecordId = ref(null)
+
+// 计算属性：获取唯一的系统消息（去重，只显示最新的一条）
+const uniqueSystemMessage = computed(() => {
+  const systemMessages = chatMessages.value.filter(m => m.messageType === 'system')
+  if (systemMessages.length === 0) return null
+  
+  // 去重：按内容去重，保留最新的一条
+  const uniqueMessages = []
+  const seen = new Set()
+  for (let i = systemMessages.length - 1; i >= 0; i--) {
+    const msg = systemMessages[i]
+    if (!seen.has(msg.content)) {
+      seen.add(msg.content)
+      uniqueMessages.unshift(msg)
+    }
+  }
+  return uniqueMessages.length > 0 ? uniqueMessages[uniqueMessages.length - 1] : null
+})
 
 // 获取待处理请求
 const fetchPendingRequests = async () => {
@@ -702,11 +719,11 @@ onUnmounted(() => {
 
 .message-ai,
 .message-agent {
-  flex-direction: row;
+  flex-direction: row-reverse;
 }
 
 .message-user {
-  flex-direction: row-reverse;
+  flex-direction: row;
 }
 
 .message-avatar {
@@ -714,7 +731,7 @@ onUnmounted(() => {
 }
 
 .agent-avatar {
-  background-color: #1890ff;
+  background-color: #409eff;
 }
 
 .message-content {
@@ -730,21 +747,24 @@ onUnmounted(() => {
 .message-bubble {
   padding: 12px 16px;
   border-radius: 8px;
-  background: white;
   line-height: 1.5;
   word-break: break-word;
 }
 
+/* 客服消息：右侧，蓝色气泡 */
 .message-ai .message-bubble,
 .message-agent .message-bubble {
-  background: white;
-  border-bottom-left-radius: 0;
-}
-
-.message-user .message-bubble {
-  background: #1890ff;
+  background: #409eff;
   color: white;
   border-bottom-right-radius: 0;
+}
+
+/* 用户消息：左侧，白色气泡 */
+.message-user .message-bubble {
+  background: white;
+  color: #303133;
+  border-bottom-left-radius: 0;
+  border: 1px solid #e4e7ed;
 }
 
 .message-time {
