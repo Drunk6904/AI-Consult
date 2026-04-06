@@ -1,6 +1,6 @@
 <template>
-  <div class="chat">
-    <div class="chat-container">
+  <div class="chat-widget">
+    <div class="chat-widget-container">
       <!-- 标题栏 -->
       <div class="chat-header">
         <div class="header-left">
@@ -591,13 +591,13 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.chat {
+.chat-widget {
   height: 100%;
   display: flex;
   flex-direction: column;
 }
 
-.chat-container {
+.chat-widget-container {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -605,6 +605,8 @@ onUnmounted(() => {
 }
 
 .chat-header {
+  max-height: 50px;
+  min-height: 50px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -632,6 +634,7 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   padding: 20px;
+  max-height: 650px;
 }
 
 .welcome-message {
@@ -728,6 +731,8 @@ onUnmounted(() => {
 }
 
 .chat-input-area {
+  min-height: 100px;
+  max-height: 100px;
   padding: 20px;
   background: white;
   border-top: 1px solid #e6e6e6;
