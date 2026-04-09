@@ -82,3 +82,4 @@ tools/
 
 *.log
 ai_consult_backend/document_uploads/
+ai_consult_backend/cleaned_documents/
