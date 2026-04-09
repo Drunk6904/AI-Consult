@@ -86,6 +86,9 @@
               <el-button @click="loadConfig">
                 重置
               </el-button>
+              <el-button type="warning" @click="resetToDefaults" :loading="resetting">
+                一键恢复默认
+              </el-button>
             </el-form-item>
           </el-form>
         </div>
@@ -129,6 +132,9 @@
               </el-button>
               <el-button @click="loadConfig">
                 重置
+              </el-button>
+              <el-button type="warning" @click="resetClientConfig" :loading="clientResetting">
+                一键恢复默认
               </el-button>
             </el-form-item>
           </el-form>
@@ -246,6 +252,9 @@
               <el-button @click="loadLLMConfig">
                 重置
               </el-button>
+              <el-button type="warning" @click="resetLLMConfig" :loading="llmResetting">
+                一键恢复默认
+              </el-button>
             </el-form-item>
           </el-form>
         </div>
@@ -263,6 +272,9 @@ import { documentProcessApi } from '../services/documentProcess'
 const activeTab = ref('dify')
 const saving = ref(false)
 const testing = ref(false)
+const resetting = ref(false)
+const clientResetting = ref(false)
+const llmResetting = ref(false)
 
 const difyConfig = reactive({})
 const clientConfig = reactive({})
@@ -382,6 +394,38 @@ const testDifyConnection = async () => {
   }
 }
 
+const resetToDefaults = async () => {
+  resetting.value = true
+  try {
+    const result = await systemConfigApi.resetToDefaults()
+    if (result && result.code === 200) {
+      ElMessage.success('配置已恢复到默认值')
+      await loadConfig()
+    }
+  } catch (error) {
+    console.error('恢复默认配置失败:', error)
+    ElMessage.error('恢复默认配置失败：' + (error.response?.data?.message || error.message))
+  } finally {
+    resetting.value = false
+  }
+}
+
+const resetClientConfig = async () => {
+  clientResetting.value = true
+  try {
+    const result = await systemConfigApi.resetClientConfigToDefaults()
+    if (result && result.code === 200) {
+      ElMessage.success('客户端配置已恢复到默认值')
+      await loadConfig()
+    }
+  } catch (error) {
+    console.error('恢复客户端配置失败:', error)
+    ElMessage.error('恢复客户端配置失败：' + (error.response?.data?.message || error.message))
+  } finally {
+    clientResetting.value = false
+  }
+}
+
 const loadLLMConfig = async () => {
   try {
     const result = await documentProcessApi.getLLMConfig()
@@ -407,6 +451,22 @@ const saveLLMConfig = async () => {
     ElMessage.error('保存LLM配置失败')
   } finally {
     saving.value = false
+  }
+}
+
+const resetLLMConfig = async () => {
+  llmResetting.value = true
+  try {
+    const result = await documentProcessApi.resetLLMConfigToDefaults()
+    if (result && result.code === 200) {
+      ElMessage.success('LLM配置已恢复到默认值')
+      await loadLLMConfig()
+    }
+  } catch (error) {
+    console.error('恢复LLM配置失败:', error)
+    ElMessage.error('恢复LLM配置失败')
+  } finally {
+    llmResetting.value = false
   }
 }
 

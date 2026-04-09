@@ -1,6 +1,8 @@
 package com.zhuofeng.ai_consult_backend.service;
 
+import com.zhuofeng.ai_consult_backend.config.AppProperties;
 import com.zhuofeng.ai_consult_backend.dto.LLMConfigDTO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,9 +13,12 @@ import java.util.Map;
 public class LLMConfigService {
 
     private final SystemConfigService systemConfigService;
+    private final AppProperties appProperties;
 
-    public LLMConfigService(SystemConfigService systemConfigService) {
+    @Autowired
+    public LLMConfigService(SystemConfigService systemConfigService, AppProperties appProperties) {
         this.systemConfigService = systemConfigService;
+        this.appProperties = appProperties;
     }
 
     public LLMConfigDTO getLLMConfig() {
@@ -34,7 +39,7 @@ public class LLMConfigService {
     @Transactional
     public void updateLLMConfig(LLMConfigDTO configDTO) {
         Map<String, String> configs = new HashMap<>();
-        
+
         if (configDTO.getLlmProvider() != null) {
             configs.put("llm.provider", configDTO.getLlmProvider());
         }
@@ -70,62 +75,83 @@ public class LLMConfigService {
     }
 
     public String getLlmProvider() {
-        return systemConfigService.getConfigOrDefault("llm.provider", "openai");
+        return systemConfigService.getConfigOrDefault("llm.provider", appProperties.getLlm().getProvider());
     }
 
     public String getOllamaBaseUrl() {
-        return systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434");
+        return systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", appProperties.getLlm().getOllamaBaseUrl());
     }
 
     public String getOllamaModel() {
-        return systemConfigService.getConfigOrDefault("llm.ollama.model", "llama2");
+        return systemConfigService.getConfigOrDefault("llm.ollama.model", appProperties.getLlm().getOllamaModel());
     }
 
     public String getOpenaiApiKey() {
-        return systemConfigService.getConfigOrDefault("llm.openai.apiKey", "");
+        return systemConfigService.getConfigOrDefault("llm.openai.apiKey", appProperties.getLlm().getOpenaiApiKey());
     }
 
     public String getOpenaiBaseUrl() {
-        return systemConfigService.getConfigOrDefault("llm.openai.baseUrl", "https://api.openai.com/v1");
+        return systemConfigService.getConfigOrDefault("llm.openai.baseUrl", appProperties.getLlm().getOpenaiBaseUrl());
     }
 
     public String getOpenaiModel() {
-        return systemConfigService.getConfigOrDefault("llm.openai.model", "gpt-3.5-turbo");
+        return systemConfigService.getConfigOrDefault("llm.openai.model", appProperties.getLlm().getOpenaiModel());
     }
 
     public Integer getChunkerOutlineSize() {
-        String value = systemConfigService.getConfigOrDefault("chunker.outline.size", "1000");
+        String value = systemConfigService.getConfigOrDefault("chunker.outline.size", String.valueOf(appProperties.getLlm().getChunkerOutlineSize()));
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            return 1000;
+            return appProperties.getLlm().getChunkerOutlineSize();
         }
     }
 
     public Integer getChunkerOutlineOverlap() {
-        String value = systemConfigService.getConfigOrDefault("chunker.outline.overlap", "100");
+        String value = systemConfigService.getConfigOrDefault("chunker.outline.overlap", String.valueOf(appProperties.getLlm().getChunkerOutlineOverlap()));
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            return 100;
+            return appProperties.getLlm().getChunkerOutlineOverlap();
         }
     }
 
     public Integer getChunkerContentSize() {
-        String value = systemConfigService.getConfigOrDefault("chunker.content.size", "500");
+        String value = systemConfigService.getConfigOrDefault("chunker.content.size", String.valueOf(appProperties.getLlm().getChunkerContentSize()));
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            return 500;
+            return appProperties.getLlm().getChunkerContentSize();
         }
     }
 
     public Integer getChunkerContentOverlap() {
-        String value = systemConfigService.getConfigOrDefault("chunker.content.overlap", "50");
+        String value = systemConfigService.getConfigOrDefault("chunker.content.overlap", String.valueOf(appProperties.getLlm().getChunkerContentOverlap()));
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            return 50;
+            return appProperties.getLlm().getChunkerContentOverlap();
         }
+    }
+
+    public LLMConfigDTO getDefaultLLMConfig() {
+        return new LLMConfigDTO(
+            appProperties.getLlm().getProvider(),
+            appProperties.getLlm().getOllamaBaseUrl(),
+            appProperties.getLlm().getOllamaModel(),
+            appProperties.getLlm().getOpenaiApiKey(),
+            appProperties.getLlm().getOpenaiBaseUrl(),
+            appProperties.getLlm().getOpenaiModel(),
+            appProperties.getLlm().getChunkerOutlineSize(),
+            appProperties.getLlm().getChunkerOutlineOverlap(),
+            appProperties.getLlm().getChunkerContentSize(),
+            appProperties.getLlm().getChunkerContentOverlap()
+        );
+    }
+
+    @Transactional
+    public void resetToDefaults() {
+        LLMConfigDTO defaults = getDefaultLLMConfig();
+        updateLLMConfig(defaults);
     }
 }

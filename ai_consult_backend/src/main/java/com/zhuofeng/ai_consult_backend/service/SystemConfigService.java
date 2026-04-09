@@ -139,23 +139,50 @@ public class SystemConfigService {
     public String getDifyWebhookUrl() {
         return getConfigOrDefault("dify.webhook.url", appProperties.getDify().getWebhookUrl());
     }
-    
+
+    public Map<String, String> getDefaultConfigs() {
+        Map<String, String> defaults = new HashMap<>();
+        defaults.put("dify.api.url", appProperties.getDify().getApiUrl());
+        defaults.put("dify.workflow.api-key", appProperties.getDify().getWorkflowApiKey());
+        defaults.put("dify.chatflow.api-key", appProperties.getDify().getChatflowApiKey());
+        defaults.put("dify.dataset.api-key", appProperties.getDify().getDatasetApiKey());
+        defaults.put("dify.knowledge-base.id", appProperties.getDify().getKnowledgeBaseId());
+        defaults.put("dify.knowledge-private-base.id", appProperties.getDify().getKnowledgePrivateBaseId());
+
+        String webhookUrl = appProperties.getDify().getWebhookUrl();
+        if (webhookUrl != null && !webhookUrl.isEmpty()) {
+            defaults.put("dify.webhook.url", webhookUrl);
+        }
+
+        defaults.put("client.logged-in.history.enabled", String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()));
+        defaults.put("client.guest.history.enabled", String.valueOf(appProperties.getClient().isGuestHistoryEnabled()));
+        defaults.put("client.local.history.limit", String.valueOf(appProperties.getClient().getLocalHistoryLimit()));
+
+        return defaults;
+    }
+
+    @Transactional
+    public void resetToDefaults() {
+        Map<String, String> defaults = getDefaultConfigs();
+        updateConfigs(defaults);
+    }
+
     public Boolean getClientLoggedInHistoryEnabled() {
-        String value = getConfigOrDefault("client.logged-in.history.enabled", "true");
+        String value = getConfigOrDefault("client.logged-in.history.enabled", String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()));
         return Boolean.parseBoolean(value);
     }
-    
+
     public Boolean getClientGuestHistoryEnabled() {
-        String value = getConfigOrDefault("client.guest.history.enabled", "false");
+        String value = getConfigOrDefault("client.guest.history.enabled", String.valueOf(appProperties.getClient().isGuestHistoryEnabled()));
         return Boolean.parseBoolean(value);
     }
-    
+
     public Integer getClientLocalHistoryLimit() {
-        String value = getConfigOrDefault("client.local.history.limit", "30");
+        String value = getConfigOrDefault("client.local.history.limit", String.valueOf(appProperties.getClient().getLocalHistoryLimit()));
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            return 30;
+            return appProperties.getClient().getLocalHistoryLimit();
         }
     }
 }

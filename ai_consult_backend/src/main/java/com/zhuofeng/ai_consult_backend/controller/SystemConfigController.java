@@ -64,26 +64,26 @@ public class SystemConfigController {
         try {
             String apiUrl = requestBody.get("apiUrl");
             String apiKey = requestBody.get("apiKey");
-            
+
             if (apiUrl == null || apiKey == null) {
                 response.put("code", 400);
                 response.put("message", "API URL 和 API Key 不能为空");
                 response.put("timestamp", System.currentTimeMillis());
                 return ResponseEntity.badRequest().body(response);
             }
-            
+
             WebClient testClient = WebClient.builder()
                 .baseUrl(apiUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .build();
-            
+
             Mono<Map> result = testClient.get()
                 .uri("/info")
                 .retrieve()
                 .bodyToMono(Map.class);
-            
+
             Map<String, Object> difyInfo = result.block();
-            
+
             response.put("code", 200);
             response.put("message", "Dify连接成功");
             response.put("data", difyInfo);
@@ -92,6 +92,43 @@ public class SystemConfigController {
         } catch (Exception e) {
             response.put("code", 500);
             response.put("message", "Dify连接失败: " + e.getMessage());
+            response.put("timestamp", System.currentTimeMillis());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/config/defaults")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    public ResponseEntity<Map<String, Object>> getDefaultConfigs() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            Map<String, String> defaults = systemConfigService.getDefaultConfigs();
+            response.put("code", 200);
+            response.put("message", "success");
+            response.put("data", defaults);
+            response.put("timestamp", System.currentTimeMillis());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("code", 500);
+            response.put("message", e.getMessage());
+            response.put("timestamp", System.currentTimeMillis());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/config/reset")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    public ResponseEntity<Map<String, Object>> resetToDefaults() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            systemConfigService.resetToDefaults();
+            response.put("code", 200);
+            response.put("message", "配置已恢复到默认值");
+            response.put("timestamp", System.currentTimeMillis());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("code", 500);
+            response.put("message", e.getMessage());
             response.put("timestamp", System.currentTimeMillis());
             return ResponseEntity.internalServerError().body(response);
         }

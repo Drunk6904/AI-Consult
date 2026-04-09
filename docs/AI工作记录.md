@@ -1080,3 +1080,115 @@ public ResponseEntity<Map<String, Object>> chat(@RequestBody Map<String, Object>
 | **日志记录** | 可在后端记录所有AI调用日志 |
 | **灵活配置** | 支持通过配置切换 workflow/chatflow 模式 |
 | **流式输出** | 支持阻塞模式和流式模式（SSE）|
+
+---
+
+## 十五、管理端系统配置一键恢复默认功能
+
+**完成日期**: 2026-04-09
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 15.1 需求背景
+用户需要在管理端配置页面实现：
+1. 配置更改后能够持久化保存到数据库
+2. 支持一键恢复默认配置功能
+3. 默认初始配置从 `.env` 文件读取
+
+### 15.2 实现内容
+
+#### 15.2.1 后端实现
+
+**SystemConfigService.java**:
+- 新增 `getDefaultConfigs()` 方法：从 `AppProperties` 读取 `.env` 中的配置值，返回默认配置 Map
+- 新增 `resetToDefaults()` 方法：将数据库中的配置重置为 `.env` 中的默认值
+
+**SystemConfigController.java**:
+- 新增 `GET /api/v1/admin/system/config/defaults` 接口：获取当前默认配置值
+- 新增 `POST /api/v1/admin/system/config/reset` 接口：执行恢复默认配置操作
+
+#### 15.2.2 前端实现
+
+**systemConfig.js**:
+- 新增 `getDefaultConfig()` 方法：调用后端获取默认配置
+- 新增 `resetToDefaults()` 方法：调用后端恢复默认配置
+
+**Settings.vue**:
+- 在 Dify 平台配置区域添加"一键恢复默认"按钮
+- 添加 `resetting` 状态变量控制按钮加载状态
+- 实现 `resetToDefaults()` 方法：调用 API 恢复默认并刷新页面
+
+### 15.3 文件变更清单
+
+**后端修改**:
+- `SystemConfigService.java` - 添加 `getDefaultConfigs()` 和 `resetToDefaults()` 方法
+- `SystemConfigController.java` - 添加获取默认配置和重置接口
+- `LLMConfigService.java` - 添加 `getDefaultLLMConfig()` 和 `resetToDefaults()` 方法
+- `DocumentProcessController.java` - 添加 LLM 配置重置接口
+
+**前端修改**:
+- `apps/admin/src/services/systemConfig.js` - 添加获取默认配置和重置方法
+- `apps/admin/src/services/documentProcess.js` - 添加 LLM 配置重置方法
+- `apps/admin/src/views/Settings.vue` - 为三个 Tab 都添加一键恢复默认按钮
+
+### 15.4 功能说明
+
+系统配置页面包含三个配置区域：
+
+1. **Dify平台配置**：一键恢复从 `.env` 读取的 Dify API 配置
+2. **客户端配置**：一键恢复客户端功能配置（历史记录开关等）
+3. **LLM配置**：一键恢复 LLM 提供者和文本分块配置的默认值
+
+### 15.5 验证结果
+- ✅ 后端编译成功
+- ✅ 获取默认配置接口返回 `.env` 中的配置值
+- ✅ 恢复默认配置接口正常工作
+- ✅ 前端一键恢复默认按钮功能正常
+
+### 15.6 使用说明
+
+1. **保存配置**：修改配置后点击"保存配置"按钮，配置持久化到数据库
+2. **恢复默认**：点击"一键恢复默认"按钮，当前Tab的配置恢复为默认值
+3. **默认配置来源**：所有默认值统一从 `.env` 文件读取，通过 `AppProperties` 注入
+
+### 15.7 .env 配置项清单
+
+**.env 文件新增以下配置项**：
+
+```properties
+# 客户端配置
+CLIENT_LOGGED_IN_HISTORY_ENABLED=true
+CLIENT_GUEST_HISTORY_ENABLED=false
+CLIENT_LOCAL_HISTORY_LIMIT=30
+
+# LLM配置
+LLM_PROVIDER=openai
+LLM_OLLAMA_BASE_URL=http://localhost:11434
+LLM_OLLAMA_MODEL=llama2
+LLM_OPENAI_API_KEY=
+LLM_OPENAI_BASE_URL=https://api.openai.com/v1
+LLM_OPENAI_MODEL=gpt-3.5-turbo
+
+# 文本分块配置
+CHUNKER_OUTLINE_SIZE=1000
+CHUNKER_OUTLINE_OVERLAP=100
+CHUNKER_CONTENT_SIZE=500
+CHUNKER_CONTENT_OVERLAP=50
+```
+
+### 15.8 文件变更清单
+
+**后端修改**:
+- `.env` - 添加客户端和LLM配置项
+- `application.properties` - 添加配置绑定（app.client.*, app.llm.*）
+- `AppProperties.java` - 添加 Client 和 Llm 配置类
+- `SystemConfigService.java` - 使用 AppProperties 获取默认值
+- `LLMConfigService.java` - 使用 AppProperties 获取默认值
+- `DataInitializer.java` - 使用 AppProperties 初始化配置
+- `DocumentProcessController.java` - 添加 LLM 配置重置接口
+- `SystemConfigController.java` - 添加配置重置接口
+
+**前端修改**:
+- `apps/admin/src/services/systemConfig.js` - 添加获取默认配置和重置方法
+- `apps/admin/src/services/documentProcess.js` - 添加 LLM 配置重置方法
+- `apps/admin/src/views/Settings.vue` - 为三个 Tab 都添加一键恢复默认按钮

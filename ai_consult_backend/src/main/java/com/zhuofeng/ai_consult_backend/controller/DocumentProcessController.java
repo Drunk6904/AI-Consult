@@ -269,6 +269,18 @@ public class DocumentProcessController {
         return ResponseEntity.ok(ApiResponse.success("LLM config updated successfully", null));
     }
 
+    @GetMapping("/llm-config/defaults")
+    public ResponseEntity<ApiResponse<LLMConfigDTO>> getDefaultLLMConfig() {
+        LLMConfigDTO defaults = llmConfigService.getDefaultLLMConfig();
+        return ResponseEntity.ok(ApiResponse.success(defaults));
+    }
+
+    @PostMapping("/llm-config/reset")
+    public ResponseEntity<ApiResponse<Void>> resetLLMConfigToDefaults() {
+        llmConfigService.resetToDefaults();
+        return ResponseEntity.ok(ApiResponse.success("LLM config reset to defaults successfully", null));
+    }
+
     private String getFileExtension(String fileName) {
         if (fileName == null || !fileName.contains(".")) {
             return "";

@@ -73,5 +73,15 @@ export const documentProcessApi = {
   async updateLLMConfig(config) {
     const response = await apiClient.put('/llm-config', config)
     return response.data
+  },
+
+  async getDefaultLLMConfig() {
+    const response = await apiClient.get('/llm-config/defaults')
+    return response.data
+  },
+
+  async resetLLMConfigToDefaults() {
+    const response = await apiClient.post('/llm-config/reset')
+    return response.data
   }
 }

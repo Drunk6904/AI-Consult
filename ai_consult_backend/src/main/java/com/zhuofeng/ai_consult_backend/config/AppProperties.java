@@ -23,16 +23,26 @@ public class AppProperties {
      * Dify 平台配置
      */
     private final Dify dify = new Dify();
-    
+
     /**
      * JWT 认证配置
      */
     private final Jwt jwt = new Jwt();
-    
+
     /**
      * 数据库配置
      */
     private final Database database = new Database();
+
+    /**
+     * 客户端配置
+     */
+    private final Client client = new Client();
+
+    /**
+     * LLM配置
+     */
+    private final Llm llm = new Llm();
 
     public Dify getDify() {
         return dify;
@@ -44,6 +54,14 @@ public class AppProperties {
 
     public Database getDatabase() {
         return database;
+    }
+
+    public Client getClient() {
+        return client;
+    }
+
+    public Llm getLlm() {
+        return llm;
     }
 
     /**
@@ -281,6 +299,137 @@ public class AppProperties {
 
         public void setPassword(String password) {
             this.password = password;
+        }
+    }
+
+    /**
+     * 客户端配置类
+     */
+    public static class Client {
+
+        private boolean loggedInHistoryEnabled = true;
+        private boolean guestHistoryEnabled = false;
+        private int localHistoryLimit = 30;
+
+        public boolean isLoggedInHistoryEnabled() {
+            return loggedInHistoryEnabled;
+        }
+
+        public void setLoggedInHistoryEnabled(boolean loggedInHistoryEnabled) {
+            this.loggedInHistoryEnabled = loggedInHistoryEnabled;
+        }
+
+        public boolean isGuestHistoryEnabled() {
+            return guestHistoryEnabled;
+        }
+
+        public void setGuestHistoryEnabled(boolean guestHistoryEnabled) {
+            this.guestHistoryEnabled = guestHistoryEnabled;
+        }
+
+        public int getLocalHistoryLimit() {
+            return localHistoryLimit;
+        }
+
+        public void setLocalHistoryLimit(int localHistoryLimit) {
+            this.localHistoryLimit = localHistoryLimit;
+        }
+    }
+
+    /**
+     * LLM配置类
+     */
+    public static class Llm {
+
+        private String provider = "openai";
+        private String ollamaBaseUrl = "http://localhost:11434";
+        private String ollamaModel = "llama2";
+        private String openaiApiKey = "";
+        private String openaiBaseUrl = "https://api.openai.com/v1";
+        private String openaiModel = "gpt-3.5-turbo";
+        private int chunkerOutlineSize = 1000;
+        private int chunkerOutlineOverlap = 100;
+        private int chunkerContentSize = 500;
+        private int chunkerContentOverlap = 50;
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getOllamaBaseUrl() {
+            return ollamaBaseUrl;
+        }
+
+        public void setOllamaBaseUrl(String ollamaBaseUrl) {
+            this.ollamaBaseUrl = ollamaBaseUrl;
+        }
+
+        public String getOllamaModel() {
+            return ollamaModel;
+        }
+
+        public void setOllamaModel(String ollamaModel) {
+            this.ollamaModel = ollamaModel;
+        }
+
+        public String getOpenaiApiKey() {
+            return openaiApiKey;
+        }
+
+        public void setOpenaiApiKey(String openaiApiKey) {
+            this.openaiApiKey = openaiApiKey;
+        }
+
+        public String getOpenaiBaseUrl() {
+            return openaiBaseUrl;
+        }
+
+        public void setOpenaiBaseUrl(String openaiBaseUrl) {
+            this.openaiBaseUrl = openaiBaseUrl;
+        }
+
+        public String getOpenaiModel() {
+            return openaiModel;
+        }
+
+        public void setOpenaiModel(String openaiModel) {
+            this.openaiModel = openaiModel;
+        }
+
+        public int getChunkerOutlineSize() {
+            return chunkerOutlineSize;
+        }
+
+        public void setChunkerOutlineSize(int chunkerOutlineSize) {
+            this.chunkerOutlineSize = chunkerOutlineSize;
+        }
+
+        public int getChunkerOutlineOverlap() {
+            return chunkerOutlineOverlap;
+        }
+
+        public void setChunkerOutlineOverlap(int chunkerOutlineOverlap) {
+            this.chunkerOutlineOverlap = chunkerOutlineOverlap;
+        }
+
+        public int getChunkerContentSize() {
+            return chunkerContentSize;
+        }
+
+        public void setChunkerContentSize(int chunkerContentSize) {
+            this.chunkerContentSize = chunkerContentSize;
+        }
+
+        public int getChunkerContentOverlap() {
+            return chunkerContentOverlap;
+        }
+
+        public void setChunkerContentOverlap(int chunkerContentOverlap) {
+            this.chunkerContentOverlap = chunkerContentOverlap;
         }
     }
 }

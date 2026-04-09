@@ -250,21 +250,21 @@ public class DataInitializer {
         }
         
         defaultConfigs.put("client.logged-in.history.enabled", new ConfigItem(
-            "true",
+            String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()),
             "登录后用户历史记录开关",
             "boolean",
             false
         ));
-        
+
         defaultConfigs.put("client.guest.history.enabled", new ConfigItem(
-            "false",
+            String.valueOf(appProperties.getClient().isGuestHistoryEnabled()),
             "未登录用户历史记录开关",
             "boolean",
             false
         ));
-        
+
         defaultConfigs.put("client.local.history.limit", new ConfigItem(
-            "30",
+            String.valueOf(appProperties.getClient().getLocalHistoryLimit()),
             "本地聊天记录保留条数",
             "number",
             false

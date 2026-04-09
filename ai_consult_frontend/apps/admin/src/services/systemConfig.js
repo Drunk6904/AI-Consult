@@ -37,5 +37,20 @@ export const systemConfigApi = {
       apiKey
     })
     return response.data
+  },
+
+  async getDefaultConfig() {
+    const response = await apiClient.get('/config/defaults')
+    return response.data
+  },
+
+  async resetToDefaults() {
+    const response = await apiClient.post('/config/reset')
+    return response.data
+  },
+
+  async resetClientConfigToDefaults() {
+    const response = await apiClient.post('/config/reset')
+    return response.data
   }
 }
