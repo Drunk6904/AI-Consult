@@ -161,6 +161,7 @@ import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
+import { aiChatApi } from '@/services/aiChat'
 
 const props = defineProps({
   height: {
@@ -514,34 +515,42 @@ const sendMessage = async () => {
   }
 }
 
-// 调用 Dify API
+// 调用 AI 聊天 API（通过后端转发到 Dify）
 const callDifyAPI = async (query) => {
   try {
-    const API_KEY = import.meta.env.VITE_DIFY_API_KEY || 'app-xxx'
-    const API_URL = import.meta.env.VITE_DIFY_API_URL || 'http://localhost/v1'
-    
-    const response = await fetch(`${API_URL}/chat-messages`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        inputs: {},
-        query,
-        response_mode: 'blocking',
-        user: authStore.user?.id?.toString() || 'anonymous'
-      })
+    const currentConversation = chatStore.currentConversation
+    const sessionId = chatStore.currentSessionId
+    const conversationId = currentConversation?.difyConversationId || null
+    const userId = authStore.user?.id?.toString() || 'anonymous'
+
+    console.log('[ChatWidget] 调用 AI 聊天 API:', {
+      query: query.substring(0, 50) + '...',
+      userId,
+      sessionId,
+      conversationId
     })
-    
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
+
+    // 调用后端 API
+    const response = await aiChatApi.sendMessage(query, userId, sessionId, conversationId)
+
+    console.log('[ChatWidget] AI 聊天 API 响应:', response)
+
+    if (response && response.success) {
+      const data = response.data
+
+      // 更新会话的 Dify conversation_id
+      if (data.conversationId && currentConversation) {
+        currentConversation.difyConversationId = data.conversationId
+        chatStore.saveToLocalStorage()
+        console.log('[ChatWidget] 更新 Dify conversation_id:', data.conversationId)
+      }
+
+      return data.answer
+    } else {
+      throw new Error(response?.message || 'AI 调用失败')
     }
-    
-    const data = await response.json()
-    return data.answer
   } catch (error) {
-    console.error('[Dify API] 调用失败:', error)
+    console.error('[ChatWidget] AI 调用失败:', error)
     throw error
   }
 }

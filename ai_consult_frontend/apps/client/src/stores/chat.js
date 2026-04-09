@@ -472,6 +472,7 @@ export const useChatStore = defineStore('chat', () => {
     leaveSession,
     addSystemMessage,
     getSystemMessages,
-    resetStore
+    resetStore,
+    saveToLocalStorage
   }
 })

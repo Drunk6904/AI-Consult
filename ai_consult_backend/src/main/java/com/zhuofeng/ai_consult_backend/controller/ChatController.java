@@ -79,14 +79,35 @@ public class ChatController {
             Map<String, Object> chatResponse = difyService.executeChat(
                     query, userId, difyConversationId, isRegistered, sessionId).block();
 
-            log.info("Chat response received: {}", chatResponse);
-
             // 构建标准响应格式
             Map<String, Object> data = new HashMap<>();
             if (chatResponse != null) {
+                // 记录关键信息，避免打印整个对象可能导致编码问题
+                log.info("Chat response received - conversation_id: {}, message_id: {}", 
+                    chatResponse.get("conversation_id"), 
+                    chatResponse.get("message_id"));
                 // 从响应中提取信息
-                // 返回的数据结构：{answer: "...", conversation_id: "...", ...}
-                data.put("answer", chatResponse.get("answer"));
+                // Chatflow 返回格式：{answer: "...", conversation_id: "...", message_id: "..."}
+                // Workflow 返回格式：{message: "...", conversation_id: "...", ...}
+                
+                // 尝试获取 answer，如果不存在则尝试获取 message
+                String answer = (String) chatResponse.get("answer");
+                if (answer == null) {
+                    answer = (String) chatResponse.get("message");
+                }
+                // 如果还是 null，尝试从 data 字段获取（某些 workflow 可能嵌套在 data 中）
+                if (answer == null && chatResponse.containsKey("data")) {
+                    Object dataObj = chatResponse.get("data");
+                    if (dataObj instanceof Map) {
+                        Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                        answer = (String) dataMap.get("answer");
+                        if (answer == null) {
+                            answer = (String) dataMap.get("message");
+                        }
+                    }
+                }
+                
+                data.put("answer", answer);
                 data.put("conversationId", chatResponse.get("conversation_id"));
                 data.put("messageId", chatResponse.get("message_id"));
                 data.put("session_id", sessionId);
@@ -100,9 +121,46 @@ public class ChatController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            log.error("Failed to process chat request", e);
+            String errorMessage = e.getMessage();
+            String userFriendlyMessage = "AI服务暂时不可用，请稍后重试";
+            
+            // 检查是否是 Dify/模型服务错误
+            if (errorMessage != null) {
+                if (errorMessage.contains("Server Unavailable Error") || 
+                    errorMessage.contains("Connection refused") ||
+                    errorMessage.contains("host.docker.internal") ||
+                    errorMessage.contains("11434")) {
+                    log.error("========================================");
+                    log.error("🚨 AI模型服务连接失败！");
+                    log.error("📝 错误详情: {}", errorMessage);
+                    log.error("💡 可能原因:");
+                    log.error("   1. Ollama 服务未启动 (ollama serve)");
+                    log.error("   2. Dify 配置的模型地址不正确");
+                    log.error("   3. 模型服务端口 11434 未开放");
+                    log.error("🔧 解决方案:");
+                    log.error("   - 启动 Ollama: ollama serve");
+                    log.error("   - 或在 Dify 平台检查模型配置");
+                    log.error("========================================");
+                    userFriendlyMessage = "AI模型服务未启动，请联系管理员检查Ollama服务状态";
+                } else if (errorMessage.contains("invalid_param") || 
+                           errorMessage.contains("bad_request")) {
+                    log.error("========================================");
+                    log.error("🚨 Dify 请求参数错误！");
+                    log.error("📝 错误详情: {}", errorMessage);
+                    log.error("========================================");
+                    userFriendlyMessage = "AI服务请求参数错误，请联系管理员";
+                } else {
+                    log.error("========================================");
+                    log.error("🚨 AI聊天请求处理失败！");
+                    log.error("📝 错误详情: {}", errorMessage);
+                    log.error("========================================");
+                }
+            }
+            
             response.put("success", false);
-            response.put("message", "Failed to process chat request: " + e.getMessage());
+            response.put("message", userFriendlyMessage);
+            response.put("error_detail", errorMessage);
+            response.put("error_type", "AI_SERVICE_ERROR");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

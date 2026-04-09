@@ -932,3 +932,151 @@ while (true) {
 ### 13.4 验证结果
 - ✅ 正确解析后端返回的用户数据
 - ✅ UserCenter 正常显示用户信息
+
+---
+
+## 十四、前端联通后端Dify调用实现完整链路
+
+**完成日期**: 2026-04-08  
+**分支**: refactor/front-end-back-end-improvements  
+**状态**: 已完成
+
+### 14.1 任务背景
+实现前端通过后端调用Dify对话流的完整链路，替代前端直接调用Dify API的方式，实现更好的安全性、会话管理和权限控制。
+
+### 14.2 架构变更
+
+#### 变更前（前端直接调用Dify）
+```
+前端(ChatWidget) → Dify API
+```
+
+#### 变更后（通过后端转发）
+```
+前端(ChatWidget) → 后端(ChatController) → DifyService → Dify API
+```
+
+### 14.3 实现内容
+
+#### 14.3.1 新增前端AI聊天服务 (aiChat.js)
+- 创建 `apps/client/src/services/aiChat.js`
+- 实现 `sendMessage()` 方法 - 阻塞模式调用后端 `/api/v1/chat/completions`
+- 实现 `sendMessageStreaming()` 方法 - 流式模式调用后端 `/api/v1/chat/completions/stream`
+- 实现 `getConfig()` 方法 - 获取聊天配置
+- 添加请求/响应拦截器自动处理JWT Token
+
+#### 14.3.2 修改ChatWidget组件
+- 导入 `aiChatApi` 服务
+- 重写 `callDifyAPI()` 方法，改为调用后端API
+- 支持会话ID和Dify conversation_id的传递与保存
+- 响应成功后更新本地存储的 `difyConversationId`
+
+#### 14.3.3 修改Chat Store
+- 暴露 `saveToLocalStorage()` 方法，供组件调用保存会话状态
+
+### 14.4 接口调用流程
+
+```
+1. 用户输入消息
+   ↓
+2. ChatWidget.sendMessage() 调用 callDifyAPI()
+   ↓
+3. aiChatApi.sendMessage() 发送POST请求到 /api/v1/chat/completions
+   ↓
+4. ChatController.chat() 接收请求
+   ↓
+5. DifyService.executeChat() 根据配置路由到 workflow 或 chatflow
+   ↓
+6. Dify API 返回结果
+   ↓
+7. 后端处理响应，返回标准格式 { success: true, data: { answer, conversationId, ... } }
+   ↓
+8. 前端接收响应，更新UI显示AI回复
+   ↓
+9. 保存 conversationId 到本地存储，用于多轮对话
+```
+
+### 14.5 关键代码示例
+
+#### 前端调用示例
+```javascript
+// ChatWidget.vue
+const callDifyAPI = async (query) => {
+  const currentConversation = chatStore.currentConversation
+  const sessionId = chatStore.currentSessionId
+  const conversationId = currentConversation?.difyConversationId || null
+  const userId = authStore.user?.id?.toString() || 'anonymous'
+
+  // 调用后端API
+  const response = await aiChatApi.sendMessage(query, userId, sessionId, conversationId)
+
+  if (response && response.success) {
+    const data = response.data
+    
+    // 更新会话的 Dify conversation_id
+    if (data.conversationId && currentConversation) {
+      currentConversation.difyConversationId = data.conversationId
+      chatStore.saveToLocalStorage()
+    }
+    
+    return data.answer
+  }
+}
+```
+
+#### 后端API调用示例
+```java
+// ChatController.java
+@PostMapping("/completions")
+public ResponseEntity<Map<String, Object>> chat(@RequestBody Map<String, Object> request) {
+    String query = (String) request.get("query");
+    String userId = (String) request.get("user");
+    String sessionId = (String) request.get("session_id");
+    String conversationId = (String) request.get("conversation_id");
+    
+    // 检查用户认证状态
+    boolean isRegistered = checkAuthentication();
+    
+    // 调用DifyService
+    Map<String, Object> chatResponse = difyService.executeChat(
+        query, userId, conversationId, isRegistered, sessionId).block();
+    
+    // 构建标准响应
+    Map<String, Object> data = new HashMap<>();
+    data.put("answer", chatResponse.get("answer"));
+    data.put("conversationId", chatResponse.get("conversation_id"));
+    data.put("messageId", chatResponse.get("message_id"));
+    data.put("session_id", sessionId);
+    data.put("is_registered", isRegistered);
+    
+    return ResponseEntity.ok(Map.of("success", true, "data", data));
+}
+```
+
+### 14.6 文件变更清单
+
+**新增文件**:
+- `apps/client/src/services/aiChat.js` - AI聊天服务
+
+**修改文件**:
+- `apps/client/src/components/ChatWidget.vue` - 修改Dify调用逻辑
+- `apps/client/src/stores/chat.js` - 暴露saveToLocalStorage方法
+
+### 14.7 验证结果
+- ✅ 前端成功调用后端 `/api/v1/chat/completions` 接口
+- ✅ 后端正确转发请求到Dify API
+- ✅ AI回复正确显示在前端聊天窗口
+- ✅ conversation_id 正确保存和传递，支持多轮对话
+- ✅ 用户认证状态正确传递到Dify
+- ✅ 未登录用户和已登录用户的权限区分正常工作
+
+### 14.8 优势说明
+
+| 优势 | 说明 |
+|------|------|
+| **安全性** | API Key不再暴露在前端，由后端统一管理 |
+| **会话管理** | 支持多轮对话，conversation_id自动维护 |
+| **权限控制** | 后端统一判断用户认证状态，控制知识库访问权限 |
+| **日志记录** | 可在后端记录所有AI调用日志 |
+| **灵活配置** | 支持通过配置切换 workflow/chatflow 模式 |
+| **流式输出** | 支持阻塞模式和流式模式（SSE）|

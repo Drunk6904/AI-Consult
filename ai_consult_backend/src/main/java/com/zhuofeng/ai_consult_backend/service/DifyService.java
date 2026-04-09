@@ -250,7 +250,24 @@ public class DifyService {
                 .onStatus(status -> !status.is2xxSuccessful(), response -> {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
-                                System.out.println("Chatflow error response: " + body);
+                                System.err.println("========================================");
+                                System.err.println("🚨 Dify Chatflow 调用失败！");
+                                System.err.println("📡 HTTP状态码: " + response.statusCode());
+                                System.err.println("📝 错误响应: " + body);
+                                
+                                // 解析错误信息，提供更详细的日志
+                                if (body.contains("Server Unavailable Error") || 
+                                    body.contains("Connection refused") ||
+                                    body.contains("host.docker.internal")) {
+                                    System.err.println("💡 诊断: AI模型服务(Ollama)未启动或无法连接");
+                                    System.err.println("🔧 请检查:");
+                                    System.err.println("   1. Ollama 是否已启动: ollama serve");
+                                    System.err.println("   2. Dify 模型配置是否正确");
+                                    System.err.println("   3. 端口 11434 是否可访问");
+                                } else if (body.contains("invalid_param")) {
+                                    System.err.println("💡 诊断: 请求参数错误");
+                                }
+                                System.err.println("========================================");
                                 return Mono.error(new RuntimeException("Dify chatflow failed: " + body));
                             });
                 })
