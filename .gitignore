@@ -81,3 +81,4 @@ ehthumbs.db
 tools/
 
 *.log
+ai_consult_backend/document_uploads/

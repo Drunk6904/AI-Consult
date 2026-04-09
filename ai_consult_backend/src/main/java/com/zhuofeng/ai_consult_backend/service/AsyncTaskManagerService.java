@@ -26,10 +26,10 @@ public class AsyncTaskManagerService {
     }
 
     @Async("documentProcessExecutor")
-    public void submitTaskAsync(String filePath, Long createdBy) {
-        log.info("异步提交文档清洗任务，文件路径: {}, 创建者: {}", filePath, createdBy);
+    public void submitTaskAsync(String filePath, String originalFileName, Long createdBy) {
+        log.info("异步提交文档清洗任务，文件路径: {}, 原始文件名: {}, 创建者: {}", filePath, originalFileName, createdBy);
         try {
-            workflowService.startCleanupWorkflow(filePath, createdBy).block();
+            workflowService.startCleanupWorkflow(filePath, originalFileName, createdBy).block();
             log.info("文档清洗任务完成，文件路径: {}", filePath);
         } catch (Exception e) {
             log.error("文档清洗任务执行失败，文件路径: {}", filePath, e);

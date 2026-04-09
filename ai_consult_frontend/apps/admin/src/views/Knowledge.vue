@@ -96,7 +96,7 @@
       </el-upload>
       <template #footer>
         <el-button @click="showUploadDialog = false">取消</el-button>
-        <el-button type="primary" @click="handleUpload">上传</el-button>
+        <el-button type="primary" :loading="uploading" @click="handleUpload">上传</el-button>
       </template>
     </el-dialog>
   </div>
@@ -106,6 +106,7 @@
 import { ref, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
+import { documentProcessApi } from '../services/documentProcess'
 
 const router = useRouter()
 
@@ -234,14 +235,29 @@ const handleFileRemove = () => {
 }
 
 // 上传
-const handleUpload = () => {
+const uploading = ref(false)
+const handleUpload = async () => {
   if (!selectedFile.value) {
     ElMessage.warning('请选择文件')
     return
   }
-  ElMessage.success('上传成功')
-  showUploadDialog.value = false
-  selectedFile.value = null
+  
+  uploading.value = true
+  try {
+    const result = await documentProcessApi.uploadAndProcessDocument(selectedFile.value.raw)
+    if (result && result.code === 200) {
+      ElMessage.success('文档上传成功，正在处理中...')
+      showUploadDialog.value = false
+      selectedFile.value = null
+    } else {
+      ElMessage.error(result?.message || '上传失败')
+    }
+  } catch (error) {
+    console.error('上传失败:', error)
+    ElMessage.error(error.response?.data?.message || '上传失败')
+  } finally {
+    uploading.value = false
+  }
 }
 
 // 分页

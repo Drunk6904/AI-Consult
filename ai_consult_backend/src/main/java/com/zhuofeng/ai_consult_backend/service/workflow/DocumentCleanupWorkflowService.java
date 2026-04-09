@@ -58,25 +58,25 @@ public class DocumentCleanupWorkflowService {
         this.difyService = difyService;
     }
 
-    public Mono<String> startCleanupWorkflow(String filePath, Long createdBy) {
+    public Mono<String> startCleanupWorkflow(String filePath, String originalFileName, Long createdBy) {
         String taskId = UUID.randomUUID().toString();
-        log.info("启动文档清洗工作流，任务ID: {}, 文件路径: {}", taskId, filePath);
+        log.info("启动文档清洗工作流，任务ID: {}, 文件路径: {}, 原始文件名: {}", taskId, filePath, originalFileName);
 
-        return Mono.fromCallable(() -> createInitialTask(taskId, filePath, createdBy))
+        return Mono.fromCallable(() -> createInitialTask(taskId, filePath, originalFileName, createdBy))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(task -> executeWorkflow(taskId, filePath))
                 .doOnError(e -> handleError(taskId, e))
                 .thenReturn(taskId);
     }
 
-    private DocumentProcessTask createInitialTask(String taskId, String filePath, Long createdBy) {
+    private DocumentProcessTask createInitialTask(String taskId, String filePath, String originalFileName, Long createdBy) {
         File file = new File(filePath);
         DocumentProcessTask task = new DocumentProcessTask();
         task.setTaskId(taskId);
-        task.setFileName(file.getName());
+        task.setFileName(originalFileName != null ? originalFileName : file.getName());
         task.setFilePath(filePath);
         task.setFileSize(file.length());
-        task.setFileType(getFileExtension(file.getName()));
+        task.setFileType(getFileExtension(originalFileName != null ? originalFileName : file.getName()));
         task.setStatus("converting");
         task.setProgress(0);
         task.setCreatedBy(createdBy);

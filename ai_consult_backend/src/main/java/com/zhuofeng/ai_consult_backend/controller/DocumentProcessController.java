@@ -15,14 +15,16 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -78,18 +80,22 @@ public class DocumentProcessController {
                         .body(ApiResponse.badRequest("File type not allowed"));
             }
 
-            String savedFileName = System.currentTimeMillis() + "_" + fileName;
+            String savedFileName = UUID.randomUUID().toString() + "." + fileExtension;
             Path filePath = Paths.get(UPLOAD_DIR, savedFileName);
-            file.transferTo(filePath.toFile());
+
+            try (InputStream inputStream = file.getInputStream()) {
+                Files.copy(inputStream, filePath, StandardCopyOption.REPLACE_EXISTING);
+            }
 
             Long createdBy = null;
             if (authentication != null && authentication.getPrincipal() instanceof User) {
                 createdBy = ((User) authentication.getPrincipal()).getId();
             }
 
-            asyncTaskManagerService.submitTaskAsync(filePath.toString(), createdBy);
+            asyncTaskManagerService.submitTaskAsync(filePath.toString(), fileName, createdBy);
 
             response.put("fileName", fileName);
+            response.put("savedFileName", savedFileName);
             response.put("fileSize", file.getSize());
             response.put("filePath", filePath.toString());
             response.put("autoUploadToDify", autoUploadToDify);
@@ -114,16 +120,12 @@ public class DocumentProcessController {
 
     @GetMapping("/tasks")
     public ResponseEntity<ApiResponse<List<DocumentProcessTask>>> getTasks(
-            @RequestParam(required = false) String status,
-            Authentication authentication) {
+            @RequestParam(required = false) String status) {
 
         List<DocumentProcessTask> tasks;
 
         if (status != null && !status.isEmpty()) {
             tasks = asyncTaskManagerService.getTasksByStatus(status);
-        } else if (authentication != null && authentication.getPrincipal() instanceof User) {
-            Long createdBy = ((User) authentication.getPrincipal()).getId();
-            tasks = asyncTaskManagerService.getTasksByCreatedBy(createdBy);
         } else {
             tasks = asyncTaskManagerService.getAllTasks();
         }
