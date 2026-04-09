@@ -79,3 +79,5 @@ ehthumbs.db
 
 ### Tools ###
 tools/
+
+*.log
