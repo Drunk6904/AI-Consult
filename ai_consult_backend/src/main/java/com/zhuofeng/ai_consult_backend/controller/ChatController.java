@@ -360,6 +360,49 @@ public class ChatController {
     }
 
     /**
+     * 测试 Workflow 阻塞模式调用
+     * 用于测试指定 Workflow 的返回结构
+     */
+    @PostMapping("/test-workflow")
+    public ResponseEntity<Map<String, Object>> testWorkflow(@RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+        
+        try {
+            String query = (String) request.getOrDefault("query", "你好");
+            String workflowId = (String) request.getOrDefault("workflow_id", "be19a7f2-f194-4915-a32d-a0da00f4fed8");
+            String userId = (String) request.getOrDefault("user", "test_user");
+            
+            log.info("========================================");
+            log.info("🧪 测试 Workflow 阻塞模式调用");
+            log.info("📝 Workflow ID: {}", workflowId);
+            log.info("📝 Query: {}", query);
+            log.info("========================================");
+            
+            // 调用 DifyService 测试方法
+            Map<String, Object> result = difyService.executeWorkflowBlocking(query, userId, workflowId).block();
+            
+            log.info("========================================");
+            log.info("✅ Workflow 调用成功");
+            log.info("========================================");
+            
+            response.put("success", true);
+            response.put("data", result);
+            
+            return ResponseEntity.ok(response);
+            
+        } catch (Exception e) {
+            log.error("========================================");
+            log.error("❌ Workflow 测试失败");
+            log.error("📝 错误: {}", e.getMessage());
+            log.error("========================================");
+            
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
      * 验证字符串是否为有效的 UUID 格式
      */
     private boolean isValidUUID(String uuid) {
