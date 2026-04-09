@@ -56,6 +56,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/users/**").authenticated()
                         // 知识库接口需要认证
                         .requestMatchers("/api/v1/knowledge/**").authenticated()
+                        // 文档处理接口需要认证
+                        .requestMatchers("/api/v1/document-process/**").authenticated()
                         // 其他接口需要认证
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

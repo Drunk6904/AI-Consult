@@ -17,6 +17,10 @@
           <el-icon><Document /></el-icon>
           <span>知识库</span>
         </el-menu-item>
+        <el-menu-item index="/document-tasks">
+          <el-icon><List /></el-icon>
+          <span>文档处理任务</span>
+        </el-menu-item>
         <el-menu-item index="/customer-service">
           <el-icon><Service /></el-icon>
           <span>人工客服</span>

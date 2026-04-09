@@ -134,6 +134,122 @@
           </el-form>
         </div>
       </el-tab-pane>
+      
+      <el-tab-pane label="LLM配置" name="llm">
+        <div class="config-section">
+          <el-form :model="llmConfig" label-width="200px" size="large">
+            <el-divider content-position="left">LLM提供者</el-divider>
+            
+            <el-form-item label="LLM提供者">
+              <el-select v-model="llmConfig.llmProvider" placeholder="请选择LLM提供者">
+                <el-option label="OpenAI兼容API" value="openai" />
+                <el-option label="Ollama" value="ollama" />
+              </el-select>
+            </el-form-item>
+            
+            <el-divider content-position="left">Ollama配置</el-divider>
+            
+            <el-form-item label="Ollama Base URL">
+              <el-input
+                v-model="llmConfig.ollamaBaseUrl"
+                placeholder="http://localhost:11434"
+                clearable
+              />
+            </el-form-item>
+            
+            <el-form-item label="Ollama 模型">
+              <el-input
+                v-model="llmConfig.ollamaModel"
+                placeholder="llama2"
+                clearable
+              />
+            </el-form-item>
+            
+            <el-divider content-position="left">OpenAI兼容API配置</el-divider>
+            
+            <el-form-item label="API Key">
+              <el-input
+                v-model="llmConfig.openaiApiKey"
+                type="password"
+                show-password
+                placeholder="请输入API Key"
+                clearable
+              />
+            </el-form-item>
+            
+            <el-form-item label="Base URL">
+              <el-input
+                v-model="llmConfig.openaiBaseUrl"
+                placeholder="https://api.openai.com/v1"
+                clearable
+              />
+            </el-form-item>
+            
+            <el-form-item label="模型">
+              <el-input
+                v-model="llmConfig.openaiModel"
+                placeholder="gpt-3.5-turbo"
+                clearable
+              />
+            </el-form-item>
+            
+            <el-divider content-position="left">文本分块配置</el-divider>
+            
+            <el-form-item label="大纲分块大小">
+              <el-input-number
+                v-model="llmConfig.chunkerOutlineSize"
+                :min="100"
+                :max="10000"
+                :step="100"
+                placeholder="请输入大纲分块大小"
+              />
+              <div class="form-tip">推荐值：1000</div>
+            </el-form-item>
+            
+            <el-form-item label="大纲分块重叠">
+              <el-input-number
+                v-model="llmConfig.chunkerOutlineOverlap"
+                :min="0"
+                :max="1000"
+                :step="50"
+                placeholder="请输入大纲分块重叠"
+              />
+              <div class="form-tip">推荐值：100</div>
+            </el-form-item>
+            
+            <el-form-item label="内容分块大小">
+              <el-input-number
+                v-model="llmConfig.chunkerContentSize"
+                :min="100"
+                :max="10000"
+                :step="100"
+                placeholder="请输入内容分块大小"
+              />
+              <div class="form-tip">推荐值：500</div>
+            </el-form-item>
+            
+            <el-form-item label="内容分块重叠">
+              <el-input-number
+                v-model="llmConfig.chunkerContentOverlap"
+                :min="0"
+                :max="1000"
+                :step="50"
+                placeholder="请输入内容分块重叠"
+              />
+              <div class="form-tip">推荐值：50</div>
+            </el-form-item>
+            
+            <el-form-item>
+              <el-button type="primary" @click="saveLLMConfig" :loading="saving">
+                保存配置
+              </el-button>
+              <el-button @click="loadLLMConfig">
+                重置
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -142,6 +258,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { systemConfigApi } from '../services/systemConfig'
+import { documentProcessApi } from '../services/documentProcess'
 
 const activeTab = ref('dify')
 const saving = ref(false)
@@ -149,6 +266,18 @@ const testing = ref(false)
 
 const difyConfig = reactive({})
 const clientConfig = reactive({})
+const llmConfig = reactive({
+  llmProvider: '',
+  ollamaBaseUrl: '',
+  ollamaModel: '',
+  openaiApiKey: '',
+  openaiBaseUrl: '',
+  openaiModel: '',
+  chunkerOutlineSize: 1000,
+  chunkerOutlineOverlap: 100,
+  chunkerContentSize: 500,
+  chunkerContentOverlap: 50
+})
 
 const loggedInHistoryEnabled = ref(true)
 const guestHistoryEnabled = ref(false)
@@ -253,8 +382,37 @@ const testDifyConnection = async () => {
   }
 }
 
+const loadLLMConfig = async () => {
+  try {
+    const result = await documentProcessApi.getLLMConfig()
+    if (result && result.code === 200 && result.data) {
+      Object.assign(llmConfig, result.data)
+      ElMessage.success('LLM配置加载成功')
+    }
+  } catch (error) {
+    console.error('加载LLM配置失败:', error)
+    ElMessage.error('加载LLM配置失败')
+  }
+}
+
+const saveLLMConfig = async () => {
+  saving.value = true
+  try {
+    const result = await documentProcessApi.updateLLMConfig(llmConfig)
+    if (result && result.code === 200) {
+      ElMessage.success('LLM配置保存成功')
+    }
+  } catch (error) {
+    console.error('保存LLM配置失败:', error)
+    ElMessage.error('保存LLM配置失败')
+  } finally {
+    saving.value = false
+  }
+}
+
 onMounted(() => {
   loadConfig()
+  loadLLMConfig()
 })
 </script>
 

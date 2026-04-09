@@ -2,10 +2,16 @@
   <div class="knowledge">
     <div class="page-header">
       <h2>知识库管理</h2>
-      <el-button type="primary" @click="showUploadDialog = true">
-        <el-icon><Upload /></el-icon>
-        上传文档
-      </el-button>
+      <div>
+        <el-button @click="goToTasks">
+          <el-icon><List /></el-icon>
+          查看处理任务
+        </el-button>
+        <el-button type="primary" @click="showUploadDialog = true">
+          <el-icon><Upload /></el-icon>
+          上传文档
+        </el-button>
+      </div>
     </div>
     
     <!-- 搜索栏 -->
@@ -99,6 +105,9 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
 
 // 搜索表单
 const searchForm = reactive({
@@ -242,6 +251,10 @@ const handleSizeChange = () => {
 
 const handlePageChange = () => {
   ElMessage.info('页码改变')
+}
+
+const goToTasks = () => {
+  router.push('/document-tasks')
 }
 </script>
 

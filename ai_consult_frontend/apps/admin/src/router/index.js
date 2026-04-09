@@ -50,6 +50,12 @@ const routes = [
         name: 'CustomerService',
         component: () => import('@/views/CustomerService.vue'),
         meta: { requiresAuth: true, permission: 'chat:manage', title: '人工客服' }
+      },
+      {
+        path: 'document-tasks',
+        name: 'DocumentTasks',
+        component: () => import('@/views/DocumentTasks.vue'),
+        meta: { requiresAuth: true, permission: 'knowledge:view', title: '文档处理任务' }
       }
     ]
   },
