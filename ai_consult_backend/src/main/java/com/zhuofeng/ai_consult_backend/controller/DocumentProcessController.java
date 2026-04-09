@@ -92,20 +92,144 @@ public class DocumentProcessController {
                 createdBy = ((User) authentication.getPrincipal()).getId();
             }
 
-            asyncTaskManagerService.submitTaskAsync(filePath.toString(), fileName, createdBy);
+            asyncTaskManagerService.createPendingTask(filePath.toString(), fileName, createdBy);
 
             response.put("fileName", fileName);
             response.put("savedFileName", savedFileName);
             response.put("fileSize", file.getSize());
             response.put("filePath", filePath.toString());
-            response.put("autoUploadToDify", autoUploadToDify);
 
-            return ResponseEntity.ok(ApiResponse.success("Document uploaded and processing started", response));
+            return ResponseEntity.ok(ApiResponse.success("Document uploaded successfully", response));
 
         } catch (IOException e) {
             log.error("Failed to upload file", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Failed to upload file: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/tasks/{taskId}/process")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> startProcessing(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+
+            if (!"pending".equals(task.getStatus()) && !"failed".equals(task.getStatus())) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("Task cannot be processed in current status: " + task.getStatus()));
+            }
+
+            asyncTaskManagerService.startProcessing(taskId);
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("taskId", taskId);
+            response.put("message", "Processing started");
+
+            return ResponseEntity.ok(ApiResponse.success("Processing started", response));
+
+        } catch (Exception e) {
+            log.error("Failed to start processing", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to start processing: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/tasks/{taskId}/upload-to-dify")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadToDify(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+
+            if (!"completed".equals(task.getStatus())) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("Task must be completed before uploading to Dify"));
+            }
+
+            asyncTaskManagerService.uploadToDify(taskId);
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("taskId", taskId);
+            response.put("message", "Upload to Dify started");
+
+            return ResponseEntity.ok(ApiResponse.success("Upload to Dify started", response));
+
+        } catch (Exception e) {
+            log.error("Failed to upload to Dify", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to upload to Dify: " + e.getMessage()));
+        }
+    }
+
+    @GetMapping("/tasks/{taskId}/content")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getTaskContent(@PathVariable String taskId) {
+        try {
+            Map<String, Object> content = asyncTaskManagerService.getTaskContent(taskId);
+            if (content == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            return ResponseEntity.ok(ApiResponse.success(content));
+        } catch (Exception e) {
+            log.error("Failed to get task content", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to get task content: " + e.getMessage()));
+        }
+    }
+
+    @GetMapping("/tasks/{taskId}/download")
+    public ResponseEntity<org.springframework.core.io.Resource> downloadOriginalFile(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.notFound().build();
+            }
+
+            java.io.File file = new java.io.File(task.getFilePath());
+            if (!file.exists()) {
+                return ResponseEntity.notFound().build();
+            }
+
+            org.springframework.core.io.UrlResource resource = new org.springframework.core.io.UrlResource(file.toURI());
+
+            String contentType = "application/octet-stream";
+            if (task.getFileType() != null) {
+                switch (task.getFileType().toLowerCase()) {
+                    case "pdf":
+                        contentType = "application/pdf";
+                        break;
+                    case "doc":
+                        contentType = "application/msword";
+                        break;
+                    case "docx":
+                        contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+                        break;
+                    case "xls":
+                        contentType = "application/vnd.ms-excel";
+                        break;
+                    case "xlsx":
+                        contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                        break;
+                    case "txt":
+                        contentType = "text/plain";
+                        break;
+                    case "md":
+                        contentType = "text/markdown";
+                        break;
+                }
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+                    .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + java.net.URLEncoder.encode(task.getFileName(), "UTF-8") + "\"")
+                    .body(resource);
+
+        } catch (Exception e) {
+            log.error("Failed to download file", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
 

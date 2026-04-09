@@ -21,7 +21,7 @@ apiClient.interceptors.request.use(
 )
 
 export const documentProcessApi = {
-  async uploadAndProcessDocument(file) {
+  async uploadDocument(file) {
     const formData = new FormData()
     formData.append('file', file)
     const response = await apiClient.post('/upload', formData, {
@@ -30,6 +30,28 @@ export const documentProcessApi = {
       }
     })
     return response.data
+  },
+
+  async startProcessing(taskId) {
+    const response = await apiClient.post(`/tasks/${taskId}/process`)
+    return response.data
+  },
+
+  async uploadToDify(taskId) {
+    const response = await apiClient.post(`/tasks/${taskId}/upload-to-dify`)
+    return response.data
+  },
+
+  async getTaskContent(taskId) {
+    const response = await apiClient.get(`/tasks/${taskId}/content`)
+    return response.data
+  },
+
+  async downloadOriginalFile(taskId) {
+    const response = await apiClient.get(`/tasks/${taskId}/download`, {
+      responseType: 'blob'
+    })
+    return response
   },
 
   async getTaskStatus(taskId) {

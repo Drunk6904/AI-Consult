@@ -241,12 +241,12 @@ const handleUpload = async () => {
     ElMessage.warning('请选择文件')
     return
   }
-  
+
   uploading.value = true
   try {
-    const result = await documentProcessApi.uploadAndProcessDocument(selectedFile.value.raw)
+    const result = await documentProcessApi.uploadDocument(selectedFile.value.raw)
     if (result && result.code === 200) {
-      ElMessage.success('文档上传成功，正在处理中...')
+      ElMessage.success('文档上传成功')
       showUploadDialog.value = false
       selectedFile.value = null
     } else {

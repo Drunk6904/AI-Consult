@@ -58,40 +58,17 @@ public class DocumentCleanupWorkflowService {
         this.difyService = difyService;
     }
 
-    public Mono<String> startCleanupWorkflow(String filePath, String originalFileName, Long createdBy) {
-        String taskId = UUID.randomUUID().toString();
-        log.info("启动文档清洗工作流，任务ID: {}, 文件路径: {}, 原始文件名: {}", taskId, filePath, originalFileName);
+    public Mono<String> startCleanupWorkflow(String taskId, String filePath, String originalFileName) {
+        log.info("启动文档清洗工作流，任务ID: {}, 文件路径: {}", taskId, filePath);
 
-        return Mono.fromCallable(() -> createInitialTask(taskId, filePath, originalFileName, createdBy))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(task -> executeWorkflow(taskId, filePath))
-                .doOnError(e -> handleError(taskId, e))
-                .thenReturn(taskId);
-    }
-
-    private DocumentProcessTask createInitialTask(String taskId, String filePath, String originalFileName, Long createdBy) {
-        File file = new File(filePath);
-        DocumentProcessTask task = new DocumentProcessTask();
-        task.setTaskId(taskId);
-        task.setFileName(originalFileName != null ? originalFileName : file.getName());
-        task.setFilePath(filePath);
-        task.setFileSize(file.length());
-        task.setFileType(getFileExtension(originalFileName != null ? originalFileName : file.getName()));
-        task.setStatus("converting");
-        task.setProgress(0);
-        task.setCreatedBy(createdBy);
-        return taskRepository.save(task);
-    }
-
-    private Mono<Void> executeWorkflow(String taskId, String filePath) {
         return Mono.defer(() -> {
             try {
                 String markdown = documentConverterService.convertToMarkdown(filePath);
                 updateTaskStatus(taskId, "saving_raw", 10);
-                
+
                 String rawMarkdownPath = saveRawMarkdown(taskId, markdown);
                 updateTaskStatus(taskId, "generating_outline", 20);
-                
+
                 return outlineGeneratorService.generateOutline(markdown)
                         .flatMap(outline -> Mono.fromCallable(() -> {
                             updateTaskStatus(taskId, "saving_outline", 40);
@@ -106,10 +83,48 @@ public class DocumentCleanupWorkflowService {
                                             }).subscribeOn(Schedulers.boundedElastic())
                                                     .flatMap(cleanedPath -> {
                                                         updateTaskStatus(taskId, "completed", 100);
-                                                        return saveTaskResult(taskId, rawMarkdownPath, outlinePath, cleanedPath);
+                                                        return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
+                                                                cleanedPath, originalFileName);
                                                     }));
                                 }));
             } catch (Exception e) {
+                return Mono.error(e);
+            }
+        });
+    }
+
+    public Mono<String> uploadToDify(String taskId) {
+        log.info("上传文档到Dify，任务ID: {}", taskId);
+
+        return Mono.defer(() -> {
+            DocumentProcessTask task = taskRepository.findByTaskId(taskId)
+                    .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
+
+            String cleanedPath = outputDirectory + "/" + taskId + "_cleaned.json";
+            File cleanedFile = new File(cleanedPath);
+
+            if (!cleanedFile.exists()) {
+                return Mono.error(new RuntimeException("Cleaned file not found: " + cleanedPath));
+            }
+
+            try {
+                String documentId = difyService.uploadDocument(
+                        cleanedFile,
+                        task.getFileName() + "_cleaned.json",
+                        uploadToPublicKnowledge).block();
+
+                Map<String, Object> resultData = new HashMap<>();
+                resultData.put("difyDocumentId", documentId);
+                resultData.put("difyUploadStatus", "success");
+                resultData.put("knowledgeBase", uploadToPublicKnowledge ? "public" : "private");
+
+                task.setResultData(objectMapper.writeValueAsString(resultData));
+                taskRepository.save(task);
+
+                log.info("文档已上传到 Dify，文档ID: {}, 任务ID: {}", documentId, taskId);
+                return Mono.just(documentId);
+            } catch (Exception e) {
+                log.error("上传到 Dify 失败，任务ID: {}", taskId, e);
                 return Mono.error(e);
             }
         });
@@ -143,46 +158,22 @@ public class DocumentCleanupWorkflowService {
         return filePath.toString();
     }
 
-    private Mono<Void> saveTaskResult(String taskId, String rawMarkdownPath, String outlinePath, String cleanedPath) {
+    private Mono<String> saveTaskResult(String taskId, String rawMarkdownPath, String outlinePath, String cleanedPath,
+            String originalFileName) {
         return Mono.fromCallable(() -> {
             Map<String, Object> resultData = new HashMap<>();
             resultData.put("rawMarkdownPath", rawMarkdownPath);
             resultData.put("outlinePath", outlinePath);
             resultData.put("cleanedContentPath", cleanedPath);
-            
+
             DocumentProcessTask task = taskRepository.findByTaskId(taskId)
                     .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
-            
-            if (autoUploadToDify) {
-                try {
-                    log.info("自动上传清洗结果到 Dify，任务ID: {}", taskId);
-                    updateTaskStatus(taskId, "uploading_to_dify", 90);
-                    
-                    File cleanedFile = new File(cleanedPath);
-                    if (cleanedFile.exists()) {
-                        String documentId = difyService.uploadDocument(
-                                cleanedFile,
-                                task.getFileName() + "_cleaned.json",
-                                uploadToPublicKnowledge
-                        ).block();
-                        
-                        resultData.put("difyDocumentId", documentId);
-                        resultData.put("difyUploadStatus", "success");
-                        resultData.put("knowledgeBase", uploadToPublicKnowledge ? "public" : "private");
-                        log.info("文档已上传到 Dify，文档ID: {}, 任务ID: {}", documentId, taskId);
-                    }
-                } catch (Exception e) {
-                    log.error("上传到 Dify 失败，任务ID: {}", taskId, e);
-                    resultData.put("difyUploadStatus", "failed");
-                    resultData.put("difyErrorMessage", e.getMessage());
-                }
-            }
-            
+
             task.setResultData(objectMapper.writeValueAsString(resultData));
             taskRepository.save(task);
             log.info("任务结果已保存，任务ID: {}", taskId);
-            return null;
-        }).subscribeOn(Schedulers.boundedElastic()).then();
+            return taskId;
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     private void updateTaskStatus(String taskId, String status, int progress) {
