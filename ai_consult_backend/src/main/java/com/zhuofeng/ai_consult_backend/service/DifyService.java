@@ -122,7 +122,7 @@ public class DifyService {
     public void validateWorkflowType() {
         // 验证并规范化 workflowType
         if (workflowType == null || workflowType.trim().isEmpty()) {
-            System.out.println("⚠ FEATURE_FLAG_WORKFLOW_TYPE 未设置，使用默认值: workflow");
+            System.out.println("[WARN] FEATURE_FLAG_WORKFLOW_TYPE 未设置，使用默认值: workflow");
             workflowType = WORKFLOW_TYPE;
         } else {
             workflowType = workflowType.trim().toLowerCase();
@@ -132,7 +132,7 @@ public class DifyService {
                                 "FEATURE_FLAG_WORKFLOW_TYPE 配置无效: '%s'。有效值为: '%s' 或 '%s'",
                                 workflowType, WORKFLOW_TYPE, CHATFLOW_TYPE));
             }
-            System.out.println("✓ FEATURE_FLAG_WORKFLOW_TYPE: " + workflowType);
+            System.out.println("[INFO] FEATURE_FLAG_WORKFLOW_TYPE: " + workflowType);
         }
     }
 
@@ -184,12 +184,12 @@ public class DifyService {
         request.put("response_mode", "blocking");
 
         System.out.println("========================================");
-        System.out.println("🚀 调用 Workflow 阻塞模式");
-        System.out.println("📡 URL: " + baseUrl + "/workflows/run");
-        System.out.println("� API Key: "
+        System.out.println("[Workflow] 调用 Workflow 阻塞模式");
+        System.out.println("[Workflow] URL: " + baseUrl + "/workflows/run");
+        System.out.println("[Workflow] API Key: "
                 + (workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
                         : "null"));
-        System.out.println("� Request: " + request);
+        System.out.println("[Workflow] Request: " + request);
         System.out.println("========================================");
 
         return workflowWebClient.post()
@@ -201,9 +201,9 @@ public class DifyService {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
                                 System.err.println("========================================");
-                                System.err.println("❌ Workflow 调用失败");
-                                System.err.println("📡 HTTP状态码: " + response.statusCode());
-                                System.err.println("📝 错误响应: " + body);
+                                System.err.println("[Workflow] 调用失败");
+                                System.err.println("[Workflow] HTTP状态码: " + response.statusCode());
+                                System.err.println("[Workflow] 错误响应: " + body);
                                 System.err.println("========================================");
                                 return Mono.error(new RuntimeException("Dify workflow failed: " + body));
                             });
@@ -212,7 +212,7 @@ public class DifyService {
                 })
                 .doOnSuccess(response -> {
                     System.out.println("========================================");
-                    System.out.println("✅ Workflow 调用成功");
+                    System.out.println("[Workflow] 调用成功");
                     printWorkflowResponse(response);
                     System.out.println("========================================");
                 });
@@ -256,21 +256,21 @@ public class DifyService {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
                                 System.err.println("========================================");
-                                System.err.println("🚨 Dify Chatflow 调用失败！");
-                                System.err.println("📡 HTTP状态码: " + response.statusCode());
-                                System.err.println("📝 错误响应: " + body);
+                                System.err.println("[Chatflow] Dify Chatflow 调用失败！");
+                                System.err.println("[Chatflow] HTTP状态码: " + response.statusCode());
+                                System.err.println("[Chatflow] 错误响应: " + body);
 
                                 // 解析错误信息，提供更详细的日志
                                 if (body.contains("Server Unavailable Error") ||
                                         body.contains("Connection refused") ||
                                         body.contains("host.docker.internal")) {
-                                    System.err.println("💡 诊断: AI模型服务(Ollama)未启动或无法连接");
-                                    System.err.println("🔧 请检查:");
+                                    System.err.println("[Chatflow] 诊断: AI模型服务(Ollama)未启动或无法连接");
+                                    System.err.println("[Chatflow] 请检查:");
                                     System.err.println("   1. Ollama 是否已启动: ollama serve");
                                     System.err.println("   2. Dify 模型配置是否正确");
                                     System.err.println("   3. 端口 11434 是否可访问");
                                 } else if (body.contains("invalid_param")) {
-                                    System.err.println("💡 诊断: 请求参数错误");
+                                    System.err.println("[Chatflow] 诊断: 请求参数错误");
                                 }
                                 System.err.println("========================================");
                                 return Mono.error(new RuntimeException("Dify chatflow failed: " + body));
@@ -890,12 +890,12 @@ public class DifyService {
         request.put("response_mode", "blocking");
 
         System.out.println("========================================");
-        System.out.println("🧪 测试 Workflow 阻塞模式");
-        System.out.println("📡 URL: " + baseUrl + "/workflows/run");
-        System.out.println("🔑 使用 Workflow API Key: "
-                + (workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
+        System.out.println("[TEST] Testing Workflow blocking mode");
+        System.out.println("[TEST] URL: " + baseUrl + "/workflows/run");
+        System.out.println("[TEST] Using Workflow API Key: " +
+                (workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
                         : "null"));
-        System.out.println("📝 Request: " + request);
+        System.out.println("[TEST] Request: " + request);
         System.out.println("========================================");
 
         return workflowWebClient.post()
@@ -907,9 +907,9 @@ public class DifyService {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
                                 System.err.println("========================================");
-                                System.err.println("❌ Workflow 调用失败");
-                                System.err.println("📡 HTTP状态码: " + response.statusCode());
-                                System.err.println("📝 错误响应: " + body);
+                                System.err.println("[TEST] Workflow call failed");
+                                System.err.println("[TEST] HTTP Status: " + response.statusCode());
+                                System.err.println("[TEST] Error Response: " + body);
                                 System.err.println("========================================");
                                 return Mono.error(new RuntimeException("Workflow failed: " + body));
                             });
@@ -918,25 +918,26 @@ public class DifyService {
                 })
                 .doOnSuccess(response -> {
                     System.out.println("========================================");
-                    System.out.println("✅ Workflow 调用成功");
-                    System.out.println("📝 完整响应结构:");
+                    System.out.println("[TEST] Workflow call successful");
+                    System.out.println("[TEST] Response structure:");
                     printWorkflowResponse(response);
                     System.out.println("========================================");
                 });
     }
 
     /**
-     * 打印 Workflow 响应结构（分段显示）
+     * Print Workflow response structure
      */
     private void printWorkflowResponse(Map<String, Object> response) {
-        System.out.println("\n📦 顶层字段:");
+        System.out.println("");
+        System.out.println("[RESPONSE] Top-level fields:");
         response.forEach((key, value) -> {
             if (value == null) {
                 System.out.println("  - " + key + ": null");
             } else if (value instanceof Map) {
-                System.out.println("  - " + key + ": {...} (对象)");
+                System.out.println("  - " + key + ": {...} (object)");
             } else if (value instanceof List) {
-                System.out.println("  - " + key + ": [...] (数组, 长度=" + ((List<?>) value).size() + ")");
+                System.out.println("  - " + key + ": [...] (array, size=" + ((List<?>) value).size() + ")");
             } else {
                 String strValue = value.toString();
                 if (strValue.length() > 100) {
@@ -947,15 +948,16 @@ public class DifyService {
             }
         });
 
-        // 详细打印 data 对象
+        // Print data object details
         if (response.containsKey("data")) {
             Object dataObj = response.get("data");
             if (dataObj instanceof Map) {
                 Map<String, Object> data = (Map<String, Object>) dataObj;
-                System.out.println("\n📋 data 对象详情:");
+                System.out.println("");
+                System.out.println("[RESPONSE] data object details:");
                 data.forEach((key, value) -> {
                     if ("outputs".equals(key) && value instanceof Map) {
-                        System.out.println("  📤 outputs (输出变量):");
+                        System.out.println("  [RESPONSE] outputs:");
                         Map<String, Object> outputs = (Map<String, Object>) value;
                         outputs.forEach((outKey, outValue) -> {
                             String strOut = outValue != null ? outValue.toString() : "null";
@@ -966,16 +968,16 @@ public class DifyService {
                             }
                         });
                     } else if ("retriever_resources".equals(key) && value instanceof List) {
-                        System.out.println("  📚 retriever_resources (知识库引用):");
+                        System.out.println("  [RESPONSE] retriever_resources:");
                         List<Map<String, Object>> resources = (List<Map<String, Object>>) value;
                         for (int i = 0; i < resources.size(); i++) {
                             Map<String, Object> res = resources.get(i);
-                            System.out.println("    [" + (i + 1) + "] " + res.getOrDefault("title", "未知标题"));
+                            System.out.println("    [" + (i + 1) + "] " + res.getOrDefault("title", "Unknown"));
                             String content = (String) res.getOrDefault("content", "");
                             if (content.length() > 150) {
-                                System.out.println("        内容: " + content.substring(0, 150) + "...");
+                                System.out.println("        Content: " + content.substring(0, 150) + "...");
                             } else {
-                                System.out.println("        内容: " + content);
+                                System.out.println("        Content: " + content);
                             }
                         }
                     } else {

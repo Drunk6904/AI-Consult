@@ -83,13 +83,13 @@ public class ChatController {
             Map<String, Object> data = new HashMap<>();
             if (chatResponse != null) {
                 // 记录关键信息，避免打印整个对象可能导致编码问题
-                log.info("Chat response received - conversation_id: {}, message_id: {}", 
-                    chatResponse.get("conversation_id"), 
-                    chatResponse.get("message_id"));
+                log.info("Chat response received - conversation_id: {}, message_id: {}",
+                        chatResponse.get("conversation_id"),
+                        chatResponse.get("message_id"));
                 // 从响应中提取信息
                 // Chatflow 返回格式：{answer: "...", conversation_id: "...", message_id: "..."}
                 // Workflow 返回格式：{message: "...", conversation_id: "...", ...}
-                
+
                 // 尝试获取 answer，如果不存在则尝试获取 message
                 String answer = (String) chatResponse.get("answer");
                 if (answer == null) {
@@ -106,7 +106,7 @@ public class ChatController {
                         }
                     }
                 }
-                
+
                 data.put("answer", answer);
                 data.put("conversationId", chatResponse.get("conversation_id"));
                 data.put("messageId", chatResponse.get("message_id"));
@@ -123,40 +123,40 @@ public class ChatController {
         } catch (Exception e) {
             String errorMessage = e.getMessage();
             String userFriendlyMessage = "AI服务暂时不可用，请稍后重试";
-            
+
             // 检查是否是 Dify/模型服务错误
             if (errorMessage != null) {
-                if (errorMessage.contains("Server Unavailable Error") || 
-                    errorMessage.contains("Connection refused") ||
-                    errorMessage.contains("host.docker.internal") ||
-                    errorMessage.contains("11434")) {
+                if (errorMessage.contains("Server Unavailable Error") ||
+                        errorMessage.contains("Connection refused") ||
+                        errorMessage.contains("host.docker.internal") ||
+                        errorMessage.contains("11434")) {
                     log.error("========================================");
-                    log.error("🚨 AI模型服务连接失败！");
-                    log.error("📝 错误详情: {}", errorMessage);
-                    log.error("💡 可能原因:");
+                    log.error("[ERROR] AI模型服务连接失败！");
+                    log.error("[ERROR] 错误详情: {}", errorMessage);
+                    log.error("[ERROR] 可能原因:");
                     log.error("   1. Ollama 服务未启动 (ollama serve)");
                     log.error("   2. Dify 配置的模型地址不正确");
                     log.error("   3. 模型服务端口 11434 未开放");
-                    log.error("🔧 解决方案:");
+                    log.error("[ERROR] 解决方案:");
                     log.error("   - 启动 Ollama: ollama serve");
                     log.error("   - 或在 Dify 平台检查模型配置");
                     log.error("========================================");
                     userFriendlyMessage = "AI模型服务未启动，请联系管理员检查Ollama服务状态";
-                } else if (errorMessage.contains("invalid_param") || 
-                           errorMessage.contains("bad_request")) {
+                } else if (errorMessage.contains("invalid_param") ||
+                        errorMessage.contains("bad_request")) {
                     log.error("========================================");
-                    log.error("🚨 Dify 请求参数错误！");
-                    log.error("📝 错误详情: {}", errorMessage);
+                    log.error("[ERROR] Dify 请求参数错误！");
+                    log.error("[ERROR] 错误详情: {}", errorMessage);
                     log.error("========================================");
                     userFriendlyMessage = "AI服务请求参数错误，请联系管理员";
                 } else {
                     log.error("========================================");
-                    log.error("🚨 AI聊天请求处理失败！");
-                    log.error("📝 错误详情: {}", errorMessage);
+                    log.error("[ERROR] AI聊天请求处理失败！");
+                    log.error("[ERROR] 错误详情: {}", errorMessage);
                     log.error("========================================");
                 }
             }
-            
+
             response.put("success", false);
             response.put("message", userFriendlyMessage);
             response.put("error_detail", errorMessage);
@@ -338,18 +338,18 @@ public class ChatController {
     @PostMapping("/config")
     public ResponseEntity<Map<String, Object>> getConfig() {
         Map<String, Object> response = new HashMap<>();
-        
+
         try {
             Map<String, Object> data = new HashMap<>();
             data.put("workflow_type", difyService.getWorkflowType());
-            data.put("supported_types", new String[]{"workflow", "chatflow"});
+            data.put("supported_types", new String[] { "workflow", "chatflow" });
             data.put("streaming_enabled", streamingConfig.isStreamingEnabled());
             data.put("streaming_timeout", streamingConfig.getStreamingTimeout());
             data.put("streaming_retry_max", streamingConfig.getStreamingRetryMax());
-            
+
             response.put("success", true);
             response.put("data", data);
-            
+
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to get config", e);
@@ -366,36 +366,36 @@ public class ChatController {
     @PostMapping("/test-workflow")
     public ResponseEntity<Map<String, Object>> testWorkflow(@RequestBody Map<String, Object> request) {
         Map<String, Object> response = new HashMap<>();
-        
+
         try {
             String query = (String) request.getOrDefault("query", "你好");
             String workflowId = (String) request.getOrDefault("workflow_id", "be19a7f2-f194-4915-a32d-a0da00f4fed8");
             String userId = (String) request.getOrDefault("user", "test_user");
-            
+
             log.info("========================================");
-            log.info("🧪 测试 Workflow 阻塞模式调用");
-            log.info("📝 Workflow ID: {}", workflowId);
-            log.info("📝 Query: {}", query);
+            log.info("[TEST] 测试 Workflow 阻塞模式调用");
+            log.info("[TEST] Workflow ID: {}", workflowId);
+            log.info("[TEST] Query: {}", query);
             log.info("========================================");
-            
+
             // 调用 DifyService 测试方法
             Map<String, Object> result = difyService.executeWorkflowBlocking(query, userId, workflowId).block();
-            
+
             log.info("========================================");
-            log.info("✅ Workflow 调用成功");
+            log.info("[TEST] Workflow 调用成功");
             log.info("========================================");
-            
+
             response.put("success", true);
             response.put("data", result);
-            
+
             return ResponseEntity.ok(response);
-            
+
         } catch (Exception e) {
             log.error("========================================");
-            log.error("❌ Workflow 测试失败");
-            log.error("📝 错误: {}", e.getMessage());
+            log.error("[TEST] Workflow 测试失败");
+            log.error("[TEST] 错误: {}", e.getMessage());
             log.error("========================================");
-            
+
             response.put("success", false);
             response.put("message", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
