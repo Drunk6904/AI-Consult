@@ -26,22 +26,13 @@ public class DataInitializer {
                                    UserRepository userRepository, PasswordEncoder passwordEncoder,
                                    SystemConfigRepository systemConfigRepository, AppProperties appProperties) {
         return args -> {
-            System.out.println("========== 开始初始化角色和权限数据 ==========");
-            
-            // 初始化权限
+            // 初始化角色和权限数据
             List<Permission> permissions = initPermissions(permissionRepository);
-            
-            // 初始化角色
             initRoles(roleRepository, permissionRepository, permissions);
-            
-            // 创建默认管理员账号
             initAdminUser(userRepository, roleRepository, passwordEncoder);
-            
-            System.out.println("========== 角色和权限数据初始化完成 ==========");
-            
-            System.out.println("========== 开始初始化系统配置 ==========");
+
+            // 初始化系统配置
             initSystemConfig(systemConfigRepository, appProperties);
-            System.out.println("========== 系统配置初始化完成 ==========");
         };
     }
 
@@ -83,7 +74,6 @@ public class DataInitializer {
         for (Permission permission : allPermissions) {
             if (!permissionRepository.existsByPermissionCode(permission.getPermissionCode())) {
                 permissionRepository.save(permission);
-                System.out.println("创建权限：" + permission.getPermissionCode());
             }
         }
         
@@ -104,7 +94,6 @@ public class DataInitializer {
     }
 
     private void initRoles(RoleRepository roleRepository, PermissionRepository permissionRepository, List<Permission> allPermissions) {
-        // 超级管理员角色
         if (!roleRepository.existsByRoleCode("SUPER_ADMIN")) {
             Role superAdmin = new Role();
             superAdmin.setRoleName("超级管理员");
@@ -113,17 +102,14 @@ public class DataInitializer {
             superAdmin.setStatus(1);
             superAdmin.setPermissions(new java.util.HashSet<>(allPermissions));
             roleRepository.save(superAdmin);
-            System.out.println("创建角色：SUPER_ADMIN");
         }
-        
-        // 管理员角色
+
         if (!roleRepository.existsByRoleCode("ADMIN")) {
             Role admin = new Role();
             admin.setRoleName("管理员");
             admin.setRoleCode("ADMIN");
             admin.setDescription("管理知识库、用户和聊天记录");
             admin.setStatus(1);
-            // 管理员拥有除角色管理外的所有权限
             java.util.Set<Permission> adminPermissions = new java.util.HashSet<>();
             for (Permission p : allPermissions) {
                 if (!p.getPermissionCode().startsWith("role:")) {
@@ -132,10 +118,8 @@ public class DataInitializer {
             }
             admin.setPermissions(adminPermissions);
             roleRepository.save(admin);
-            System.out.println("创建角色：ADMIN");
         }
-        
-        // 普通用户角色
+
         if (!roleRepository.existsByRoleCode("USER")) {
             Role user = new Role();
             user.setRoleName("普通用户");
@@ -144,17 +128,15 @@ public class DataInitializer {
             user.setStatus(1);
             java.util.Set<Permission> userPermissions = new java.util.HashSet<>();
             for (Permission p : allPermissions) {
-                if (p.getPermissionCode().startsWith("chat:") || 
+                if (p.getPermissionCode().startsWith("chat:") ||
                     p.getPermissionCode().startsWith("knowledge:")) {
                     userPermissions.add(p);
                 }
             }
             user.setPermissions(userPermissions);
             roleRepository.save(user);
-            System.out.println("创建角色：USER");
         }
-        
-        // 访客角色
+
         if (!roleRepository.existsByRoleCode("GUEST")) {
             Role guest = new Role();
             guest.setRoleName("访客");
@@ -163,19 +145,17 @@ public class DataInitializer {
             guest.setStatus(1);
             java.util.Set<Permission> guestPermissions = new java.util.HashSet<>();
             for (Permission p : allPermissions) {
-                if (p.getPermissionCode().equals("chat:send") || 
+                if (p.getPermissionCode().equals("chat:send") ||
                     p.getPermissionCode().equals("chat:history")) {
                     guestPermissions.add(p);
                 }
             }
             guest.setPermissions(guestPermissions);
             roleRepository.save(guest);
-            System.out.println("创建角色：GUEST");
         }
     }
 
     private void initAdminUser(UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
-        // 检查是否已存在管理员账号
         if (userRepository.findByUsername("admin").isEmpty()) {
             User admin = new User();
             admin.setUsername("admin");
@@ -183,15 +163,11 @@ public class DataInitializer {
             admin.setPassword(passwordEncoder.encode("admin"));
             admin.setStatus(1);
             admin.setAvatar("");
-            
-            // 分配超级管理员角色
+
             Role superAdminRole = roleRepository.findByRoleCode("SUPER_ADMIN").orElseThrow();
             admin.setRoles(new java.util.HashSet<>(java.util.Set.of(superAdminRole)));
-            
+
             userRepository.save(admin);
-            System.out.println("创建默认管理员账号：admin / admin");
-        } else {
-            System.out.println("管理员账号已存在，跳过创建");
         }
     }
     
@@ -273,7 +249,7 @@ public class DataInitializer {
         for (Map.Entry<String, ConfigItem> entry : defaultConfigs.entrySet()) {
             String key = entry.getKey();
             ConfigItem item = entry.getValue();
-            
+
             if (!systemConfigRepository.existsByConfigKey(key)) {
                 SystemConfig config = new SystemConfig();
                 config.setConfigKey(key);
@@ -282,9 +258,6 @@ public class DataInitializer {
                 config.setConfigType(item.type);
                 config.setIsSensitive(item.sensitive);
                 systemConfigRepository.save(config);
-                System.out.println("创建系统配置：" + key);
-            } else {
-                System.out.println("系统配置已存在，跳过创建：" + key);
             }
         }
     }

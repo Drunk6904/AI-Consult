@@ -42,11 +42,8 @@ public class JwtService {
 
         // 验证过期时间
         if (expirationTime <= 0) {
-            System.err.println("JWT 配置警告：jwt.expiration.time 设置无效，使用默认值 7200000ms（2小时）");
             expirationTime = DEFAULT_EXPIRATION_TIME;
         }
-
-        System.out.println("JWT 配置验证通过：密钥长度=" + secretKey.length() + "，过期时间=" + expirationTime + "ms");
     }
 
     public String generateToken(User user) {
@@ -167,12 +164,8 @@ public class JwtService {
 
 public boolean validateToken(String token, String username) {
         final String extractedUsername = extractUsername(token);
-        System.out.println("JWT 验证 - 提取的用户名：" + extractedUsername + ", 期望用户名：" + username);
         boolean expired = isTokenExpired(token);
-        System.out.println("JWT 验证 - Token 是否过期：" + expired);
-        boolean valid = (extractedUsername != null && extractedUsername.equals(username) && !expired);
-        System.out.println("JWT 验证 - 最终结果：" + valid);
-        return valid;
+        return (extractedUsername != null && extractedUsername.equals(username) && !expired);
     }
 
     private boolean isTokenExpired(String token) {
@@ -180,24 +173,18 @@ public boolean validateToken(String token, String username) {
             String[] parts = token.split("\\.");
             if (parts.length == 3) {
                 String payload = new String(Base64.getDecoder().decode(parts[1]));
-                System.out.println("JWT Payload: " + payload);
                 if (payload.contains("exp")) {
-                    int start = payload.indexOf("exp=") + 4; // "exp=" 的长度是 4
+                    int start = payload.indexOf("exp=") + 4;
                     int end = payload.indexOf(",", start);
                     if (end == -1) end = payload.indexOf("}", start);
                     if (end == -1) end = payload.length() - 1;
                     String expStr = payload.substring(start, end).trim();
-                    System.out.println("exp 字符串：" + expStr);
                     long exp = Long.parseLong(expStr);
-                    System.out.println("过期时间：" + exp + ", 当前时间：" + System.currentTimeMillis());
-                    boolean isExpired = exp < System.currentTimeMillis();
-                    System.out.println("Token 是否过期：" + isExpired);
-                    return isExpired;
+                    return exp < System.currentTimeMillis();
                 }
             }
         } catch (Exception e) {
-            System.err.println("检查 Token 过期失败：" + e.getMessage());
-            e.printStackTrace();
+            // Handle error
         }
         return true;
     }

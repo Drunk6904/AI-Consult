@@ -91,10 +91,7 @@ public class DifyService {
                 .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
                 .build();
 
-        System.out.println("DifyService initialized with base URL: " + this.baseUrl);
-        System.out.println("Public knowledge base ID: " + this.publicKnowledgeBaseId);
-        System.out.println("Private knowledge base ID: " + this.privateKnowledgeBaseId);
-        System.out.println("Webhook URL: " + this.webhookUrl);
+        // DifyService initialized
     }
 
     public void refreshConfig() {
@@ -114,17 +111,13 @@ public class DifyService {
                 .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
                 .build();
 
-        System.out.println("DifyService config refreshed with base URL: " + this.baseUrl);
-        System.out.println("Public knowledge base ID: " + this.publicKnowledgeBaseId);
-        System.out.println("Private knowledge base ID: " + this.privateKnowledgeBaseId);
-        System.out.println("Webhook URL: " + this.webhookUrl);
+        // DifyService config refreshed
     }
 
     @PostConstruct
     public void validateWorkflowType() {
         // 验证并规范化 workflowType
         if (workflowType == null || workflowType.trim().isEmpty()) {
-            System.out.println("[WARN] FEATURE_FLAG_WORKFLOW_TYPE 未设置，使用默认值: workflow");
             workflowType = WORKFLOW_TYPE;
         } else {
             workflowType = workflowType.trim().toLowerCase();
@@ -134,7 +127,6 @@ public class DifyService {
                                 "FEATURE_FLAG_WORKFLOW_TYPE 配置无效: '%s'。有效值为: '%s' 或 '%s'",
                                 workflowType, WORKFLOW_TYPE, CHATFLOW_TYPE));
             }
-            System.out.println("[INFO] FEATURE_FLAG_WORKFLOW_TYPE: " + workflowType);
         }
     }
 
@@ -294,19 +286,10 @@ public class DifyService {
      * @return 文档ID
      */
     public Mono<String> uploadDocument(File file, String fileName, boolean isPublic) {
-        System.out.println("=======================================");
-        System.out.println("Uploading file to Dify: " + fileName);
-        System.out.println("Dify API URL: " + baseUrl);
         String targetKnowledgeBaseId = isPublic ? publicKnowledgeBaseId : privateKnowledgeBaseId;
-        System.out.println("Knowledge base ID: " + targetKnowledgeBaseId);
-        System.out.println("File path: " + file.getAbsolutePath());
-        System.out.println("File exists: " + file.exists());
-        System.out.println("File size: " + file.length());
-        System.out.println("File can read: " + file.canRead());
 
         // 构建与界面配置一致的 data 参数
         String data = buildDataConfig();
-        System.out.println("Data config: " + data);
 
         // 创建多部分表单数据
         LinkedMultiValueMap<String, Object> multipartData = new LinkedMultiValueMap<>();
@@ -318,24 +301,15 @@ public class DifyService {
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(BodyInserters.fromMultipartData(multipartData))
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response -> {
-                    System.out.println("Dify upload failed with status: " + response.statusCode());
-                    return response.bodyToMono(String.class)
-                            .flatMap(body -> {
-                                System.out.println("Dify error response: " + body);
-                                return Mono.error(new RuntimeException("Dify upload failed: " + body));
-                            });
-                })
+                .onStatus(status -> !status.is2xxSuccessful(), response ->
+                    response.bodyToMono(String.class)
+                        .flatMap(body -> Mono.error(new RuntimeException("Dify upload failed: " + body)))
+                )
                 .bodyToMono(Map.class)
-                .doOnSuccess(response -> {
-                    System.out.println("Dify upload success response: " + response);
-                    System.out.println("=======================================");
-                })
                 .map(response -> {
                     if (response == null || response.get("document") == null) {
                         return null;
                     }
-                    // 注意：实际返回的是 document 对象，id 在 document 内部
                     Map<String, Object> document = (Map<String, Object>) response.get("document");
                     return (String) document.get("id");
                 });
@@ -609,27 +583,17 @@ public class DifyService {
      */
     public Mono<Map<String, Object>> sendWebhook(Map<String, Object> payload, boolean isDebug) {
         String targetUrl = isDebug ? webhookDebugUrl : webhookUrl;
-        System.out.println("Sending webhook to: " + targetUrl);
-        System.out.println("Webhook payload: " + payload);
 
         return webhookWebClient.post()
                 .uri(targetUrl)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(payload)
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response -> {
-                    return response.bodyToMono(String.class)
-                            .flatMap(body -> {
-                                return Mono.error(new RuntimeException("Webhook failed: " + body));
-                            });
-                })
+                .onStatus(status -> !status.is2xxSuccessful(), response ->
+                    response.bodyToMono(String.class)
+                        .flatMap(body -> Mono.error(new RuntimeException("Webhook failed: " + body)))
+                )
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
-                })
-                .doOnSuccess(response -> {
-                    System.out.println("Webhook sent successfully: " + response);
-                })
-                .doOnError(error -> {
-                    System.out.println("Webhook failed: " + error.getMessage());
                 });
     }
 
@@ -690,7 +654,6 @@ public class DifyService {
 
         // 检查流式输出是否启用
         if (!streamingConfig.isStreamingEnabled()) {
-            System.out.println("流式输出已禁用，回退到阻塞模式");
             return executeChat(query, userId, conversationId, isRegistered, sessionId)
                     .flatMapMany(response -> {
                         Map<String, Object> event = new HashMap<>();
@@ -706,10 +669,8 @@ public class DifyService {
 
         // 根据配置选择调用方式
         if (CHATFLOW_TYPE.equals(workflowType)) {
-            System.out.println("使用 Chatflow 流式模式处理请求");
             return executeChatflowStreaming(query, userId, conversationId, isRegistered, sessionId);
         } else {
-            System.out.println("Workflow 模式不支持流式输出，回退到阻塞模式");
             return executeChat(query, userId, conversationId, isRegistered, sessionId)
                     .flatMapMany(response -> {
                         Map<String, Object> event = new HashMap<>();
@@ -734,10 +695,6 @@ public class DifyService {
         Instant startTime = Instant.now();
         String requestId = userId + "_" + startTime.toEpochMilli();
 
-        System.out.println("=======================================");
-        System.out.println("Sending streaming chatflow request to: " + baseUrl + "/chat-messages");
-        System.out.println("Request data: " + request);
-
         AtomicLong sequenceCounter = new AtomicLong(0);
         AtomicReference<String> messageIdRef = new AtomicReference<>();
         AtomicReference<String> conversationIdRef = new AtomicReference<>();
@@ -747,27 +704,24 @@ public class DifyService {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response -> {
-                    return response.bodyToMono(String.class)
-                            .flatMap(body -> {
-                                System.out.println("Streaming chatflow error response: " + body);
-                                streamingEventLogger.logError(requestId, userId, "HTTP_ERROR", body);
-                                return Mono.error(new RuntimeException("Dify streaming chatflow failed: " + body));
-                            });
-                })
+                .onStatus(status -> !status.is2xxSuccessful(), response ->
+                    response.bodyToMono(String.class)
+                        .flatMap(body -> {
+                            streamingEventLogger.logError(requestId, userId, "HTTP_ERROR", body);
+                            return Mono.error(new RuntimeException("Dify streaming chatflow failed: " + body));
+                        })
+                )
                 .bodyToFlux(String.class)
                 .doOnSubscribe(subscription -> {
                     streamingEventLogger.logConnectionEstablished(requestId, userId);
                 })
                 .flatMap(sseEvent -> {
                     try {
-                        // 解析 SSE 事件
                         Map<String, Object> eventData = parseSseEvent(sseEvent);
                         if (eventData == null) {
                             return Flux.empty();
                         }
 
-                        // 提取并保存 message_id 和 conversation_id
                         if (eventData.containsKey("message_id") && messageIdRef.get() == null) {
                             messageIdRef.set((String) eventData.get("message_id"));
                         }
@@ -775,45 +729,35 @@ public class DifyService {
                             conversationIdRef.set((String) eventData.get("conversation_id"));
                         }
 
-                        // 添加序列号
                         long sequence = sequenceCounter.getAndIncrement();
                         eventData.put("sequence", sequence);
 
-                        // 检查是否是结束事件
                         String event = (String) eventData.get("event");
                         boolean isEnd = "message_end".equals(event) || "error".equals(event);
                         eventData.put("is_end", isEnd);
 
-                        // 记录数据传输
                         String answer = (String) eventData.getOrDefault("answer", "");
                         streamingEventLogger.logDataTransmitted(requestId, userId, sequence, answer.length());
 
                         if (isEnd) {
                             long timeToFirstByte = Duration.between(startTime, Instant.now()).toMillis();
-                            streamingEventLogger.logPerformanceMetrics(requestId, userId, timeToFirstByte,
-                                    timeToFirstByte);
+                            streamingEventLogger.logPerformanceMetrics(requestId, userId, timeToFirstByte, timeToFirstByte);
                         }
 
                         return Flux.just(eventData);
                     } catch (Exception e) {
-                        System.out.println("Error parsing SSE event: " + e.getMessage());
                         streamingEventLogger.logError(requestId, userId, "PARSE_ERROR", e.getMessage());
                         return Flux.error(e);
                     }
                 })
                 .timeout(Duration.ofSeconds(streamingConfig.getStreamingTimeout()))
                 .onErrorResume(error -> {
-                    System.out.println("Streaming error occurred: " + error.getMessage());
                     streamingEventLogger.logError(requestId, userId, "STREAM_ERROR", error.getMessage());
                     return streamingErrorHandler.handleError(error, requestId);
                 })
                 .doOnComplete(() -> {
                     long totalDuration = Duration.between(startTime, Instant.now()).toMillis();
-                    long totalEvents = sequenceCounter.get();
                     streamingEventLogger.logPerformanceMetrics(requestId, userId, totalDuration, totalDuration);
-                    System.out.println("Streaming completed. Total events: " + totalEvents + ", Duration: "
-                            + totalDuration + "ms");
-                    System.out.println("=======================================");
                 });
     }
 
@@ -861,7 +805,6 @@ public class DifyService {
                 ObjectMapper mapper = new ObjectMapper();
                 return mapper.readValue(jsonData, Map.class);
             } catch (Exception e) {
-                System.out.println("Failed to parse SSE data: " + jsonData);
                 return null;
             }
         }

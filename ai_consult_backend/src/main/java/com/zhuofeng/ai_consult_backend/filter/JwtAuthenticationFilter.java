@@ -54,16 +54,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 userDetails, null, userDetails.getAuthorities());
                         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authToken);
-                        System.out.println("✓ JWT 认证成功：用户=" + username);
-                    } else {
-                        System.out.println("✗ JWT 认证失败：Token 无效或已过期，用户=" + username);
                     }
                 } catch (Exception e) {
-                    System.out.println("✗ JWT 认证失败：用户不存在或加载失败，用户=" + username + "，原因=" + e.getMessage());
+                    // JWT validation failed
                 }
             }
-        } else {
-            System.out.println("✗ JWT 认证失败：缺少或无效的 Authorization 头，URL=" + requestURI);
         }
         
         filterChain.doFilter(request, response);

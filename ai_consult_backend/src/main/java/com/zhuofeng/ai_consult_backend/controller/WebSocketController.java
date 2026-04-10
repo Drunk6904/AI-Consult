@@ -24,19 +24,11 @@ public class WebSocketController {
     @Autowired
     private CustomerServiceMessageService messageService;
 
-    /**
-     * 处理客服消息发送
-     */
     @MessageMapping("/chat/send/{recordId}")
     public void sendMessage(@DestinationVariable Long recordId,
                            @Payload Map<String, Object> messagePayload,
                            Principal principal) {
         try {
-            System.out.println("========== WebSocket 收到消息 ==========");
-            System.out.println("recordId: " + recordId);
-            System.out.println("messagePayload: " + messagePayload);
-            System.out.println("principal: " + (principal != null ? principal.getName() : "null"));
-
             String content = (String) messagePayload.get("content");
             String senderType = (String) messagePayload.get("senderType");
             Long senderId;
@@ -46,15 +38,11 @@ public class WebSocketController {
             } else if (principal != null) {
                 senderId = Long.valueOf(principal.getName());
             } else {
-                System.out.println("无法获取senderId");
                 return;
             }
 
-            System.out.println("senderId: " + senderId + ", senderType: " + senderType);
-
             Optional<TransferRecord> recordOpt = messageService.getTransferRecord(recordId);
             if (recordOpt.isEmpty()) {
-                System.out.println("TransferRecord不存在: " + recordId);
                 return;
             }
 
@@ -67,10 +55,7 @@ public class WebSocketController {
                 receiverId = record.getUserId();
             }
 
-            System.out.println("receiverId: " + receiverId);
-
             if (receiverId == null) {
-                System.out.println("receiverId 为 null，无法发送");
                 return;
             }
 
@@ -86,36 +71,21 @@ public class WebSocketController {
             response.put("messageType", "text");
             response.put("createdAt", savedMessage.getCreatedAt().toString());
 
-            System.out.println("发送消息到聊天频道：/topic/chat/" + recordId + "/messages");
             messagingTemplate.convertAndSend("/topic/chat/" + recordId + "/messages", (Object) response);
-            System.out.println("消息发送完成");
-
         } catch (Exception e) {
-            e.printStackTrace();
+            // Handle error
         }
     }
 
-    /**
-     * 用户订阅自己的消息队列
-     */
     @SubscribeMapping("/user/queue/messages")
     public void subscribeUserMessages(Principal principal) {
-        System.out.println("用户订阅消息队列: " + principal.getName());
     }
 
-    /**
-     * 客服订阅消息频道
-     */
     @SubscribeMapping("/topic/agent/{agentId}/messages")
     public void subscribeAgentMessages(@DestinationVariable Long agentId) {
-        System.out.println("客服订阅消息频道: " + agentId);
     }
 
-    /**
-     * 订阅会话消息频道
-     */
     @SubscribeMapping("/topic/chat/{recordId}/messages")
     public void subscribeChatMessages(@DestinationVariable Long recordId) {
-        System.out.println("订阅会话消息频道: " + recordId);
     }
 }
