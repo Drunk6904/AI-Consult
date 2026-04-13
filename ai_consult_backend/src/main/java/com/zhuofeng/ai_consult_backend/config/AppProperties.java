@@ -351,6 +351,7 @@ public class AppProperties {
         private int chunkerOutlineOverlap = 100;
         private int chunkerContentSize = 500;
         private int chunkerContentOverlap = 50;
+        private int parallelCount = 5;
 
         public String getProvider() {
             return provider;
@@ -430,6 +431,14 @@ public class AppProperties {
 
         public void setChunkerContentOverlap(int chunkerContentOverlap) {
             this.chunkerContentOverlap = chunkerContentOverlap;
+        }
+
+        public int getParallelCount() {
+            return parallelCount;
+        }
+
+        public void setParallelCount(int parallelCount) {
+            this.parallelCount = parallelCount;
         }
     }
 }

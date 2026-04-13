@@ -25,6 +25,9 @@ public class ContentCleanerServiceTest {
     @Mock
     private LLMClient llmClient;
 
+    @Mock
+    private com.zhuofeng.ai_consult_backend.service.LLMConfigService llmConfigService;
+
     private ObjectMapper objectMapper;
 
     private ContentCleanerService contentCleanerService;
@@ -33,7 +36,8 @@ public class ContentCleanerServiceTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         when(llmClientFactory.getCurrentLLMClient()).thenReturn(llmClient);
-        contentCleanerService = new ContentCleanerService(textChunkerService, llmClientFactory, objectMapper);
+        when(llmConfigService.getLlmParallelCount()).thenReturn(5);
+        contentCleanerService = new ContentCleanerService(textChunkerService, llmClientFactory, llmConfigService, objectMapper);
     }
 
     @Test

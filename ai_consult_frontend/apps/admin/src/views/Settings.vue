@@ -445,10 +445,12 @@ const saveLLMConfig = async () => {
     const result = await documentProcessApi.updateLLMConfig(llmConfig)
     if (result && result.code === 200) {
       ElMessage.success('LLM配置保存成功')
+    } else {
+      ElMessage.error('保存失败: ' + (result?.message || '未知错误'))
     }
   } catch (error) {
     console.error('保存LLM配置失败:', error)
-    ElMessage.error('保存LLM配置失败')
+    ElMessage.error('保存LLM配置失败: ' + (error.message || '未知错误'))
   } finally {
     saving.value = false
   }

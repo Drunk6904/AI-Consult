@@ -40,6 +40,9 @@ public class DocumentProcessTask {
     @Column(name = "metadata", columnDefinition = "TEXT")
     private String metadata;
 
+    @Column(name = "progress_message", length = 500)
+    private String progressMessage;
+
     @Column(name = "created_by")
     private Long createdBy;
 
@@ -92,6 +95,9 @@ public class DocumentProcessTask {
 
     public String getMetadata() { return metadata; }
     public void setMetadata(String metadata) { this.metadata = metadata; }
+
+    public String getProgressMessage() { return progressMessage; }
+    public void setProgressMessage(String progressMessage) { this.progressMessage = progressMessage; }
 
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }

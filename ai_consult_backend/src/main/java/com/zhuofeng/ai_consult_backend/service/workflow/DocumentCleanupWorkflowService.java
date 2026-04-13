@@ -64,25 +64,33 @@ public class DocumentCleanupWorkflowService {
         return Mono.defer(() -> {
             try {
                 String markdown = documentConverterService.convertToMarkdown(filePath);
-                updateTaskStatus(taskId, "saving_raw", 10);
+                updateTaskStatus(taskId, "saving_raw", 10, null);
 
                 String rawMarkdownPath = saveRawMarkdown(taskId, markdown);
-                updateTaskStatus(taskId, "generating_outline", 20);
+                updateTaskStatus(taskId, "generating_outline", 20, null);
 
-                return outlineGeneratorService.generateOutline(markdown)
+                return outlineGeneratorService.generateOutline(markdown, progress -> {
+                    int overallProgress = 20 + (int) (progress.getPercentage() * 0.2);
+                    String message = String.format("正在生成大纲 (%d/%d)", progress.getCurrent(), progress.getTotal());
+                    updateTaskStatus(taskId, "generating_outline", overallProgress, message);
+                })
                         .flatMap(outline -> Mono.fromCallable(() -> {
-                            updateTaskStatus(taskId, "saving_outline", 40);
+                            updateTaskStatus(taskId, "saving_outline", 40, "大纲已生成");
                             return saveOutline(taskId, outline);
                         }).subscribeOn(Schedulers.boundedElastic())
                                 .flatMap(outlinePath -> {
-                                    updateTaskStatus(taskId, "cleaning_content", 50);
-                                    return contentCleanerService.cleanContent(markdown, outline)
+                                    updateTaskStatus(taskId, "cleaning_content", 50, null);
+                                    return contentCleanerService.cleanContent(markdown, outline, progress -> {
+                                        int overallProgress = 50 + (int) (progress.getPercentage() * 0.3);
+                                        String message = String.format("正在清洗内容 (%d/%d)", progress.getCurrent(), progress.getTotal());
+                                        updateTaskStatus(taskId, "cleaning_content", overallProgress, message);
+                                    })
                                             .flatMap(cleanedContent -> Mono.fromCallable(() -> {
-                                                updateTaskStatus(taskId, "saving_cleaned", 80);
+                                                updateTaskStatus(taskId, "saving_cleaned", 80, "内容已清洗");
                                                 return saveCleanedContent(taskId, cleanedContent);
                                             }).subscribeOn(Schedulers.boundedElastic())
                                                     .flatMap(cleanedPath -> {
-                                                        updateTaskStatus(taskId, "completed", 100);
+                                                        updateTaskStatus(taskId, "completed", 100, "处理完成");
                                                         return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
                                                                 cleanedPath, originalFileName);
                                                     }));
@@ -176,13 +184,18 @@ public class DocumentCleanupWorkflowService {
         }).subscribeOn(Schedulers.boundedElastic());
     }
 
-    private void updateTaskStatus(String taskId, String status, int progress) {
+    private void updateTaskStatus(String taskId, String status, int progress, String message) {
         taskRepository.findByTaskId(taskId).ifPresent(task -> {
             task.setStatus(status);
             task.setProgress(progress);
+            task.setProgressMessage(message);
             task.setUpdatedAt(LocalDateTime.now());
             taskRepository.save(task);
-            log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%", taskId, status, progress);
+            if (message != null) {
+                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%, {}", taskId, status, progress, message);
+            } else {
+                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%", taskId, status, progress);
+            }
         });
     }
 

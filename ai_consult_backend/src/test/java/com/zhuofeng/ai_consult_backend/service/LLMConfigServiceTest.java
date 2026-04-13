@@ -1,5 +1,6 @@
 package com.zhuofeng.ai_consult_backend.service;
 
+import com.zhuofeng.ai_consult_backend.config.AppProperties;
 import com.zhuofeng.ai_consult_backend.dto.LLMConfigDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,11 +19,14 @@ public class LLMConfigServiceTest {
     @Mock
     private SystemConfigService systemConfigService;
 
+    private AppProperties appProperties;
+
     private LLMConfigService llmConfigService;
 
     @BeforeEach
     void setUp() {
-        llmConfigService = new LLMConfigService(systemConfigService);
+        appProperties = new AppProperties();
+        llmConfigService = new LLMConfigService(systemConfigService, appProperties);
     }
 
     @Test

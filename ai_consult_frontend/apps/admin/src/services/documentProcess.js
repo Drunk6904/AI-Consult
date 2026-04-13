@@ -20,6 +20,18 @@ apiClient.interceptors.request.use(
   }
 )
 
+apiClient.interceptors.response.use(
+  response => {
+    return response
+  },
+  error => {
+    if (error.response && error.response.data) {
+      error.message = error.response.data.message || error.message
+    }
+    return Promise.reject(error)
+  }
+)
+
 export const documentProcessApi = {
   async uploadDocument(file) {
     const formData = new FormData()

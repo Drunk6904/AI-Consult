@@ -24,12 +24,16 @@ public class OutlineGeneratorServiceTest {
     @Mock
     private LLMClient llmClient;
 
+    @Mock
+    private com.zhuofeng.ai_consult_backend.service.LLMConfigService llmConfigService;
+
     private OutlineGeneratorService outlineGeneratorService;
 
     @BeforeEach
     void setUp() {
         when(llmClientFactory.getCurrentLLMClient()).thenReturn(llmClient);
-        outlineGeneratorService = new OutlineGeneratorService(textChunkerService, llmClientFactory);
+        when(llmConfigService.getLlmParallelCount()).thenReturn(5);
+        outlineGeneratorService = new OutlineGeneratorService(textChunkerService, llmClientFactory, llmConfigService);
     }
 
     @Test

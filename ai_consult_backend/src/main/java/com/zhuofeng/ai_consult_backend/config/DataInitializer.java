@@ -224,7 +224,84 @@ public class DataInitializer {
                 false
             ));
         }
-        
+
+        defaultConfigs.put("llm.provider", new ConfigItem(
+            appProperties.getLlm().getProvider(),
+            "LLM提供者",
+            "string",
+            false
+        ));
+
+        defaultConfigs.put("llm.parallel.count", new ConfigItem(
+            String.valueOf(appProperties.getLlm().getParallelCount()),
+            "LLM并行调用数量",
+            "number",
+            false
+        ));
+
+        defaultConfigs.put("llm.ollama.baseUrl", new ConfigItem(
+            appProperties.getLlm().getOllamaBaseUrl(),
+            "Ollama API地址",
+            "string",
+            false
+        ));
+
+        defaultConfigs.put("llm.ollama.model", new ConfigItem(
+            appProperties.getLlm().getOllamaModel(),
+            "Ollama模型名称",
+            "string",
+            false
+        ));
+
+        defaultConfigs.put("llm.openai.apiKey", new ConfigItem(
+            appProperties.getLlm().getOpenaiApiKey(),
+            "OpenAI API密钥",
+            "string",
+            true
+        ));
+
+        defaultConfigs.put("llm.openai.baseUrl", new ConfigItem(
+            appProperties.getLlm().getOpenaiBaseUrl(),
+            "OpenAI API地址",
+            "string",
+            false
+        ));
+
+        defaultConfigs.put("llm.openai.model", new ConfigItem(
+            appProperties.getLlm().getOpenaiModel(),
+            "OpenAI模型名称",
+            "string",
+            false
+        ));
+
+        defaultConfigs.put("chunker.outline.size", new ConfigItem(
+            String.valueOf(appProperties.getLlm().getChunkerOutlineSize()),
+            "大纲分块大小",
+            "number",
+            false
+        ));
+
+        defaultConfigs.put("chunker.outline.overlap", new ConfigItem(
+            String.valueOf(appProperties.getLlm().getChunkerOutlineOverlap()),
+            "大纲分块重叠",
+            "number",
+            false
+        ));
+
+        defaultConfigs.put("chunker.content.size", new ConfigItem(
+            String.valueOf(appProperties.getLlm().getChunkerContentSize()),
+            "内容分块大小",
+            "number",
+            false
+        ));
+
+        defaultConfigs.put("chunker.content.overlap", new ConfigItem(
+            String.valueOf(appProperties.getLlm().getChunkerContentOverlap()),
+            "内容分块重叠",
+            "number",
+            false
+        ));
+
         defaultConfigs.put("client.logged-in.history.enabled", new ConfigItem(
             String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()),
             "登录后用户历史记录开关",

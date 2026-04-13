@@ -265,8 +265,14 @@ public class DocumentProcessController {
 
     @PutMapping("/llm-config")
     public ResponseEntity<ApiResponse<Void>> updateLLMConfig(@RequestBody LLMConfigDTO configDTO) {
-        llmConfigService.updateLLMConfig(configDTO);
-        return ResponseEntity.ok(ApiResponse.success("LLM config updated successfully", null));
+        try {
+            llmConfigService.updateLLMConfig(configDTO);
+            return ResponseEntity.ok(ApiResponse.success("LLM config updated successfully", null));
+        } catch (Exception e) {
+            System.err.println("Error updating LLM config: " + e.getMessage());
+            e.printStackTrace();
+            return ResponseEntity.status(500).body(ApiResponse.error(e.getMessage()));
+        }
     }
 
     @GetMapping("/llm-config/defaults")

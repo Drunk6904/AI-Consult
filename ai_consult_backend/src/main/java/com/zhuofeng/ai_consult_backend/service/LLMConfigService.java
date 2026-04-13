@@ -134,6 +134,16 @@ public class LLMConfigService {
         }
     }
 
+    public Integer getLlmParallelCount() {
+        String value = systemConfigService.getConfigOrDefault("llm.parallel.count", String.valueOf(appProperties.getLlm().getParallelCount()));
+        try {
+            int count = Integer.parseInt(value);
+            return Math.max(1, Math.min(count, 20));
+        } catch (NumberFormatException e) {
+            return appProperties.getLlm().getParallelCount();
+        }
+    }
+
     public LLMConfigDTO getDefaultLLMConfig() {
         return new LLMConfigDTO(
             appProperties.getLlm().getProvider(),

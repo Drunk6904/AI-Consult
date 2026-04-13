@@ -49,16 +49,18 @@ public class SystemConfigService {
     
     public Optional<String> getConfig(String key) {
         if (configCache.containsKey(key)) {
-            return Optional.of(configCache.get(key));
+            return Optional.ofNullable(configCache.get(key));
         }
-        
+
         Optional<SystemConfig> configOpt = systemConfigRepository.findByConfigKey(key);
         if (configOpt.isPresent()) {
             String value = configOpt.get().getConfigValue();
-            configCache.put(key, value);
-            return Optional.of(value);
+            if (value != null) {
+                configCache.put(key, value);
+            }
+            return Optional.ofNullable(value);
         }
-        
+
         return Optional.empty();
     }
     
@@ -71,16 +73,20 @@ public class SystemConfigService {
     
     @Transactional
     public void updateConfig(String key, String value) {
+        if (value == null) {
+            return;
+        }
+
         SystemConfig config = systemConfigRepository.findByConfigKey(key)
             .orElseGet(() -> {
                 SystemConfig newConfig = new SystemConfig();
                 newConfig.setConfigKey(key);
                 return newConfig;
             });
-        
+
         config.setConfigValue(value);
         systemConfigRepository.save(config);
-        
+
         configCache.put(key, value);
     }
     

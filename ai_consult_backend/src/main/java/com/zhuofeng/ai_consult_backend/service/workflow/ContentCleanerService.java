@@ -2,6 +2,7 @@ package com.zhuofeng.ai_consult_backend.service.workflow;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhuofeng.ai_consult_backend.service.LLMConfigService;
 import com.zhuofeng.ai_consult_backend.service.chunker.TextChunkerService;
 import com.zhuofeng.ai_consult_backend.service.llm.LLMClient;
 import com.zhuofeng.ai_consult_backend.service.llm.LLMClientFactory;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,23 +81,44 @@ public class ContentCleanerService {
 
     private final TextChunkerService textChunkerService;
     private final LLMClientFactory llmClientFactory;
+    private final LLMConfigService llmConfigService;
     private final ObjectMapper objectMapper;
 
     @Autowired
-    public ContentCleanerService(TextChunkerService textChunkerService, LLMClientFactory llmClientFactory, ObjectMapper objectMapper) {
+    public ContentCleanerService(TextChunkerService textChunkerService, LLMClientFactory llmClientFactory, LLMConfigService llmConfigService, ObjectMapper objectMapper) {
         this.textChunkerService = textChunkerService;
         this.llmClientFactory = llmClientFactory;
+        this.llmConfigService = llmConfigService;
         this.objectMapper = objectMapper;
     }
 
     public Mono<Map<String, Object>> cleanContent(String content, String outline) {
+        return cleanContent(content, outline, null);
+    }
+
+    public Mono<Map<String, Object>> cleanContent(String content, String outline, java.util.function.Consumer<ProgressInfo> progressCallback) {
         log.info("开始清洗文档内容，内容长度: {} 字符", content.length());
-        
+
         List<String> chunks = textChunkerService.chunkText(content, CLEANING_CHUNK_SIZE, CLEANING_OVERLAP_SIZE);
         log.info("将文档分为 {} 个切片进行清洗", chunks.size());
-        
+
+        int parallelCount = llmConfigService.getLlmParallelCount();
+        log.info("LLM并行数量: {}", parallelCount);
+
+        AtomicInteger processedCount = new AtomicInteger(0);
+        int totalCount = chunks.size();
+
         return Flux.fromIterable(chunks)
-                .flatMapSequential(chunk -> cleanChunk(chunk, outline))
+                .flatMap(chunk -> {
+                    int current = processedCount.incrementAndGet();
+                    Mono<Map<String, Object>> result = cleanChunk(chunk, outline);
+                    if (progressCallback != null) {
+                        result = result.doOnSuccess(s -> {
+                            progressCallback.accept(new ProgressInfo("cleaning_content", current, totalCount));
+                        });
+                    }
+                    return result;
+                }, parallelCount)
                 .collectList()
                 .map(this::mergeCleanedResults)
                 .doOnSuccess(result -> log.info("文档内容清洗完成"));
@@ -105,7 +128,7 @@ public class ContentCleanerService {
         log.debug("清洗切片，切片长度: {} 字符", chunk.length());
         String systemPrompt = CLEANING_SYSTEM_PROMPT_TEMPLATE.formatted(outline, chunk);
         LLMClient llmClient = llmClientFactory.getCurrentLLMClient();
-        
+
         return llmClient.chat(chunk, systemPrompt)
                 .map(this::parseCleaningResult);
     }
@@ -119,7 +142,7 @@ public class ContentCleanerService {
         } catch (Exception e) {
             log.error("解析清洗结果失败: {}", e.getMessage());
         }
-        
+
         Map<String, Object> fallback = new HashMap<>();
         Map<String, Object> segment = new HashMap<>();
         segment.put("text", llmResponse);
@@ -139,17 +162,45 @@ public class ContentCleanerService {
 
     private Map<String, Object> mergeCleanedResults(List<Map<String, Object>> results) {
         log.info("合并清洗结果，共 {} 个结果片段", results.size());
-        
+
         Map<String, Object> merged = new HashMap<>();
         int segmentIndex = 1;
-        
+
         for (Map<String, Object> result : results) {
             for (Map.Entry<String, Object> entry : result.entrySet()) {
                 String newKey = String.format("segment_%02d", segmentIndex++);
                 merged.put(newKey, entry.getValue());
             }
         }
-        
+
         return merged;
+    }
+
+    public static class ProgressInfo {
+        private final String stage;
+        private final int current;
+        private final int total;
+
+        public ProgressInfo(String stage, int current, int total) {
+            this.stage = stage;
+            this.current = current;
+            this.total = total;
+        }
+
+        public String getStage() {
+            return stage;
+        }
+
+        public int getCurrent() {
+            return current;
+        }
+
+        public int getTotal() {
+            return total;
+        }
+
+        public int getPercentage() {
+            return total > 0 ? (current * 100 / total) : 0;
+        }
     }
 }
