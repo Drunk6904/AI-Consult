@@ -155,6 +155,7 @@ public class DocumentProcessControllerIntegrationTest extends BaseIntegrationTes
     void testUpdateLLMConfig() throws Exception {
         LLMConfigDTO configDTO = new LLMConfigDTO(
             "ollama",
+            5,
             "http://localhost:11434",
             "llama3",
             "test-api-key",

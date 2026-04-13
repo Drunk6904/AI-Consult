@@ -2,6 +2,7 @@ package com.zhuofeng.ai_consult_backend.dto;
 
 public class LLMConfigDTO {
     private String llmProvider;
+    private Integer llmParallelCount;
     private String ollamaBaseUrl;
     private String ollamaModel;
     private String openaiApiKey;
@@ -14,11 +15,12 @@ public class LLMConfigDTO {
 
     public LLMConfigDTO() {}
 
-    public LLMConfigDTO(String llmProvider, String ollamaBaseUrl, String ollamaModel, 
+    public LLMConfigDTO(String llmProvider, Integer llmParallelCount, String ollamaBaseUrl, String ollamaModel,
                         String openaiApiKey, String openaiBaseUrl, String openaiModel,
                         Integer chunkerOutlineSize, Integer chunkerOutlineOverlap,
                         Integer chunkerContentSize, Integer chunkerContentOverlap) {
         this.llmProvider = llmProvider;
+        this.llmParallelCount = llmParallelCount;
         this.ollamaBaseUrl = ollamaBaseUrl;
         this.ollamaModel = ollamaModel;
         this.openaiApiKey = openaiApiKey;
@@ -36,6 +38,14 @@ public class LLMConfigDTO {
 
     public void setLlmProvider(String llmProvider) {
         this.llmProvider = llmProvider;
+    }
+
+    public Integer getLlmParallelCount() {
+        return llmParallelCount;
+    }
+
+    public void setLlmParallelCount(Integer llmParallelCount) {
+        this.llmParallelCount = llmParallelCount;
     }
 
     public String getOllamaBaseUrl() {

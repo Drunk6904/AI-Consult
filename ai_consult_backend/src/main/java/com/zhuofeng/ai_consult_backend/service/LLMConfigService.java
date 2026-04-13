@@ -24,6 +24,7 @@ public class LLMConfigService {
     public LLMConfigDTO getLLMConfig() {
         return new LLMConfigDTO(
             getLlmProvider(),
+            getLlmParallelCount(),
             getOllamaBaseUrl(),
             getOllamaModel(),
             getOpenaiApiKey(),
@@ -42,6 +43,9 @@ public class LLMConfigService {
 
         if (configDTO.getLlmProvider() != null) {
             configs.put("llm.provider", configDTO.getLlmProvider());
+        }
+        if (configDTO.getLlmParallelCount() != null) {
+            configs.put("llm.parallel.count", configDTO.getLlmParallelCount().toString());
         }
         if (configDTO.getOllamaBaseUrl() != null) {
             configs.put("llm.ollama.baseUrl", configDTO.getOllamaBaseUrl());
@@ -147,6 +151,7 @@ public class LLMConfigService {
     public LLMConfigDTO getDefaultLLMConfig() {
         return new LLMConfigDTO(
             appProperties.getLlm().getProvider(),
+            appProperties.getLlm().getParallelCount(),
             appProperties.getLlm().getOllamaBaseUrl(),
             appProperties.getLlm().getOllamaModel(),
             appProperties.getLlm().getOpenaiApiKey(),

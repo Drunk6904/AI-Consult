@@ -26,12 +26,15 @@ public class ContentCleanerService {
     private static final int CLEANING_CHUNK_SIZE = 3000;
     private static final int CLEANING_OVERLAP_SIZE = 500;
 
+    private static final String OUTLINE_PLACEHOLDER = "{{OUTLINE_PLACEHOLDER}}";
+    private static final String CONTENT_PLACEHOLDER = "{{CONTENT_PLACEHOLDER}}";
+
     private static final String CLEANING_SYSTEM_PROMPT_TEMPLATE = """
         你是一个专业数据清洗及标注工程师；
         请先阅读并理解本文档的全部大纲，
-        <文本大纲>为：%s
+        <文本大纲>为：{{OUTLINE_PLACEHOLDER}}
         再按照以下规则处理文本，
-        <文本内容>为： %s
+        <文本内容>为： {{CONTENT_PLACEHOLDER}}
 
         一、数据清洗：
         1. 提取结构化正文
@@ -126,7 +129,11 @@ public class ContentCleanerService {
 
     private Mono<Map<String, Object>> cleanChunk(String chunk, String outline) {
         log.debug("清洗切片，切片长度: {} 字符", chunk.length());
-        String systemPrompt = CLEANING_SYSTEM_PROMPT_TEMPLATE.formatted(outline, chunk);
+        String safeOutline = outline != null ? outline : "";
+        String safeChunk = chunk != null ? chunk : "";
+        String systemPrompt = CLEANING_SYSTEM_PROMPT_TEMPLATE
+                .replace(OUTLINE_PLACEHOLDER, safeOutline)
+                .replace(CONTENT_PLACEHOLDER, safeChunk);
         LLMClient llmClient = llmClientFactory.getCurrentLLMClient();
 
         return llmClient.chat(chunk, systemPrompt)

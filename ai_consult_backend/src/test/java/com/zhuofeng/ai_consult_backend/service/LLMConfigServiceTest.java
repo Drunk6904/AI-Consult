@@ -32,10 +32,12 @@ public class LLMConfigServiceTest {
     @Test
     void testGetLLMConfig() {
         when(systemConfigService.getConfigOrDefault("llm.provider", "openai")).thenReturn("ollama");
-        when(systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434")).thenReturn("http://test-ollama:11434");
-        when(systemConfigService.getConfigOrDefault("llm.ollama.model", "llama2")).thenReturn("llama3");
+        when(systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434"))
+                .thenReturn("http://test-ollama:11434");
+        when(systemConfigService.getConfigOrDefault("llm.ollama.model", "qwen3.5:0.8b")).thenReturn("llama3");
         when(systemConfigService.getConfigOrDefault("llm.openai.apiKey", "")).thenReturn("test-api-key");
-        when(systemConfigService.getConfigOrDefault("llm.openai.baseUrl", "https://api.openai.com/v1")).thenReturn("https://test-api.com/v1");
+        when(systemConfigService.getConfigOrDefault("llm.openai.baseUrl", "https://api.openai.com/v1"))
+                .thenReturn("https://test-api.com/v1");
         when(systemConfigService.getConfigOrDefault("llm.openai.model", "gpt-3.5-turbo")).thenReturn("gpt-4");
         when(systemConfigService.getConfigOrDefault("chunker.outline.size", "1000")).thenReturn("2000");
         when(systemConfigService.getConfigOrDefault("chunker.outline.overlap", "100")).thenReturn("200");
@@ -59,14 +61,15 @@ public class LLMConfigServiceTest {
 
     @Test
     void testGetLLMConfigWithDefaults() {
-        when(systemConfigService.getConfigOrDefault(anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(systemConfigService.getConfigOrDefault(anyString(), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
 
         LLMConfigDTO config = llmConfigService.getLLMConfig();
 
         assertNotNull(config);
         assertEquals("openai", config.getLlmProvider());
         assertEquals("http://localhost:11434", config.getOllamaBaseUrl());
-        assertEquals("llama2", config.getOllamaModel());
+        assertEquals("qwen3.5:0.8b", config.getOllamaModel());
         assertEquals("", config.getOpenaiApiKey());
         assertEquals("https://api.openai.com/v1", config.getOpenaiBaseUrl());
         assertEquals("gpt-3.5-turbo", config.getOpenaiModel());
@@ -79,17 +82,17 @@ public class LLMConfigServiceTest {
     @Test
     void testUpdateLLMConfig() {
         LLMConfigDTO configDTO = new LLMConfigDTO(
-            "ollama",
-            "http://new-ollama:11434",
-            "llama3",
-            "new-api-key",
-            "https://new-api.com/v1",
-            "gpt-4",
-            3000,
-            300,
-            1500,
-            150
-        );
+                "ollama",
+                5,
+                "http://new-ollama:11434",
+                "llama3",
+                "new-api-key",
+                "https://new-api.com/v1",
+                "gpt-4",
+                3000,
+                300,
+                1500,
+                150);
 
         llmConfigService.updateLLMConfig(configDTO);
 
@@ -107,7 +110,8 @@ public class LLMConfigServiceTest {
 
     @Test
     void testGetOllamaBaseUrl() {
-        when(systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434")).thenReturn("http://custom-ollama:11434");
+        when(systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434"))
+                .thenReturn("http://custom-ollama:11434");
 
         String baseUrl = llmConfigService.getOllamaBaseUrl();
 
@@ -116,7 +120,7 @@ public class LLMConfigServiceTest {
 
     @Test
     void testGetOllamaModel() {
-        when(systemConfigService.getConfigOrDefault("llm.ollama.model", "llama2")).thenReturn("mistral");
+        when(systemConfigService.getConfigOrDefault("llm.ollama.model", "qwen3.5:0.8b")).thenReturn("mistral");
 
         String model = llmConfigService.getOllamaModel();
 
@@ -134,7 +138,8 @@ public class LLMConfigServiceTest {
 
     @Test
     void testGetOpenaiBaseUrl() {
-        when(systemConfigService.getConfigOrDefault("llm.openai.baseUrl", "https://api.openai.com/v1")).thenReturn("https://custom-api.com/v1");
+        when(systemConfigService.getConfigOrDefault("llm.openai.baseUrl", "https://api.openai.com/v1"))
+                .thenReturn("https://custom-api.com/v1");
 
         String baseUrl = llmConfigService.getOpenaiBaseUrl();
 

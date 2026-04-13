@@ -155,6 +155,16 @@
             
             <el-divider content-position="left">Ollama配置</el-divider>
             
+            <el-form-item label="LLM 并行数量">
+              <el-input-number
+                v-model="llmConfig.llmParallelCount"
+                :min="1"
+                :max="20"
+                placeholder="1-20"
+              />
+              <span class="form-tip">控制LLM调用并行数量(1-20)，默认5</span>
+            </el-form-item>
+
             <el-form-item label="Ollama Base URL">
               <el-input
                 v-model="llmConfig.ollamaBaseUrl"
@@ -166,7 +176,7 @@
             <el-form-item label="Ollama 模型">
               <el-input
                 v-model="llmConfig.ollamaModel"
-                placeholder="llama2"
+                placeholder="qwen3.5:0.8b76"
                 clearable
               />
             </el-form-item>
@@ -280,6 +290,7 @@ const difyConfig = reactive({})
 const clientConfig = reactive({})
 const llmConfig = reactive({
   llmProvider: '',
+  llmParallelCount: 5,
   ollamaBaseUrl: '',
   ollamaModel: '',
   openaiApiKey: '',

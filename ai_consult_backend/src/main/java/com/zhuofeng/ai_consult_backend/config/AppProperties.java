@@ -343,7 +343,7 @@ public class AppProperties {
 
         private String provider = "openai";
         private String ollamaBaseUrl = "http://localhost:11434";
-        private String ollamaModel = "llama2";
+        private String ollamaModel = "qwen3.5:0.8b";
         private String openaiApiKey = "";
         private String openaiBaseUrl = "https://api.openai.com/v1";
         private String openaiModel = "gpt-3.5-turbo";
