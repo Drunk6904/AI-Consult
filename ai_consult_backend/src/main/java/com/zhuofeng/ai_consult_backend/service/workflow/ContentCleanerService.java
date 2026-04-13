@@ -103,7 +103,7 @@ public class ContentCleanerService {
 
     private Mono<Map<String, Object>> cleanChunk(String chunk, String outline) {
         log.debug("清洗切片，切片长度: {} 字符", chunk.length());
-        String systemPrompt = String.format(CLEANING_SYSTEM_PROMPT_TEMPLATE, outline, chunk);
+        String systemPrompt = CLEANING_SYSTEM_PROMPT_TEMPLATE.formatted(outline, chunk);
         LLMClient llmClient = llmClientFactory.getCurrentLLMClient();
         
         return llmClient.chat(chunk, systemPrompt)

@@ -1,7 +1,8 @@
 package com.zhuofeng.ai_consult_backend.service.llm;
 
+import com.zhuofeng.ai_consult_backend.service.LLMConfigService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -15,22 +16,9 @@ import java.util.Map;
 @Slf4j
 @Component
 public class OpenApiClient implements LLMClient {
-    private final WebClient webClient;
-    private final String apiKey;
-    private final String defaultModel;
 
-    public OpenApiClient(
-            @Value("${openapi.api.url:https://api.openai.com/v1}") String apiUrl,
-            @Value("${openapi.api.key:}") String apiKey,
-            @Value("${openapi.model:gpt-3.5-turbo}") String defaultModel) {
-        this.apiKey = apiKey;
-        this.defaultModel = defaultModel;
-        this.webClient = WebClient.builder()
-                .baseUrl(apiUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .build();
-        log.info("OpenApiClient initialized with API URL: {}, default model: {}", apiUrl, defaultModel);
-    }
+    @Autowired
+    private LLMConfigService llmConfigService;
 
     @Override
     public Mono<String> chat(String prompt) {
@@ -39,8 +27,17 @@ public class OpenApiClient implements LLMClient {
 
     @Override
     public Mono<String> chat(String prompt, String systemPrompt) {
+        String apiUrl = llmConfigService.getOpenaiBaseUrl();
+        String apiKey = llmConfigService.getOpenaiApiKey();
+        String model = llmConfigService.getOpenaiModel();
+
+        WebClient webClient = WebClient.builder()
+                .baseUrl(apiUrl)
+                .defaultHeader("Authorization", "Bearer " + apiKey)
+                .build();
+
         Map<String, Object> request = new HashMap<>();
-        request.put("model", defaultModel);
+        request.put("model", model);
         request.put("stream", false);
 
         List<Map<String, String>> messages = new ArrayList<>();
@@ -58,7 +55,7 @@ public class OpenApiClient implements LLMClient {
 
         request.put("messages", messages);
 
-        log.info("Sending request to OpenAI compatible API with model: {}", defaultModel);
+        log.info("Sending request to OpenAI compatible API with model: {}", model);
 
         return webClient.post()
                 .uri("/chat/completions")
