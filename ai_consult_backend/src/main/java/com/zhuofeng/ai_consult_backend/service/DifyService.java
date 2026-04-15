@@ -345,7 +345,7 @@ public class DifyService {
 
             // 分段设置 - 使用自定义分隔符
             Map<String, Object> segmentation = new HashMap<>();
-            segmentation.put("separator", "$@@@$"); // 父块分段标识符
+            segmentation.put("separator", "&&&&"); // 父块分段标识符
             segmentation.put("max_tokens", 1024); // 分段最大长度：1024
             segmentation.put("overlap", 50); // 分段重叠长度：50
             rules.put("segmentation", segmentation);

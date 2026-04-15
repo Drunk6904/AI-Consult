@@ -2,8 +2,8 @@ import json
 import re
 from pathlib import Path
 
-PARENT_DELIMITER = "$@@@$"
-CHILD_DELIMITER = "$@$"
+PARENT_DELIMITER = "&&&&"
+CHILD_DELIMITER = "###"
 
 def format_text_with_delimiters(text, depth):
     """格式化文本，添加分隔符"""
@@ -58,7 +58,7 @@ def process_node(node, depth=0):
     return content
 
 def convert_json_to_txt(json_content):
-    """将 JSON 转换为 TXT 格式 - 保持原文结构"""
+    """将 JSON 转换为 TXT 格式 - 参考 Python 脚本逻辑"""
     data = json.loads(json_content)
     txt_lines = []
     
@@ -75,7 +75,7 @@ def convert_json_to_txt(json_content):
                 # 获取 tags 字段
                 tags_field = value.get('tags', [])
                 if tags_field:
-                    # 标签间用 $@$ 分隔
+                    # 标签间用 ### 分隔
                     tags_line = CHILD_DELIMITER.join(tags_field)
                     # 在 text 和 tags 之间也添加分隔符
                     if text_field:
