@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhuofeng.ai_consult_backend.model.DocumentProcessTask;
 import com.zhuofeng.ai_consult_backend.repository.DocumentProcessTaskRepository;
 import com.zhuofeng.ai_consult_backend.service.DifyService;
+import com.zhuofeng.ai_consult_backend.service.chunker.JsonToTextChunkerService;
 import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -32,6 +34,7 @@ public class DocumentCleanupWorkflowService {
     private final DocumentProcessTaskRepository taskRepository;
     private final ObjectMapper objectMapper;
     private final DifyService difyService;
+    private final JsonToTextChunkerService jsonToTextChunkerService;
 
     @Value("${document.cleanup.output.dir:./cleaned_documents}")
     private String outputDirectory;
@@ -42,6 +45,12 @@ public class DocumentCleanupWorkflowService {
     @Value("${document.cleanup.upload-to-public-knowledge:true}")
     private boolean uploadToPublicKnowledge;
 
+    @Value("${dify.chunking.max_tokens:1024}")
+    private int maxTokens;
+
+    @Value("${dify.chunking.overlap:50}")
+    private int overlap;
+
     @Autowired
     public DocumentCleanupWorkflowService(
             DocumentConverterService documentConverterService,
@@ -49,13 +58,15 @@ public class DocumentCleanupWorkflowService {
             ContentCleanerService contentCleanerService,
             DocumentProcessTaskRepository taskRepository,
             ObjectMapper objectMapper,
-            DifyService difyService) {
+            DifyService difyService,
+            JsonToTextChunkerService jsonToTextChunkerService) {
         this.documentConverterService = documentConverterService;
         this.outlineGeneratorService = outlineGeneratorService;
         this.contentCleanerService = contentCleanerService;
         this.taskRepository = taskRepository;
         this.objectMapper = objectMapper;
         this.difyService = difyService;
+        this.jsonToTextChunkerService = jsonToTextChunkerService;
     }
 
     public Mono<String> startCleanupWorkflow(String taskId, String filePath, String originalFileName) {
@@ -102,7 +113,7 @@ public class DocumentCleanupWorkflowService {
     }
 
     public Mono<String> uploadToDify(String taskId) {
-        log.info("上传文档到Dify，任务ID: {}", taskId);
+        log.info("上传文档到 Dify，任务 ID: {}", taskId);
 
         return Mono.defer(() -> {
             DocumentProcessTask task = taskRepository.findByTaskId(taskId)
@@ -116,23 +127,42 @@ public class DocumentCleanupWorkflowService {
             }
 
             try {
+                // 将 JSON 转换为 TXT 格式（带分隔符）
+                log.info("将 JSON 转换为 TXT 格式，使用分隔符区分段落");
+                String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
+                File txtFile = new File(txtFilePath);
+
+                // 按分隔符分块
+                log.info("按分隔符分块，maxTokens={}, overlap={}", maxTokens, overlap);
+                List<String> chunks = jsonToTextChunkerService.chunkTxtFile(txtFilePath, maxTokens, overlap);
+                log.info("文本被分为 {} 个块", chunks.size());
+
+                // 保存分块后的文本到临时文件
+                String chunkedFilePath = jsonToTextChunkerService.saveChunksToTempFile(chunks);
+                File chunkedFile = new File(chunkedFilePath);
+
+                // 上传到 Dify
+                log.info("上传 TXT 文件到 Dify");
                 String documentId = difyService.uploadDocument(
-                        cleanedFile,
-                        task.getFileName() + "_cleaned.json",
+                        chunkedFile,
+                        task.getFileName() + "_chunked.txt",
                         uploadToPublicKnowledge).block();
 
                 Map<String, Object> resultData = new HashMap<>();
                 resultData.put("difyDocumentId", documentId);
                 resultData.put("difyUploadStatus", "success");
                 resultData.put("knowledgeBase", uploadToPublicKnowledge ? "public" : "private");
+                resultData.put("chunkCount", chunks.size());
+                resultData.put("txtFilePath", txtFilePath);
+                resultData.put("chunkedFilePath", chunkedFilePath);
 
                 task.setResultData(objectMapper.writeValueAsString(resultData));
                 taskRepository.save(task);
 
-                log.info("文档已上传到 Dify，文档ID: {}, 任务ID: {}", documentId, taskId);
+                log.info("文档已上传到 Dify，文档 ID: {}, 任务 ID: {}, 分块数：{}", documentId, taskId, chunks.size());
                 return Mono.just(documentId);
             } catch (Exception e) {
-                log.error("上传到 Dify 失败，任务ID: {}", taskId, e);
+                log.error("上传到 Dify 失败，任务 ID: {}", taskId, e);
                 return Mono.error(e);
             }
         });
