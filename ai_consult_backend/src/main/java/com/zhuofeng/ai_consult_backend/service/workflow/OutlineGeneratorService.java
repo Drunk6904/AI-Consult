@@ -4,6 +4,7 @@ import com.zhuofeng.ai_consult_backend.service.LLMConfigService;
 import com.zhuofeng.ai_consult_backend.service.chunker.TextChunkerService;
 import com.zhuofeng.ai_consult_backend.service.llm.LLMClient;
 import com.zhuofeng.ai_consult_backend.service.llm.LLMClientFactory;
+import com.zhuofeng.ai_consult_backend.service.prompt.PromptLoaderService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -24,54 +25,22 @@ public class OutlineGeneratorService {
 
     private static final int OUTLINE_CHUNK_SIZE = 15000;
     private static final int OUTLINE_OVERLAP_SIZE = 500;
-
-    private static final String OUTLINE_SYSTEM_PROMPT = """
-        你是一名专业的文档分析师，擅长从技术文档/论文中提取结构化大纲。
-
-        你的任务是：
-        - 识别标题层级(H1-H6)
-        - 统计章节分布与内容概要
-        - 输出带缩进层级的摘要树
-
-        任务执行步骤：
-        1. 通读文档，标记所有标题（格式如#、##等）；
-        2. 按缩进层级构建大纲树（H为一级，H2为二级，以此类推）
-        3. 为每个章节生成1-2句内容摘要；
-        4. 输出Markdown格式的层级列表，包含标题和摘要。
-        例如
-        输出格式：
-        markdown
-        - [标题层级] 标题文本
-           摘要： 本节核心内容（100字以内）
-
-        示例输入：
-        # 引言
-        ## 研究背景
-        ### 行业现状
-        ## 研究方法
-
-        示例输出：
-        - [H1]引言
-           摘要：阐述研究背景与方法论
-           - [H2] 研究背景
-             摘要：分析行业现状与问题
-             - [H3]行业现状
-              摘要：描述当前市场数据
-           - [H2] 研究方法
-             摘要：说明实验设计与技术路线
-
-        注：基于原文来设计，不允许补充内容，不允许扩写内容
-        """;
+    private static final String OUTLINE_PROMPT_NAME = "outline_generator";
 
     private final TextChunkerService textChunkerService;
     private final LLMClientFactory llmClientFactory;
     private final LLMConfigService llmConfigService;
+    private final PromptLoaderService promptLoaderService;
 
     @Autowired
-    public OutlineGeneratorService(TextChunkerService textChunkerService, LLMClientFactory llmClientFactory, LLMConfigService llmConfigService) {
+    public OutlineGeneratorService(TextChunkerService textChunkerService,
+            LLMClientFactory llmClientFactory,
+            LLMConfigService llmConfigService,
+            PromptLoaderService promptLoaderService) {
         this.textChunkerService = textChunkerService;
         this.llmClientFactory = llmClientFactory;
         this.llmConfigService = llmConfigService;
+        this.promptLoaderService = promptLoaderService;
     }
 
     public Mono<String> generateOutline(String content) {
@@ -107,9 +76,15 @@ public class OutlineGeneratorService {
     }
 
     private Mono<String> generateOutlineForChunk(String chunk) {
-        log.debug("为切片生成大纲，切片长度: {} 字符", chunk.length());
+        log.debug("为切片生成大纲，切片长度：{} 字符", chunk.length());
+        String systemPrompt = promptLoaderService.getPrompt(OUTLINE_PROMPT_NAME);
+        if (systemPrompt == null) {
+            log.error("无法加载提示词：{}", OUTLINE_PROMPT_NAME);
+            return Mono.error(new RuntimeException("提示词加载失败"));
+        }
+
         LLMClient llmClient = llmClientFactory.getCurrentLLMClient();
-        return llmClient.chat(chunk, OUTLINE_SYSTEM_PROMPT);
+        return llmClient.chat(chunk, systemPrompt);
     }
 
     private String mergeAndDeduplicateOutlines(List<String> outlines) {
