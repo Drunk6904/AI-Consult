@@ -59,8 +59,9 @@ public class OutlineGeneratorService {
         AtomicInteger processedCount = new AtomicInteger(0);
         int totalCount = chunks.size();
 
+        // 使用 concatMap 保持顺序，同时控制并发度
         return Flux.fromIterable(chunks)
-                .flatMap(chunk -> {
+                .concatMap(chunk -> {
                     int current = processedCount.incrementAndGet();
                     Mono<String> result = generateOutlineForChunk(chunk);
                     if (progressCallback != null) {
@@ -69,7 +70,7 @@ public class OutlineGeneratorService {
                         });
                     }
                     return result;
-                }, parallelCount)
+                }, parallelCount) // 并发度参数
                 .collectList()
                 .map(this::mergeAndDeduplicateOutlines)
                 .doOnSuccess(outline -> log.info("文档大纲生成完成"));

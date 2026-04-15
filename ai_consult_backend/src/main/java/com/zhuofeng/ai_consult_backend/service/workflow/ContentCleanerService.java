@@ -65,8 +65,9 @@ public class ContentCleanerService {
         AtomicInteger processedCount = new AtomicInteger(0);
         int totalCount = chunks.size();
 
+        // 使用 concatMapInt 保持顺序，同时控制并发度
         return Flux.fromIterable(chunks)
-                .flatMap(chunk -> {
+                .concatMap(chunk -> {
                     int current = processedCount.incrementAndGet();
                     Mono<Map<String, Object>> result = cleanChunk(chunk, outline);
                     if (progressCallback != null) {
@@ -75,7 +76,7 @@ public class ContentCleanerService {
                         });
                     }
                     return result;
-                }, parallelCount)
+                }, parallelCount)  // 并发度参数
                 .collectList()
                 .map(this::mergeCleanedResults)
                 .doOnSuccess(result -> log.info("文档内容清洗完成"));
