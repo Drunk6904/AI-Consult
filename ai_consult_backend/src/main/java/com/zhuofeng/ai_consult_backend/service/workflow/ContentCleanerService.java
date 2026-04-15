@@ -106,17 +106,55 @@ public class ContentCleanerService {
 
     private Map<String, Object> parseCleaningResult(String cleanedContent) {
         try {
+            // 先提取 JSON 内容（处理 markdown 代码块）
+            String jsonContent = extractJsonFromMarkdown(cleanedContent);
+            
             Map<String, Object> result = objectMapper.readValue(
-                    cleanedContent, 
+                    jsonContent, 
                     new TypeReference<Map<String, Object>>() {}
             );
             return result;
         } catch (Exception e) {
-            log.error("解析清洗结果失败", e);
+            log.error("解析清洗结果失败，原始内容：{}", cleanedContent.substring(0, Math.min(200, cleanedContent.length())), e);
             Map<String, Object> fallbackResult = new HashMap<>();
             fallbackResult.put("raw_content", cleanedContent);
             return fallbackResult;
         }
+    }
+
+    /**
+     * 从 markdown 代码块中提取 JSON 内容
+     * 处理 ```json { ... } ``` 格式
+     */
+    private String extractJsonFromMarkdown(String content) {
+        if (content == null || content.isEmpty()) {
+            return content;
+        }
+        
+        // 尝试匹配 ```json 代码块
+        int jsonStart = content.indexOf("```json");
+        if (jsonStart == -1) {
+            // 如果没有 ```json，尝试匹配普通的 ```
+            jsonStart = content.indexOf("```");
+        }
+        
+        if (jsonStart != -1) {
+            // 找到代码块开始位置，跳过标记
+            int actualStart = content.indexOf("{", jsonStart);
+            if (actualStart != -1) {
+                // 找到对应的结束标记
+                int jsonEnd = content.lastIndexOf("```");
+                if (jsonEnd > actualStart) {
+                    return content.substring(actualStart, jsonEnd).trim();
+                } else {
+                    // 如果没有结束标记，返回从 { 开始的所有内容
+                    return content.substring(actualStart).trim();
+                }
+            }
+        }
+        
+        // 如果没有找到代码块标记，直接返回原内容（假设本身就是 JSON）
+        return content.trim();
     }
 
     private Map<String, Object> mergeCleanedResults(List<Map<String, Object>> results) {
