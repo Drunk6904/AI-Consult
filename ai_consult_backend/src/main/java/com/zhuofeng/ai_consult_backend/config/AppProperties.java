@@ -68,58 +68,58 @@ public class AppProperties {
      * Dify 平台配置类
      */
     public static class Dify {
-        
+
         /**
          * Dify API 基础 URL
          */
         @NotBlank(message = "DIFY_API_URL 不能为空")
         private String apiUrl;
-        
+
         /**
          * Workflow API Key
          */
         @NotBlank(message = "DIFY_WORKFLOW_API_KEY 不能为空")
         private String workflowApiKey;
-        
+
         /**
          * Chatflow API Key
          */
         @NotBlank(message = "DIFY_CHATFLOW_API_KEY 不能为空")
         private String chatflowApiKey;
-        
+
         /**
          * Dataset API Key
          */
         @NotBlank(message = "DIFY_DATASET_API_KEY 不能为空")
         private String datasetApiKey;
-        
+
         /**
          * 公开知识库 ID
          */
         @NotBlank(message = "DIFY_KNOWLEDGE_BASE_ID 不能为空")
         private String knowledgeBaseId;
-        
+
         /**
          * 私有知识库 ID
          */
         @NotBlank(message = "DIFY_KNOWLEDGE_PRIVATE_BASE_ID 不能为空")
         private String knowledgePrivateBaseId;
-        
+
         /**
          * 工作流 ID（可选）
          */
         private String workflowId;
-        
+
         /**
          * Webhook 正式 URL（可选）
          */
         private String webhookUrl;
-        
+
         /**
          * Webhook 调试 URL（可选）
          */
         private String webhookDebugUrl;
-        
+
         /**
          * 功能切换标志：workflow | chatflow
          */
@@ -211,13 +211,13 @@ public class AppProperties {
      * JWT 认证配置类
      */
     public static class Jwt {
-        
+
         /**
          * JWT 签名密钥（至少32个字符）
          */
         @NotBlank(message = "JWT_SECRET_KEY 不能为空")
         private String secretKey;
-        
+
         /**
          * Token 过期时间（毫秒）
          */
@@ -247,22 +247,22 @@ public class AppProperties {
      * 数据库配置类
      */
     public static class Database {
-        
+
         /**
          * 数据库连接 URL
          */
         private String url = "jdbc:h2:mem:testdb";
-        
+
         /**
          * 数据库驱动类名
          */
         private String driver = "org.h2.Driver";
-        
+
         /**
          * 数据库用户名
          */
         private String username = "sa";
-        
+
         /**
          * 数据库密码
          */
@@ -343,7 +343,7 @@ public class AppProperties {
 
         private String provider = "openai";
         private String ollamaBaseUrl = "http://localhost:11434";
-        private String ollamaModel = "qwen3.5:0.8b";
+        private String ollamaModel = "gemma4:e2b";
         private String openaiApiKey = "";
         private String openaiBaseUrl = "https://api.openai.com/v1";
         private String openaiModel = "gpt-3.5-turbo";

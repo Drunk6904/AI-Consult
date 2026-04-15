@@ -176,7 +176,7 @@
             <el-form-item label="Ollama 模型">
               <el-input
                 v-model="llmConfig.ollamaModel"
-                placeholder="qwen3.5:0.8b76"
+                placeholder="gemma4:e2b76"
                 clearable
               />
             </el-form-item>
