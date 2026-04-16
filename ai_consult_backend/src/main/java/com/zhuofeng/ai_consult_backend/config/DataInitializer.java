@@ -8,9 +8,11 @@ import com.zhuofeng.ai_consult_backend.repository.PermissionRepository;
 import com.zhuofeng.ai_consult_backend.repository.RoleRepository;
 import com.zhuofeng.ai_consult_backend.repository.SystemConfigRepository;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Arrays;
@@ -18,14 +20,26 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Configuration
 public class DataInitializer {
 
     @Bean
-    CommandLineRunner initDatabase(RoleRepository roleRepository, PermissionRepository permissionRepository, 
-                                   UserRepository userRepository, PasswordEncoder passwordEncoder,
-                                   SystemConfigRepository systemConfigRepository, AppProperties appProperties) {
+    CommandLineRunner initDatabase(JdbcTemplate jdbcTemplate, RoleRepository roleRepository, 
+                                   PermissionRepository permissionRepository, UserRepository userRepository, 
+                                   PasswordEncoder passwordEncoder, SystemConfigRepository systemConfigRepository, 
+                                   AppProperties appProperties) {
         return args -> {
+            // 检查是否已有表结构（通过检查 users 表是否存在）
+            boolean hasTables = checkTablesExist(jdbcTemplate);
+            
+            if (hasTables) {
+                log.info("检测到数据库表已存在，跳过自动初始化。如需重置数据库，请在管理端操作。");
+                return;
+            }
+            
+            log.info("首次运行：数据库表不存在，开始初始化基础数据...");
+            
             // 初始化角色和权限数据
             List<Permission> permissions = initPermissions(permissionRepository);
             initRoles(roleRepository, permissionRepository, permissions);
@@ -33,7 +47,26 @@ public class DataInitializer {
 
             // 初始化系统配置
             initSystemConfig(systemConfigRepository, appProperties);
+            
+            log.info("数据库初始化完成！默认管理员账户：admin / admin");
         };
+    }
+    
+    /**
+     * 检查数据库表是否已存在
+     * @param jdbcTemplate JDBC 模板
+     * @return 表是否存在
+     */
+    private boolean checkTablesExist(JdbcTemplate jdbcTemplate) {
+        try {
+            // 尝试查询 users 表，如果表不存在会抛出异常
+            Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM users", Integer.class);
+            return count != null && count >= 0;
+        } catch (Exception e) {
+            // 表不存在或其他错误
+            log.debug("检查表结构时发生异常，视为表不存在：{}", e.getMessage());
+            return false;
+        }
     }
 
     private List<Permission> initPermissions(PermissionRepository permissionRepository) {

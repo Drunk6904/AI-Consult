@@ -141,17 +141,70 @@
         </div>
       </el-tab-pane>
       
-      <el-tab-pane label="LLM配置" name="llm">
+      <el-tab-pane label="LLM 配置" name="llm">
         <div class="config-section">
           <el-form :model="llmConfig" label-width="200px" size="large">
-            <el-divider content-position="left">LLM提供者</el-divider>
+            <el-divider content-position="left">LLM 提供者</el-divider>
             
-            <el-form-item label="LLM提供者">
-              <el-select v-model="llmConfig.llmProvider" placeholder="请选择LLM提供者">
-                <el-option label="OpenAI兼容API" value="openai" />
+            <el-form-item label="LLM 提供者">
+              <el-select v-model="llmConfig.llmProvider" placeholder="请选择 LLM 提供者">
+                <el-option label="OpenAI 兼容 API" value="openai" />
                 <el-option label="Ollama" value="ollama" />
               </el-select>
             </el-form-item>
+          </el-form>
+        </div>
+      </el-tab-pane>
+      
+      <el-tab-pane label="系统维护" name="maintenance">
+        <div class="config-section">
+          <el-alert
+            title="危险操作警告"
+            type="warning"
+            :closable="false"
+            show-icon
+            style="margin-bottom: 20px;"
+          >
+            <template #title>
+              <div>
+                <strong>⚠️ 以下操作具有危险性，请谨慎使用！</strong>
+                <p style="margin: 8px 0 0 0; font-size: 13px;">
+                  重置数据库将删除所有数据（用户、角色、权限、聊天记录、知识库等），并且不可恢复。
+                </p>
+              </div>
+            </template>
+          </el-alert>
+          
+          <el-card class="danger-card">
+            <template #header>
+              <div class="card-header">
+                <span>🗄️ 数据库重置</span>
+              </div>
+            </template>
+            
+            <div class="danger-content">
+              <p><strong>当前数据库状态：</strong></p>
+              <ul>
+                <li>用户数量：{{ dbStatus.userCount }} 人</li>
+                <li>表结构：{{ dbStatus.tablesExist ? '已存在' : '不存在' }}</li>
+              </ul>
+              
+              <el-button
+                type="danger"
+                size="large"
+                @click="confirmResetDatabase"
+                :loading="resettingDatabase"
+              >
+                🗑️ 重置数据库
+              </el-button>
+              
+              <div class="form-tip" style="margin-top: 16px;">
+                ⚠️ 此操作将删除所有数据并重新初始化，仅建议在测试环境使用
+              </div>
+            </div>
+          </el-card>
+        </div>
+      </el-tab-pane>
             
             <el-divider content-position="left">Ollama配置</el-divider>
             
@@ -285,6 +338,14 @@ const testing = ref(false)
 const resetting = ref(false)
 const clientResetting = ref(false)
 const llmResetting = ref(false)
+const resettingDatabase = ref(false)
+const showResetDialog = ref(false)
+
+const dbStatus = ref({
+  tablesExist: false,
+  userCount: 0,
+  message: ''
+})
 
 const difyConfig = reactive({})
 const clientConfig = reactive({})
@@ -472,20 +533,82 @@ const resetLLMConfig = async () => {
   try {
     const result = await documentProcessApi.resetLLMConfigToDefaults()
     if (result && result.code === 200) {
-      ElMessage.success('LLM配置已恢复到默认值')
+      ElMessage.success('LLM 配置已恢复到默认值')
       await loadLLMConfig()
     }
   } catch (error) {
-    console.error('恢复LLM配置失败:', error)
-    ElMessage.error('恢复LLM配置失败')
+    console.error('恢复 LLM 配置失败:', error)
+    ElMessage.error('恢复 LLM 配置失败')
   } finally {
     llmResetting.value = false
   }
 }
 
+/**
+ * 加载数据库状态
+ */
+const loadDatabaseStatus = async () => {
+  try {
+    const result = await systemConfigApi.getDatabaseStatus()
+    if (result && result.code === 200 && result.data) {
+      dbStatus.value = result.data
+    }
+  } catch (error) {
+    console.error('加载数据库状态失败:', error)
+  }
+}
+
+/**
+ * 重置数据库（危险操作）
+ */
+const resetDatabase = async () => {
+  resettingDatabase.value = true
+  try {
+    // 调用后端 API，传入确认令牌
+    const result = await systemConfigApi.resetDatabase({
+      operator: 'admin', // 实际操作人可以从用户信息中获取
+      confirmToken: 'CONFIRM_RESET'
+    })
+    
+    if (result && result.code === 200) {
+      ElMessage.success('数据库重置成功！请使用默认账户登录：admin / admin')
+      showResetDialog.value = false
+      await loadDatabaseStatus()
+    }
+  } catch (error) {
+    console.error('数据库重置失败:', error)
+    ElMessage.error('数据库重置失败：' + (error.response?.data?.message || error.message))
+  } finally {
+    resettingDatabase.value = false
+  }
+}
+
+/**
+ * 确认重置数据库
+ */
+const confirmResetDatabase = () => {
+  // 显示确认对话框
+  ElMessageBox.confirm(
+    '此操作将删除所有数据并重新初始化数据库，确定要继续吗？\n\n警告：此操作不可恢复！',
+    '⚠️ 危险操作确认',
+    {
+      confirmButtonText: '确定重置',
+      cancelButtonText: '取消',
+      type: 'error',
+      distinguishCancelAndClose: true,
+      callback: async (action) => {
+        if (action === 'confirm') {
+          await resetDatabase()
+        }
+      }
+    }
+  )
+}
+
 onMounted(() => {
   loadConfig()
   loadLLMConfig()
+  loadDatabaseStatus()
 })
 </script>
 

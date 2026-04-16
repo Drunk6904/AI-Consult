@@ -52,5 +52,21 @@ export const systemConfigApi = {
   async resetClientConfigToDefaults() {
     const response = await apiClient.post('/config/reset')
     return response.data
+  },
+  
+  /**
+   * 获取数据库状态
+   */
+  async getDatabaseStatus() {
+    const response = await apiClient.get('/status')
+    return response.data
+  },
+  
+  /**
+   * 重置数据库（危险操作）
+   */
+  async resetDatabase(data) {
+    const response = await apiClient.post('/reset-database', data)
+    return response.data
   }
 }

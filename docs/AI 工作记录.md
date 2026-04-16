@@ -1,5 +1,318 @@
 # AI 工作记录
 
+## 2026-04-16 第 14 天：数据库初始化逻辑优化
+
+### 任务 1: 调整数据库初始化逻辑
+
+#### 工作目标
+修改数据库初始化逻辑，使其仅在两种情况下执行：
+1. **首次运行**（数据库表不存在时自动初始化）
+2. **管理端点击"重置数据库"按钮**（需要确认的危险操作）
+
+#### 问题分析
+
+**当前问题**：
+- DataInitializer 每次启动都会执行初始化逻辑
+- 没有区分首次运行和后续启动
+- 缺少手动重置数据库的接口
+
+**需求**：
+- 首次运行时自动检测并初始化
+- 后续启动时跳过初始化
+- 提供管理端手动重置功能（需要权限验证和确认）
+
+#### 完成内容
+
+**1. 修改 DataInitializer.java**
+
+文件：`DataInitializer.java`
+
+主要改动：
+- 添加 `checkTablesExist()` 方法，通过查询 users 表判断表是否存在
+- 在初始化前检查表结构，如果已存在则跳过初始化
+- 添加日志记录，明确提示初始化状态
+
+```java
+@Bean
+CommandLineRunner initDatabase(JdbcTemplate jdbcTemplate, ...) {
+    return args -> {
+        // 检查是否已有表结构
+        boolean hasTables = checkTablesExist(jdbcTemplate);
+        
+        if (hasTables) {
+            log.info("检测到数据库表已存在，跳过自动初始化。如需重置数据库，请在管理端操作。");
+            return;
+        }
+        
+        log.info("首次运行：数据库表不存在，开始初始化基础数据...");
+        
+        // 初始化角色和权限数据
+        List<Permission> permissions = initPermissions(permissionRepository);
+        initRoles(roleRepository, permissionRepository, permissions);
+        initAdminUser(userRepository, roleRepository, passwordEncoder);
+
+        // 初始化系统配置
+        initSystemConfig(systemConfigRepository, appProperties);
+        
+        log.info("数据库初始化完成！默认管理员账户：admin / admin");
+    };
+}
+
+private boolean checkTablesExist(JdbcTemplate jdbcTemplate) {
+    try {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM users", Integer.class);
+        return count != null && count >= 0;
+    } catch (Exception e) {
+        log.debug("检查表结构时发生异常，视为表不存在：{}", e.getMessage());
+        return false;
+    }
+}
+```
+
+**2. 创建 DatabaseResetService.java**
+
+文件：`DatabaseResetService.java`
+
+功能：提供数据库重置服务（危险操作）
+
+主要方法：
+- `resetDatabase()`: 重置数据库（删除所有数据并重新初始化）
+- `deleteAllData()`: 按外键约束顺序删除所有表数据
+- `initializeData()`: 重新初始化基础数据
+- `initPermissions()`: 初始化权限数据
+- `initRoles()`: 初始化角色数据
+- `assignPermissionsToRoles()`: 为角色分配权限
+- `initAdminUser()`: 创建默认管理员账户
+- `initSystemConfig()`: 初始化系统配置
+
+```java
+@Service
+public class DatabaseResetService {
+    @Transactional
+    public void resetDatabase() {
+        log.warn("⚠️  开始执行数据库重置操作...");
+        
+        try {
+            // 禁用外键约束检查
+            jdbcTemplate.execute("SET CONSTRAINTS ALL DEFERRED");
+            
+            // 删除所有表的数据（按顺序）
+            deleteAllData();
+            
+            // 重新启用外键约束
+            jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            
+            // 重新初始化基础数据
+            initializeData();
+            
+            log.info("✅ 数据库重置完成！");
+        } catch (Exception e) {
+            log.error("❌ 数据库重置失败：{}", e.getMessage(), e);
+            throw new RuntimeException("数据库重置失败：" + e.getMessage(), e);
+        }
+    }
+}
+```
+
+**3. 创建 SystemAdminController.java**
+
+文件：`SystemAdminController.java`
+
+功能：提供系统管理接口（需要 SUPER_ADMIN 权限）
+
+接口：
+- `POST /api/admin/system/reset-database`: 重置数据库
+  - 请求体：`{operator: String, confirmToken: "CONFIRM_RESET"}`
+  - 权限：SUPER_ADMIN
+  - 安全：需要确认令牌验证
+  
+- `GET /api/admin/system/status`: 获取数据库状态
+  - 返回：表是否存在、用户数量等
+  - 权限：SUPER_ADMIN 或 ADMIN
+
+```java
+@RestController
+@RequestMapping("/api/admin/system")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
+public class SystemAdminController {
+    
+    @PostMapping("/reset-database")
+    public ApiResponse<Void> resetDatabase(@RequestBody ResetDatabaseRequest request) {
+        // 验证确认令牌
+        if (!"CONFIRM_RESET".equals(request.getConfirmToken())) {
+            return ApiResponse.badRequest("请提供确认令牌：CONFIRM_RESET");
+        }
+        
+        databaseResetService.resetDatabase();
+        return ApiResponse.success(null);
+    }
+    
+    @GetMapping("/status")
+    public ApiResponse<DatabaseStatus> getDatabaseStatus() {
+        DatabaseStatus status = new DatabaseStatus();
+        status.setTablesExist(checkTablesExist());
+        status.setUserCount(getUserCount());
+        return ApiResponse.success(status);
+    }
+}
+```
+
+**4. 更新前端管理端 Settings.vue**
+
+文件：`ai_consult_frontend/apps/admin/src/views/Settings.vue`
+
+改动：
+- 添加"系统维护"Tab 页
+- 显示数据库状态（用户数量、表结构）
+- 添加"重置数据库"按钮（危险操作）
+- 实现确认对话框（ElMessageBox.confirm）
+- 添加警告提示
+
+```vue
+<el-tab-pane label="系统维护" name="maintenance">
+  <el-alert title="危险操作警告" type="warning" :closable="false" show-icon>
+    <template #title>
+      <div>
+        <strong>⚠️ 以下操作具有危险性，请谨慎使用！</strong>
+        <p>重置数据库将删除所有数据（用户、角色、权限、聊天记录、知识库等），并且不可恢复。</p>
+      </div>
+    </template>
+  </el-alert>
+  
+  <el-card class="danger-card">
+    <div class="danger-content">
+      <p><strong>当前数据库状态：</strong></p>
+      <ul>
+        <li>用户数量：{{ dbStatus.userCount }} 人</li>
+        <li>表结构：{{ dbStatus.tablesExist ? '已存在' : '不存在' }}</li>
+      </ul>
+      
+      <el-button type="danger" size="large" @click="confirmResetDatabase">
+        🗑️ 重置数据库
+      </el-button>
+    </div>
+  </el-card>
+</el-tab-pane>
+```
+
+**5. 更新 systemConfig.js API 服务**
+
+文件：`ai_consult_frontend/apps/admin/src/services/systemConfig.js`
+
+添加方法：
+- `getDatabaseStatus()`: 获取数据库状态
+- `resetDatabase(data)`: 重置数据库
+
+```javascript
+export const systemConfigApi = {
+  async getDatabaseStatus() {
+    const response = await apiClient.get('/status')
+    return response.data
+  },
+  
+  async resetDatabase(data) {
+    const response = await apiClient.post('/reset-database', data)
+    return response.data
+  }
+}
+```
+
+#### 安全机制
+
+**1. 权限控制**
+- 后端接口使用 `@PreAuthorize("hasRole('SUPER_ADMIN')")` 限制权限
+- 仅超级管理员可以执行重置操作
+
+**2. 确认令牌**
+- 前端必须传入 `confirmToken: "CONFIRM_RESET"`
+- 后端验证令牌，防止误操作
+
+**3. 前端确认对话框**
+- 使用 Element Plus 的 ElMessageBox.confirm
+- 显示明确的警告信息
+- 需要用户二次确认
+
+**4. 日志记录**
+- 所有操作都有详细的日志记录
+- 包括操作人、时间、结果等
+
+#### 工作流程
+
+**首次运行流程**：
+```
+1. 应用启动
+2. DataInitializer 检查表是否存在
+3. 表不存在 → 执行初始化
+4. 创建权限、角色、管理员账户、系统配置
+5. 初始化完成
+```
+
+**后续启动流程**：
+```
+1. 应用启动
+2. DataInitializer 检查表是否存在
+3. 表已存在 → 跳过初始化
+4. 显示日志提示
+```
+
+**手动重置流程**：
+```
+1. 管理员登录管理端
+2. 进入"系统配置" → "系统维护"Tab
+3. 查看数据库状态
+4. 点击"重置数据库"按钮
+5. 弹出确认对话框（警告 + 二次确认）
+6. 确认后调用后端 API
+7. 后端验证权限和确认令牌
+8. 执行重置操作
+9. 返回结果并提示
+```
+
+#### 相关文件
+
+**新建文件**：
+1. `DatabaseResetService.java` - 数据库重置服务
+2. `SystemAdminController.java` - 系统管理控制器
+
+**修改文件**：
+1. `DataInitializer.java` - 添加表检测逻辑
+2. `Settings.vue` - 添加系统维护页面
+3. `systemConfig.js` - 添加 API 方法
+4. `TODO.md` - 添加任务记录
+5. `AI 工作记录.md` - 记录本次修改
+
+#### 验证结果
+
+**1. 编译验证**
+```bash
+cd ai_consult_backend
+mvn clean compile -DskipTests
+# BUILD SUCCESS
+```
+
+**2. 功能验证**
+- [ ] 首次启动：自动初始化数据库
+- [ ] 后续启动：跳过初始化
+- [ ] 管理端：显示数据库状态
+- [ ] 重置功能：需要 SUPER_ADMIN 权限
+- [ ] 安全确认：令牌验证 + 对话框确认
+
+#### 注意事项
+
+**⚠️ 危险操作警告**：
+1. 重置数据库会删除所有数据，包括：
+   - 用户账户
+   - 角色权限
+   - 聊天记录
+   - 知识库文档
+   - 系统配置
+2. 仅建议在测试环境使用
+3. 生产环境使用前必须备份数据
+4. 默认管理员账户：`admin / admin`
+
+---
+
 ## 2026-04-16 第 13 天：文档处理工作流 TXT 转换修复
 
 ### 任务 1: 修复文档处理工作流 - JSON 转 TXT 功能
