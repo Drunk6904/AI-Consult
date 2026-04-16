@@ -1,5 +1,174 @@
 # AI 工作记录
 
+## 2026-04-16 第 13 天：文档处理工作流 TXT 转换修复
+
+### 任务 1: 修复文档处理工作流 - JSON 转 TXT 功能
+
+#### 工作目标
+修复文档处理工作流在生成 JSON 后停止的问题，确保 JSON 内容能够自动转换为带分隔符的 TXT 格式，以便上传到 Dify 知识库。
+
+#### 问题分析
+
+**1. 工作流中断问题**
+- 用户反馈："没转化为 txt，转化到 json 就停止了"
+- 检查 `DocumentCleanupWorkflowService.startCleanupWorkflow()` 方法
+- 发现工作流在保存清洗后的 JSON 后就直接标记为完成（80% 进度）
+- TXT 转换逻辑只存在于 `uploadToDify()` 方法中，不在主工作流中
+
+**2. 代码结构问题**
+文件：`DocumentCleanupWorkflowService.java`
+
+问题代码（第 94-108 行）：
+```java
+// 工作流在保存 JSON 后就结束了
+.flatMap(cleanedContent -> Mono.fromCallable(() -> {
+    updateTaskStatus(taskId, "saving_cleaned", 80, "内容已清洗");
+    return saveCleanedContent(taskId, cleanedContent);
+}).subscribeOn(Schedulers.boundedElastic())
+    .flatMap(cleanedPath -> {
+        updateTaskStatus(taskId, "completed", 100, "处理完成");
+        return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
+                cleanedPath, originalFileName);
+    }));
+```
+
+**3. 缺失的步骤**
+- 工作流缺少 JSON → TXT 转换步骤
+- `JsonToTextChunkerService` 已注入但未在工作流中使用
+- TXT 文件路径未保存到任务结果中
+
+#### 完成内容
+
+**1. 修改工作流编排**
+文件：`DocumentCleanupWorkflowService.java`
+
+修改内容：
+- 在保存 JSON 后添加 TXT 转换步骤
+- 更新任务状态为 "converting_txt"，进度 85%
+- 调用 `jsonToTextChunkerService.convertJsonToTxt()` 进行转换
+- 将 TXT 文件路径保存到任务结果中
+
+代码变更：
+```java
+// 在保存 JSON 后，添加 TXT 转换步骤
+.flatMap(cleanedPath -> {
+    // 将 JSON 转换为 TXT 格式（带分隔符）
+    updateTaskStatus(taskId, "converting_txt", 85, "正在转换为 TXT 格式");
+    return Mono.fromCallable(() -> {
+        try {
+            File cleanedFile = new File(cleanedPath);
+            String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
+            log.info("JSON 已转换为 TXT: {}", txtFilePath);
+            // 返回包含 cleanedPath 和 txtPath 的数组
+            return new String[]{cleanedPath, txtFilePath};
+        } catch (Exception e) {
+            log.error("转换 TXT 失败", e);
+            throw new RuntimeException("转换 TXT 失败", e);
+        }
+    }).subscribeOn(Schedulers.boundedElastic());
+})
+.flatMap(paths -> {
+    String cleanedPath = paths[0];
+    String txtPath = paths[1];
+    updateTaskStatus(taskId, "completed", 100, "处理完成");
+    return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
+            cleanedPath, txtPath, originalFileName);
+});
+```
+
+**2. 更新 saveTaskResult 方法签名**
+
+修改前：
+```java
+private Mono<String> saveTaskResult(String taskId, String rawMarkdownPath, 
+    String outlinePath, String cleanedPath, String originalFileName)
+```
+
+修改后：
+```java
+private Mono<String> saveTaskResult(String taskId, String rawMarkdownPath, 
+    String outlinePath, String cleanedPath, String txtPath, String originalFileName)
+```
+
+并添加 TXT 文件路径到结果数据：
+```java
+resultData.put("txtFilePath", txtPath);
+```
+
+**3. 分隔符配置**
+
+确认分隔符配置正确（已在之前实现）：
+- 父块分隔符：`&&&&`（分隔不同 segment）
+- 子块分隔符：`###`（分隔 text 和 tags）
+- 配置文件：`application.properties`
+```properties
+dify.chunking.parent_delimiter=&&&&
+dify.chunking.child_delimiter=###
+```
+
+**4. 输出格式**
+
+TXT 文件格式示例：
+```
+[文本内容]###
+[tag1]### [tag2]### [tag3]###
+&&&&
+```
+
+#### 验证结果
+
+**1. 编译验证**
+```bash
+cd ai_consult_backend
+mvn clean compile -DskipTests
+# BUILD SUCCESS
+```
+
+**2. 服务启动验证**
+- 后端服务成功启动在端口 8080
+- 日志显示：`Started AiConsultBackendApplication in 5.892 seconds`
+
+**3. 工作流进度更新**
+- 50%: cleaning_content - 正在清洗内容
+- 80%: saving_cleaned - 内容已清洗
+- **85%: converting_txt - 正在转换为 TXT 格式** (新增)
+- 100%: completed - 处理完成
+
+#### 相关文件
+
+**修改的文件**：
+1. `DocumentCleanupWorkflowService.java` - 工作流编排服务
+   - 添加 TXT 转换步骤
+   - 更新 saveTaskResult 方法签名
+   
+**已存在未修改的文件**：
+1. `JsonToTextChunkerService.java` - JSON 转 TXT 服务（已实现）
+2. `application.properties` - 分隔符配置（已配置）
+3. `ContentCleanerService.java` - 内容清洗服务（已修复 JSON 解析）
+
+#### 技术要点
+
+**1. Reactor 响应式编程**
+- 使用 `flatMap` 串联异步操作
+- 通过返回数组 `String[]` 在链中传递多个值
+- 使用 `Schedulers.boundedElastic()` 执行文件 I/O 操作
+
+**2. 变量作用域处理**
+- 在嵌套的 lambda 表达式中，外部变量可能不可见
+- 解决方案：返回包含所有需要值的数组或对象
+
+**3. 错误处理**
+- 在 `Mono.fromCallable()` 中捕获异常
+- 抛出 `RuntimeException` 以便工作流能捕获并记录错误
+
+#### 下一步计划
+
+1. 测试完整工作流：上传文档 → Markdown 转换 → 大纲生成 → 内容清洗 → TXT 转换 → Dify 上传
+2. 验证 TXT 文件格式是否正确（分隔符、标签等）
+3. 验证 Dify 上传功能是否正常
+
+---
+
 ## 2026-04-04 第 11 天：转接人工客服流程修复
 
 ### 任务 1: 修复转接人工客服流程和 WebSocket 通知频道

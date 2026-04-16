@@ -93,7 +93,8 @@ public class DocumentCleanupWorkflowService {
                                     updateTaskStatus(taskId, "cleaning_content", 50, null);
                                     return contentCleanerService.cleanContent(markdown, outline, progress -> {
                                         int overallProgress = 50 + (int) (progress.getPercentage() * 0.3);
-                                        String message = String.format("正在清洗内容 (%d/%d)", progress.getCurrent(), progress.getTotal());
+                                        String message = String.format("正在清洗内容 (%d/%d)", progress.getCurrent(),
+                                                progress.getTotal());
                                         updateTaskStatus(taskId, "cleaning_content", overallProgress, message);
                                     })
                                             .flatMap(cleanedContent -> Mono.fromCallable(() -> {
@@ -101,9 +102,28 @@ public class DocumentCleanupWorkflowService {
                                                 return saveCleanedContent(taskId, cleanedContent);
                                             }).subscribeOn(Schedulers.boundedElastic())
                                                     .flatMap(cleanedPath -> {
+                                                        // 将 JSON 转换为 TXT 格式（带分隔符）
+                                                        updateTaskStatus(taskId, "converting_txt", 85, "正在转换为 TXT 格式");
+                                                        return Mono.fromCallable(() -> {
+                                                            try {
+                                                                File cleanedFile = new File(cleanedPath);
+                                                                String txtFilePath = jsonToTextChunkerService
+                                                                        .convertJsonToTxt(cleanedFile);
+                                                                log.info("JSON 已转换为 TXT: {}", txtFilePath);
+                                                                // 返回包含 cleanedPath 和 txtPath 的数组
+                                                                return new String[] { cleanedPath, txtFilePath };
+                                                            } catch (Exception e) {
+                                                                log.error("转换 TXT 失败", e);
+                                                                throw new RuntimeException("转换 TXT 失败", e);
+                                                            }
+                                                        }).subscribeOn(Schedulers.boundedElastic());
+                                                    })
+                                                    .flatMap(paths -> {
+                                                        String cleanedPath = paths[0];
+                                                        String txtPath = paths[1];
                                                         updateTaskStatus(taskId, "completed", 100, "处理完成");
                                                         return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
-                                                                cleanedPath, originalFileName);
+                                                                cleanedPath, txtPath, originalFileName);
                                                     }));
                                 }));
             } catch (Exception e) {
@@ -197,19 +217,20 @@ public class DocumentCleanupWorkflowService {
     }
 
     private Mono<String> saveTaskResult(String taskId, String rawMarkdownPath, String outlinePath, String cleanedPath,
-            String originalFileName) {
+            String txtPath, String originalFileName) {
         return Mono.fromCallable(() -> {
             Map<String, Object> resultData = new HashMap<>();
             resultData.put("rawMarkdownPath", rawMarkdownPath);
             resultData.put("outlinePath", outlinePath);
             resultData.put("cleanedContentPath", cleanedPath);
+            resultData.put("txtFilePath", txtPath);
 
             DocumentProcessTask task = taskRepository.findByTaskId(taskId)
                     .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
 
             task.setResultData(objectMapper.writeValueAsString(resultData));
             taskRepository.save(task);
-            log.info("任务结果已保存，任务ID: {}", taskId);
+            log.info("任务结果已保存，任务 ID: {}, TXT 文件路径：{}", taskId, txtPath);
             return taskId;
         }).subscribeOn(Schedulers.boundedElastic());
     }
