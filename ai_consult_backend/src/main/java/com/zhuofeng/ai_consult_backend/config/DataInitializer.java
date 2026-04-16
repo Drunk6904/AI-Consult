@@ -25,21 +25,47 @@ import java.util.Map;
 public class DataInitializer {
 
     @Bean
-    CommandLineRunner initDatabase(JdbcTemplate jdbcTemplate, RoleRepository roleRepository, 
-                                   PermissionRepository permissionRepository, UserRepository userRepository, 
-                                   PasswordEncoder passwordEncoder, SystemConfigRepository systemConfigRepository, 
-                                   AppProperties appProperties) {
+    CommandLineRunner initDatabase(JdbcTemplate jdbcTemplate, RoleRepository roleRepository,
+            PermissionRepository permissionRepository, UserRepository userRepository,
+            PasswordEncoder passwordEncoder, SystemConfigRepository systemConfigRepository,
+            AppProperties appProperties) {
         return args -> {
             // 检查是否已有表结构（通过检查 users 表是否存在）
             boolean hasTables = checkTablesExist(jdbcTemplate);
-            
+
             if (hasTables) {
-                log.info("检测到数据库表已存在，跳过自动初始化。如需重置数据库，请在管理端操作。");
+                // 检查是否有用户数据
+                long userCount = userRepository.count();
+                if (userCount == 0) {
+                    log.warn("检测到表已存在但没有用户数据，开始重新初始化...");
+
+                    // 检查是否有权限和角色数据
+                    long permissionCount = permissionRepository.count();
+                    long roleCount = roleRepository.count();
+
+                    List<Permission> permissions;
+                    if (permissionCount == 0) {
+                        permissions = initPermissions(permissionRepository);
+                    } else {
+                        permissions = permissionRepository.findAll();
+                    }
+
+                    if (roleCount == 0) {
+                        initRoles(roleRepository, permissionRepository, permissions);
+                    }
+
+                    initAdminUser(userRepository, roleRepository, passwordEncoder);
+                    initSystemConfig(systemConfigRepository, appProperties);
+
+                    log.info("数据重新初始化完成！默认管理员账户：admin / admin");
+                } else {
+                    log.info("检测到数据库表已存在且有用户数据（{}个用户），跳过自动初始化。", userCount);
+                }
                 return;
             }
-            
+
             log.info("首次运行：数据库表不存在，开始初始化基础数据...");
-            
+
             // 初始化角色和权限数据
             List<Permission> permissions = initPermissions(permissionRepository);
             initRoles(roleRepository, permissionRepository, permissions);
@@ -47,13 +73,14 @@ public class DataInitializer {
 
             // 初始化系统配置
             initSystemConfig(systemConfigRepository, appProperties);
-            
+
             log.info("数据库初始化完成！默认管理员账户：admin / admin");
         };
     }
-    
+
     /**
      * 检查数据库表是否已存在
+     * 
      * @param jdbcTemplate JDBC 模板
      * @return 表是否存在
      */
@@ -71,16 +98,20 @@ public class DataInitializer {
 
     private List<Permission> initPermissions(PermissionRepository permissionRepository) {
         // 知识库管理权限
-        Permission knowledgeManage = createPermission("知识库管理", "knowledge:manage", "MENU", 0L, "/knowledge", "folder", 1);
-        Permission knowledgeRead = createPermission("查看知识库", "knowledge:read", "BUTTON", knowledgeManage.getId(), null, null, 1);
-        Permission knowledgeUpload = createPermission("上传文档", "knowledge:upload", "BUTTON", knowledgeManage.getId(), null, null, 2);
-        Permission knowledgeDelete = createPermission("删除文档", "knowledge:delete", "BUTTON", knowledgeManage.getId(), null, null, 3);
-        
+        Permission knowledgeManage = createPermission("知识库管理", "knowledge:manage", "MENU", 0L, "/knowledge", "folder",
+                1);
+        Permission knowledgeRead = createPermission("查看知识库", "knowledge:read", "BUTTON", knowledgeManage.getId(), null,
+                null, 1);
+        Permission knowledgeUpload = createPermission("上传文档", "knowledge:upload", "BUTTON", knowledgeManage.getId(),
+                null, null, 2);
+        Permission knowledgeDelete = createPermission("删除文档", "knowledge:delete", "BUTTON", knowledgeManage.getId(),
+                null, null, 3);
+
         // 聊天功能权限
         Permission chatSend = createPermission("发送消息", "chat:send", "BUTTON", 0L, null, "chat", 2);
         Permission chatHistory = createPermission("查看历史", "chat:history", "BUTTON", 0L, null, "history", 3);
         Permission chatManage = createPermission("管理会话", "chat:manage", "BUTTON", 0L, null, "settings", 4);
-        
+
         // 用户管理权限
         Permission userManage = createPermission("用户管理", "user:manage", "MENU", 0L, "/users", "users", 5);
         Permission userRead = createPermission("查看用户", "user:read", "BUTTON", userManage.getId(), null, null, 1);
@@ -88,32 +119,33 @@ public class DataInitializer {
         Permission userUpdate = createPermission("更新用户", "user:update", "BUTTON", userManage.getId(), null, null, 3);
         Permission userDelete = createPermission("删除用户", "user:delete", "BUTTON", userManage.getId(), null, null, 4);
         Permission userRole = createPermission("分配角色", "user:role", "BUTTON", userManage.getId(), null, null, 5);
-        
+
         // 角色管理权限
         Permission roleManage = createPermission("角色管理", "role:manage", "MENU", 0L, "/roles", "shield", 6);
         Permission roleRead = createPermission("查看角色", "role:read", "BUTTON", roleManage.getId(), null, null, 1);
         Permission roleCreate = createPermission("创建角色", "role:create", "BUTTON", roleManage.getId(), null, null, 2);
         Permission roleUpdate = createPermission("更新角色", "role:update", "BUTTON", roleManage.getId(), null, null, 3);
         Permission roleDelete = createPermission("删除角色", "role:delete", "BUTTON", roleManage.getId(), null, null, 4);
-        Permission rolePermission = createPermission("分配权限", "role:permission", "BUTTON", roleManage.getId(), null, null, 5);
-        
+        Permission rolePermission = createPermission("分配权限", "role:permission", "BUTTON", roleManage.getId(), null,
+                null, 5);
+
         List<Permission> allPermissions = Arrays.asList(
-            knowledgeManage, knowledgeRead, knowledgeUpload, knowledgeDelete,
-            chatSend, chatHistory, chatManage,
-            userManage, userRead, userCreate, userUpdate, userDelete, userRole,
-            roleManage, roleRead, roleCreate, roleUpdate, roleDelete, rolePermission
-        );
-        
+                knowledgeManage, knowledgeRead, knowledgeUpload, knowledgeDelete,
+                chatSend, chatHistory, chatManage,
+                userManage, userRead, userCreate, userUpdate, userDelete, userRole,
+                roleManage, roleRead, roleCreate, roleUpdate, roleDelete, rolePermission);
+
         for (Permission permission : allPermissions) {
             if (!permissionRepository.existsByPermissionCode(permission.getPermissionCode())) {
                 permissionRepository.save(permission);
             }
         }
-        
+
         return permissionRepository.findAll();
     }
 
-    private Permission createPermission(String name, String code, String type, Long parentId, String path, String icon, int sort) {
+    private Permission createPermission(String name, String code, String type, Long parentId, String path, String icon,
+            int sort) {
         Permission permission = new Permission();
         permission.setPermissionName(name);
         permission.setPermissionCode(code);
@@ -126,7 +158,8 @@ public class DataInitializer {
         return permission;
     }
 
-    private void initRoles(RoleRepository roleRepository, PermissionRepository permissionRepository, List<Permission> allPermissions) {
+    private void initRoles(RoleRepository roleRepository, PermissionRepository permissionRepository,
+            List<Permission> allPermissions) {
         if (!roleRepository.existsByRoleCode("SUPER_ADMIN")) {
             Role superAdmin = new Role();
             superAdmin.setRoleName("超级管理员");
@@ -162,7 +195,7 @@ public class DataInitializer {
             java.util.Set<Permission> userPermissions = new java.util.HashSet<>();
             for (Permission p : allPermissions) {
                 if (p.getPermissionCode().startsWith("chat:") ||
-                    p.getPermissionCode().startsWith("knowledge:")) {
+                        p.getPermissionCode().startsWith("knowledge:")) {
                     userPermissions.add(p);
                 }
             }
@@ -179,7 +212,7 @@ public class DataInitializer {
             java.util.Set<Permission> guestPermissions = new java.util.HashSet<>();
             for (Permission p : allPermissions) {
                 if (p.getPermissionCode().equals("chat:send") ||
-                    p.getPermissionCode().equals("chat:history")) {
+                        p.getPermissionCode().equals("chat:history")) {
                     guestPermissions.add(p);
                 }
             }
@@ -188,7 +221,8 @@ public class DataInitializer {
         }
     }
 
-    private void initAdminUser(UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
+    private void initAdminUser(UserRepository userRepository, RoleRepository roleRepository,
+            PasswordEncoder passwordEncoder) {
         if (userRepository.findByUsername("admin").isEmpty()) {
             User admin = new User();
             admin.setUsername("admin");
@@ -203,159 +237,138 @@ public class DataInitializer {
             userRepository.save(admin);
         }
     }
-    
+
     private void initSystemConfig(SystemConfigRepository systemConfigRepository, AppProperties appProperties) {
         Map<String, ConfigItem> defaultConfigs = new HashMap<>();
-        
+
         defaultConfigs.put("dify.api.url", new ConfigItem(
-            appProperties.getDify().getApiUrl(),
-            "Dify API基础URL",
-            "string",
-            false
-        ));
-        
+                appProperties.getDify().getApiUrl(),
+                "Dify API基础URL",
+                "string",
+                false));
+
         defaultConfigs.put("dify.workflow.api-key", new ConfigItem(
-            appProperties.getDify().getWorkflowApiKey(),
-            "Workflow API Key",
-            "string",
-            true
-        ));
-        
+                appProperties.getDify().getWorkflowApiKey(),
+                "Workflow API Key",
+                "string",
+                true));
+
         defaultConfigs.put("dify.chatflow.api-key", new ConfigItem(
-            appProperties.getDify().getChatflowApiKey(),
-            "Chatflow API Key",
-            "string",
-            true
-        ));
-        
+                appProperties.getDify().getChatflowApiKey(),
+                "Chatflow API Key",
+                "string",
+                true));
+
         defaultConfigs.put("dify.dataset.api-key", new ConfigItem(
-            appProperties.getDify().getDatasetApiKey(),
-            "Dataset API Key",
-            "string",
-            true
-        ));
-        
+                appProperties.getDify().getDatasetApiKey(),
+                "Dataset API Key",
+                "string",
+                true));
+
         defaultConfigs.put("dify.knowledge-base.id", new ConfigItem(
-            appProperties.getDify().getKnowledgeBaseId(),
-            "公开知识库ID",
-            "string",
-            false
-        ));
-        
+                appProperties.getDify().getKnowledgeBaseId(),
+                "公开知识库ID",
+                "string",
+                false));
+
         defaultConfigs.put("dify.knowledge-private-base.id", new ConfigItem(
-            appProperties.getDify().getKnowledgePrivateBaseId(),
-            "私有知识库ID",
-            "string",
-            false
-        ));
-        
+                appProperties.getDify().getKnowledgePrivateBaseId(),
+                "私有知识库ID",
+                "string",
+                false));
+
         if (appProperties.getDify().getWebhookUrl() != null) {
             defaultConfigs.put("dify.webhook.url", new ConfigItem(
-                appProperties.getDify().getWebhookUrl(),
-                "Webhook URL",
-                "string",
-                false
-            ));
+                    appProperties.getDify().getWebhookUrl(),
+                    "Webhook URL",
+                    "string",
+                    false));
         }
 
         defaultConfigs.put("llm.provider", new ConfigItem(
-            appProperties.getLlm().getProvider(),
-            "LLM提供者",
-            "string",
-            false
-        ));
+                appProperties.getLlm().getProvider(),
+                "LLM提供者",
+                "string",
+                false));
 
         defaultConfigs.put("llm.parallel.count", new ConfigItem(
-            String.valueOf(appProperties.getLlm().getParallelCount()),
-            "LLM并行调用数量",
-            "number",
-            false
-        ));
+                String.valueOf(appProperties.getLlm().getParallelCount()),
+                "LLM并行调用数量",
+                "number",
+                false));
 
         defaultConfigs.put("llm.ollama.baseUrl", new ConfigItem(
-            appProperties.getLlm().getOllamaBaseUrl(),
-            "Ollama API地址",
-            "string",
-            false
-        ));
+                appProperties.getLlm().getOllamaBaseUrl(),
+                "Ollama API地址",
+                "string",
+                false));
 
         defaultConfigs.put("llm.ollama.model", new ConfigItem(
-            appProperties.getLlm().getOllamaModel(),
-            "Ollama模型名称",
-            "string",
-            false
-        ));
+                appProperties.getLlm().getOllamaModel(),
+                "Ollama模型名称",
+                "string",
+                false));
 
         defaultConfigs.put("llm.openai.apiKey", new ConfigItem(
-            appProperties.getLlm().getOpenaiApiKey(),
-            "OpenAI API密钥",
-            "string",
-            true
-        ));
+                appProperties.getLlm().getOpenaiApiKey(),
+                "OpenAI API密钥",
+                "string",
+                true));
 
         defaultConfigs.put("llm.openai.baseUrl", new ConfigItem(
-            appProperties.getLlm().getOpenaiBaseUrl(),
-            "OpenAI API地址",
-            "string",
-            false
-        ));
+                appProperties.getLlm().getOpenaiBaseUrl(),
+                "OpenAI API地址",
+                "string",
+                false));
 
         defaultConfigs.put("llm.openai.model", new ConfigItem(
-            appProperties.getLlm().getOpenaiModel(),
-            "OpenAI模型名称",
-            "string",
-            false
-        ));
+                appProperties.getLlm().getOpenaiModel(),
+                "OpenAI模型名称",
+                "string",
+                false));
 
         defaultConfigs.put("chunker.outline.size", new ConfigItem(
-            String.valueOf(appProperties.getLlm().getChunkerOutlineSize()),
-            "大纲分块大小",
-            "number",
-            false
-        ));
+                String.valueOf(appProperties.getLlm().getChunkerOutlineSize()),
+                "大纲分块大小",
+                "number",
+                false));
 
         defaultConfigs.put("chunker.outline.overlap", new ConfigItem(
-            String.valueOf(appProperties.getLlm().getChunkerOutlineOverlap()),
-            "大纲分块重叠",
-            "number",
-            false
-        ));
+                String.valueOf(appProperties.getLlm().getChunkerOutlineOverlap()),
+                "大纲分块重叠",
+                "number",
+                false));
 
         defaultConfigs.put("chunker.content.size", new ConfigItem(
-            String.valueOf(appProperties.getLlm().getChunkerContentSize()),
-            "内容分块大小",
-            "number",
-            false
-        ));
+                String.valueOf(appProperties.getLlm().getChunkerContentSize()),
+                "内容分块大小",
+                "number",
+                false));
 
         defaultConfigs.put("chunker.content.overlap", new ConfigItem(
-            String.valueOf(appProperties.getLlm().getChunkerContentOverlap()),
-            "内容分块重叠",
-            "number",
-            false
-        ));
+                String.valueOf(appProperties.getLlm().getChunkerContentOverlap()),
+                "内容分块重叠",
+                "number",
+                false));
 
         defaultConfigs.put("client.logged-in.history.enabled", new ConfigItem(
-            String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()),
-            "登录后用户历史记录开关",
-            "boolean",
-            false
-        ));
+                String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()),
+                "登录后用户历史记录开关",
+                "boolean",
+                false));
 
         defaultConfigs.put("client.guest.history.enabled", new ConfigItem(
-            String.valueOf(appProperties.getClient().isGuestHistoryEnabled()),
-            "未登录用户历史记录开关",
-            "boolean",
-            false
-        ));
+                String.valueOf(appProperties.getClient().isGuestHistoryEnabled()),
+                "未登录用户历史记录开关",
+                "boolean",
+                false));
 
         defaultConfigs.put("client.local.history.limit", new ConfigItem(
-            String.valueOf(appProperties.getClient().getLocalHistoryLimit()),
-            "本地聊天记录保留条数",
-            "number",
-            false
-        ));
-        
+                String.valueOf(appProperties.getClient().getLocalHistoryLimit()),
+                "本地聊天记录保留条数",
+                "number",
+                false));
+
         for (Map.Entry<String, ConfigItem> entry : defaultConfigs.entrySet()) {
             String key = entry.getKey();
             ConfigItem item = entry.getValue();
@@ -371,13 +384,13 @@ public class DataInitializer {
             }
         }
     }
-    
+
     private static class ConfigItem {
         String value;
         String description;
         String type;
         boolean sensitive;
-        
+
         ConfigItem(String value, String description, String type, boolean sensitive) {
             this.value = value;
             this.description = description;
