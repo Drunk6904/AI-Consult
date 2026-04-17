@@ -33,6 +33,11 @@ apiClient.interceptors.response.use(
 )
 
 export const knowledgeApi = {
+  async getKnowledgeBases() {
+    const response = await apiClient.get('/bases')
+    return response.data
+  },
+
   async uploadDocument(file, isPublic = true) {
     const formData = new FormData()
     formData.append('file', file)
@@ -65,6 +70,20 @@ export const knowledgeApi = {
         documentIds,
         isPublic
       }
+    })
+    return response.data
+  },
+
+  async checkFileExists(fileName) {
+    const response = await apiClient.get('/files/check', {
+      params: { fileName }
+    })
+    return response.data
+  },
+
+  async getFileContent(fileName) {
+    const response = await apiClient.get('/files/content', {
+      params: { fileName }
     })
     return response.data
   }

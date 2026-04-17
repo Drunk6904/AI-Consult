@@ -177,6 +177,31 @@ public class KnowledgeController {
     }
 
     /**
+     * 获取知识库列表
+     * 
+     * @return 知识库列表
+     */
+    @GetMapping("/bases")
+    public ResponseEntity<Map<String, Object>> listKnowledgeBases() {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            log.info("Attempting to get knowledge bases list from Dify");
+            Map<String, Object> knowledgeBases = difyService.listKnowledgeBases().block();
+            log.info("Retrieved knowledge bases list successfully");
+
+            response.put("success", true);
+            response.put("data", knowledgeBases);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to get knowledge bases list", e);
+            response.put("success", false);
+            response.put("message", "Failed to get knowledge bases list: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
      * 删除知识库文档
      * 
      * @param documentId 文档ID
@@ -253,6 +278,66 @@ public class KnowledgeController {
             log.error("Failed to batch delete documents", e);
             response.put("success", false);
             response.put("message", "Failed to batch delete documents: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 检查本地文件是否存在
+     * 
+     * @param fileName 文件名
+     * @return 文件是否存在
+     */
+    @GetMapping("/files/check")
+    public ResponseEntity<Map<String, Object>> checkFileExists(
+            @RequestParam("fileName") String fileName) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            Path filePath = Paths.get(UPLOAD_DIR, fileName);
+            boolean exists = Files.exists(filePath);
+
+            response.put("success", true);
+            response.put("exists", exists);
+            response.put("fileName", fileName);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to check file existence", e);
+            response.put("success", false);
+            response.put("exists", false);
+            response.put("message", "Failed to check file: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 获取本地文件内容
+     * 
+     * @param fileName 文件名
+     * @return 文件内容
+     */
+    @GetMapping("/files/content")
+    public ResponseEntity<Map<String, Object>> getFileContent(
+            @RequestParam("fileName") String fileName) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            Path filePath = Paths.get(UPLOAD_DIR, fileName);
+            if (!Files.exists(filePath)) {
+                response.put("success", false);
+                response.put("message", "File not found");
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+            }
+
+            String content = Files.readString(filePath);
+            response.put("success", true);
+            response.put("content", content);
+            response.put("fileName", fileName);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to read file content", e);
+            response.put("success", false);
+            response.put("message", "Failed to read file: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

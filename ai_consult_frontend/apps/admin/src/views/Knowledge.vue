@@ -8,10 +8,21 @@
       </el-button>
     </div>
     
-    <!-- 知识库 Tab -->
+    <!-- 知识库列表 -->
     <el-tabs v-model="activeKnowledgeBase" @tab-change="loadDocuments" class="knowledge-tabs">
-      <el-tab-pane label="公开知识库" name="public" />
-      <el-tab-pane label="私有知识库" name="private" />
+      <el-tab-pane 
+        v-for="kb in knowledgeBases" 
+        :key="kb.id" 
+        :label="kb.name" 
+        :name="kb.id"
+      >
+        <template #label>
+          <span>
+            <el-icon><Folder /></el-icon>
+            {{ kb.name }} ({{ kb.document_count || 0 }})
+          </span>
+        </template>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 搜索栏 -->
@@ -56,16 +67,38 @@
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="title" label="文档名称" min-width="250" show-overflow-tooltip />
+        <el-table-column prop="id" label="ID" width="280" show-overflow-tooltip />
+        <el-table-column prop="name" label="文档名称" min-width="250" show-overflow-tooltip />
         <el-table-column prop="word_count" label="字数" width="100" />
-        <el-table-column prop="created_at" label="创建时间" width="180">
+        <el-table-column prop="indexing_status" label="状态" width="120">
           <template #default="{ row }">
-            {{ formatDate(row.created_at) }}
+            <el-tag :type="getIndexingStatusTag(row.indexing_status)">
+              {{ getIndexingStatusText(row.indexing_status) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">
+            {{ formatTimestamp(row.created_at) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="本地文件" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.hasLocalFile ? 'success' : 'info'">
+              {{ row.hasLocalFile ? '存在' : '不存在' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button 
+              v-if="row.hasLocalFile" 
+              link 
+              type="primary" 
+              @click="viewLocalFile(row)"
+            >
+              查看
+            </el-button>
             <el-button link type="danger" @click="handleDelete(row)">
               <el-icon><Delete /></el-icon>
               删除
@@ -113,8 +146,13 @@
       <div class="knowledge-base-selector">
         <p class="selector-label">选择目标知识库：</p>
         <el-checkbox-group v-model="selectedKnowledgeBases">
-          <el-checkbox label="public">公开知识库</el-checkbox>
-          <el-checkbox label="private">私有知识库</el-checkbox>
+          <el-checkbox 
+            v-for="kb in knowledgeBases" 
+            :key="kb.id" 
+            :label="kb.id"
+          >
+            {{ kb.name }}
+          </el-checkbox>
         </el-checkbox-group>
       </div>
 
@@ -130,17 +168,50 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 查看本地文件对话框 -->
+    <el-dialog v-model="showFileViewDialog" title="查看本地文件" width="80%">
+      <div v-if="currentViewFile" class="file-viewer">
+        <div v-if="currentViewFile.hasLocalFile" class="file-content">
+          <iframe 
+            v-if="isPdfFile(currentViewFile)" 
+            :src="getLocalFileUrl(currentViewFile)" 
+            width="100%" 
+            height="600px"
+          />
+          <pre v-else-if="isTextFile(currentViewFile)" class="text-viewer">{{ localFileContent }}</pre>
+          <div v-else class="file-info">
+            <el-alert 
+              title="文件预览" 
+              type="info" 
+              :closable="false"
+              show-icon
+            >
+              <p>该文件类型不支持直接预览，请下载查看</p>
+              <el-button type="primary" @click="downloadLocalFile">下载文件</el-button>
+            </el-alert>
+          </div>
+        </div>
+        <div v-else class="no-file">
+          <el-empty description="本地没有该文件" />
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 
 // 知识库 Tab
-const activeKnowledgeBase = ref('public')
+const activeKnowledgeBase = ref('')
+const knowledgeBases = ref([])
+// 配置中的知识库 ID
+const PUBLIC_KNOWLEDGE_BASE_ID = '9dea1ed9-6878-4c41-8d19-e8c323267dff'
+const PRIVATE_KNOWLEDGE_BASE_ID = '192e405b-2ddc-417c-8988-9d5b7149a2b9'
 
 // 搜索表单
 const searchForm = reactive({
@@ -161,10 +232,15 @@ const pagination = reactive({
 const showUploadDialog = ref(false)
 const selectedFile = ref(null)
 const uploading = ref(false)
-const selectedKnowledgeBases = ref(['public'])
+const selectedKnowledgeBases = ref([])
 
 // 批量选择
 const selectedDocuments = ref([])
+
+// 文件查看
+const showFileViewDialog = ref(false)
+const currentViewFile = ref(null)
+const localFileContent = ref('')
 
 // 过滤后的文档列表
 const filteredDocuments = computed(() => {
@@ -174,24 +250,81 @@ const filteredDocuments = computed(() => {
   if (searchForm.keyword) {
     const keyword = searchForm.keyword.toLowerCase()
     result = result.filter(doc => 
-      doc.title && doc.title.toLowerCase().includes(keyword)
+      doc.name && doc.name.toLowerCase().includes(keyword)
     )
   }
   
   return result
 })
 
+// 加载知识库列表
+const loadKnowledgeBases = async () => {
+  try {
+    console.log('开始加载知识库列表...')
+    const result = await knowledgeApi.getKnowledgeBases()
+    console.log('知识库 API 返回结果:', result)
+    
+    if (result.success && result.data) {
+      // 返回的数据结构可能是 result.data.data (数组) 或者 result.data.data.datasets
+      const data = result.data
+      console.log('原始数据:', data)
+      
+      // 如果 data.data 是数组，直接使用；否则访问 datasets 属性
+      let datasets = []
+      if (Array.isArray(data.data)) {
+        datasets = data.data
+      } else if (data.data?.datasets) {
+        datasets = data.data.datasets
+      } else {
+        datasets = data.datasets || []
+      }
+      
+      console.log('解析后的知识库列表:', datasets)
+      
+      // 给知识库添加 isPublic 标记
+      knowledgeBases.value = datasets.map(kb => ({
+        ...kb,
+        isPublic: kb.id === PUBLIC_KNOWLEDGE_BASE_ID
+      }))
+      console.log('标记后的知识库列表:', knowledgeBases.value)
+      
+      // 默认选中第一个知识库
+      if (knowledgeBases.value.length > 0) {
+        activeKnowledgeBase.value = knowledgeBases.value[0].id
+        selectedKnowledgeBases.value = [knowledgeBases.value[0].id]
+        console.log('默认选中知识库:', activeKnowledgeBase.value)
+      }
+    }
+  } catch (error) {
+    console.error('加载知识库列表失败:', error)
+    ElMessage.error('加载知识库列表失败')
+  }
+}
+
 // 加载文档列表
 const loadDocuments = async () => {
+  if (!activeKnowledgeBase.value) return
+  
   loading.value = true
   try {
-    const isPublic = activeKnowledgeBase.value === 'public'
+    // 使用知识库的 isPublic 标记
+    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
+    const isPublic = currentKb ? currentKb.isPublic : true
+    
     const result = await knowledgeApi.getDocuments(isPublic)
     
     if (result.success && result.data) {
-      // Dify API 返回的数据结构
       const data = result.data
-      documents.value = data.data?.documents || data.documents || []
+      const docs = data.data?.documents || data.documents || []
+      
+      // 检查本地文件是否存在
+      documents.value = await Promise.all(docs.map(async (doc) => {
+        const hasLocal = await checkLocalFileExists(doc)
+        return {
+          ...doc,
+          hasLocalFile: hasLocal
+        }
+      }))
     } else {
       documents.value = []
       ElMessage.warning(result.message || '加载文档列表失败')
@@ -202,6 +335,19 @@ const loadDocuments = async () => {
     ElMessage.error('加载文档列表失败')
   } finally {
     loading.value = false
+  }
+}
+
+// 检查本地文件是否存在
+const checkLocalFileExists = async (document) => {
+  // 通过文件名检查本地是否有对应的文件
+  const fileName = document.name
+  try {
+    const result = await knowledgeApi.checkFileExists(fileName)
+    return result.success && result.exists
+  } catch (error) {
+    console.error('检查文件存在失败:', error)
+    return false
   }
 }
 
@@ -248,10 +394,11 @@ const handleUpload = async () => {
 
   uploading.value = true
   try {
-    const uploadPromises = selectedKnowledgeBases.value.map(async (kb) => {
-      const isPublic = kb === 'public'
+    const uploadPromises = selectedKnowledgeBases.value.map(async (kbId) => {
+      const kb = knowledgeBases.value.find(k => k.id === kbId)
+      const isPublic = kb ? kb.isPublic : true
       const result = await knowledgeApi.uploadDocument(selectedFile.value.raw, isPublic)
-      return { kb, result }
+      return { kbId, result }
     })
 
     const results = await Promise.all(uploadPromises)
@@ -265,7 +412,7 @@ const handleUpload = async () => {
       }
       showUploadDialog.value = false
       selectedFile.value = null
-      selectedKnowledgeBases.value = ['public']
+      selectedKnowledgeBases.value = [activeKnowledgeBase.value]
       await loadDocuments()
     } else {
       ElMessage.error('上传失败')
@@ -282,7 +429,7 @@ const handleUpload = async () => {
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(
-      `确认删除文档"${row.title}"吗？此操作将同时删除本地文件和知识库文档。`,
+      `确认删除文档"${row.name}"吗？此操作将同时删除本地文件和知识库文档。`,
       '提示',
       {
         confirmButtonText: '确定',
@@ -291,7 +438,9 @@ const handleDelete = async (row) => {
       }
     )
 
-    const isPublic = activeKnowledgeBase.value === 'public'
+    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
+    const isPublic = currentKb ? currentKb.isPublic : true
+    
     const result = await knowledgeApi.deleteDocument(row.id, isPublic)
 
     if (result.success) {
@@ -331,7 +480,8 @@ const handleBatchDelete = async () => {
       }
     )
 
-    const isPublic = activeKnowledgeBase.value === 'public'
+    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
+    const isPublic = currentKb ? currentKb.isPublic : true
     const documentIds = selectedDocuments.value.map(doc => doc.id)
     
     const result = await knowledgeApi.batchDeleteDocuments(documentIds, isPublic)
@@ -354,16 +504,90 @@ const handleBatchDelete = async () => {
   }
 }
 
-// 格式化日期
-const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const date = new Date(dateStr)
+// 查看本地文件
+const viewLocalFile = async (row) => {
+  currentViewFile.value = row
+  showFileViewDialog.value = true
+  
+  if (row.hasLocalFile) {
+    // 加载文件内容
+    if (isTextFile(row)) {
+      try {
+        const result = await knowledgeApi.getFileContent(row.name)
+        if (result.success) {
+          localFileContent.value = result.content
+        } else {
+          localFileContent.value = '文件内容加载失败'
+        }
+      } catch (error) {
+        console.error('加载文件内容失败:', error)
+        localFileContent.value = '文件内容加载失败'
+      }
+    }
+  }
+}
+
+// 获取本地文件 URL
+const getLocalFileUrl = (file) => {
+  // 返回本地文件的访问 URL
+  return `/api/v1/knowledge/files/${file.id}`
+}
+
+// 下载本地文件
+const downloadLocalFile = () => {
+  // 实现下载逻辑
+  const url = getLocalFileUrl(currentViewFile.value)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = currentViewFile.value.name
+  link.click()
+}
+
+// 判断文件类型
+const isPdfFile = (file) => {
+  return file.name && file.name.toLowerCase().endsWith('.pdf')
+}
+
+const isTextFile = (file) => {
+  const textExtensions = ['.txt', '.md', '.json', '.xml', '.csv']
+  return file.name && textExtensions.some(ext => file.name.toLowerCase().endsWith(ext))
+}
+
+// 格式化时间戳
+const formatTimestamp = (timestamp) => {
+  if (!timestamp) return '-'
+  const date = new Date(timestamp * 1000)
   return date.toLocaleString('zh-CN')
 }
 
+// 获取状态标签颜色
+const getIndexingStatusTag = (status) => {
+  const statusMap = {
+    'waiting': 'info',
+    'indexing': 'warning',
+    'completed': 'success',
+    'error': 'danger'
+  }
+  return statusMap[status] || 'info'
+}
+
+// 获取状态文本
+const getIndexingStatusText = (status) => {
+  const statusMap = {
+    'waiting': '等待中',
+    'indexing': '索引中',
+    'completed': '已完成',
+    'error': '错误'
+  }
+  return statusMap[status] || status
+}
+
 // 生命周期
-onMounted(() => {
-  loadDocuments()
+onMounted(async () => {
+  await loadKnowledgeBases()
+  if (knowledgeBases.value.length > 0) {
+    await loadDocuments()
+  }
 })
 </script>
 
@@ -432,5 +656,40 @@ onMounted(() => {
   font-size: 14px;
   font-weight: 500;
   color: #606266;
+}
+
+.file-viewer {
+  min-height: 400px;
+}
+
+.file-content {
+  width: 100%;
+}
+
+.text-viewer {
+  background-color: #f5f7fa;
+  padding: 20px;
+  border-radius: 4px;
+  max-height: 600px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.file-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.no-file {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 400px;
 }
 </style>

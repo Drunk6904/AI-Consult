@@ -452,6 +452,29 @@ public class DifyService {
     }
 
     /**
+     * 获取 Dify 知识库列表
+     * 
+     * @return 知识库列表
+     */
+    public Mono<Map<String, Object>> listKnowledgeBases() {
+        return datasetWebClient.get()
+                .uri("/datasets")
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to list knowledge bases: {}", body);
+                                return Mono.error(new RuntimeException("Failed to list knowledge bases: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully retrieved knowledge bases list");
+                });
+    }
+
+    /**
      * 调用 Dify Workflow 进行问答
      * 
      * @param query        用户输入的问题
