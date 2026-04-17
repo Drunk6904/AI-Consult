@@ -1133,6 +1133,256 @@ public ResponseEntity<Map<String, Object>> chat(@RequestBody Map<String, Object>
 
 ---
 
+## 十九、知识库分段卡片式布局优化
+
+**完成日期**: 2026-04-17
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 19.1 需求背景
+优化知识库文档详情页面的分段显示样式，将表格布局改为卡片式布局，提升用户体验。
+
+### 19.2 实现内容
+
+#### 19.2.1 UI 变更
+
+**将 el-table 改为卡片式布局**:
+- 每个分段一个卡片
+- 子分段添加缩进（margin-left: 40px）和不同的背景色
+- 卡片显示内容：
+  - 分段序号
+  - 内容预览（可展开查看完整内容）
+  - 字数
+  - 关键词标签
+  - 操作按钮（展开/收起、编辑、删除）
+
+#### 19.2.2 样式优化
+
+**父分段样式**:
+- 白色背景
+- 圆角边框
+- 鼠标悬停时显示阴影效果
+
+**子分段样式**:
+- 浅灰色背景 (#f5f7fa)
+- 左侧蓝色边框
+- 左侧缩进 40px
+
+**交互效果**:
+- 展开按钮：点击展开查看完整内容
+- 收起按钮：点击收起回到预览模式
+- 编辑按钮：打开编辑对话框
+- 删除按钮：删除当前分段
+
+### 19.3 技术实现
+
+#### 19.3.1 新增方法
+
+**getSegmentIndex(index)**:
+- 计算分段的实际序号（考虑分页）
+- 公式：`(page - 1) * size + index + 1`
+
+**toggleSegmentExpand(segment)**:
+- 切换分段的展开/收起状态
+- 通过修改 `segment.expanded` 属性实现
+
+#### 19.3.2 新增图标
+
+- `ArrowDown` - 展开图标
+- `ArrowUp` - 收起图标
+
+### 19.4 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/views/Knowledge.vue` - 分段列表卡片式布局实现
+
+### 19.5 验证结果
+- ✅ 分段列表以卡片形式显示
+- ✅ 子分段正确显示缩进和不同背景色
+- ✅ 展开/收起功能正常工作
+- ✅ 编辑和删除功能正常工作
+- ✅ 分页功能正常工作
+- ✅ 搜索筛选功能正常工作
+
+---
+
+## 十八、前端全部分段获取功能
+
+**完成日期**: 2026-04-17
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 18.1 需求背景
+实现前端全部分段获取功能，使知识库文档详情页面能够显示超过20条的分段数据。
+
+### 18.2 实现内容
+
+#### 18.2.1 修改 knowledge.js
+
+**getSegments 方法修改**:
+- 添加可选的分页参数 `page` 和 `limit`
+- 如果不传分页参数，后端会自动返回全部分段
+
+```javascript
+async getSegments(knowledgeBaseId, documentId, page, limit) {
+  const params = { knowledgeBaseId, documentId }
+  if (page !== undefined && limit !== undefined) {
+    params.page = page
+    params.limit = limit
+  }
+  const response = await apiClient.get('/segments', {
+    params
+  })
+  return response.data
+}
+```
+
+#### 18.2.2 修改 Knowledge.vue
+
+**viewDocumentDetail 函数修改**:
+- 调用 `getSegments` 时不传分页参数，让后端返回全部分段
+- 添加加载状态提示，显示"正在加载全部分段..."
+- 加载成功后显示分段总数
+
+**loadSegments 函数修改**:
+- 调用 `getSegments` 时不传分页参数
+- 添加加载状态提示
+- 加载成功后显示分段总数
+
+### 18.3 技术要点
+
+1. **可选分页参数**：
+   - `page` 和 `limit` 参数可选
+   - 不传参数时后端自动获取全部分段
+
+2. **加载状态提示**：
+   - 使用 `ElMessage` 显示加载提示
+   - 设置 `duration: 0` 使提示持续显示
+   - 加载完成后关闭提示并显示成功消息
+
+3. **分段总数显示**：
+   - 加载成功后显示 `成功加载 X 个分段`
+   - 页面上已有 `共 {{ filteredSegments.length }} 个分段` 显示
+
+### 18.4 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/services/knowledge.js` - getSegments 方法添加可选分页参数
+- `apps/admin/src/views/Knowledge.vue` - viewDocumentDetail 和 loadSegments 函数添加加载提示
+
+### 18.5 验证结果
+- ✅ 前端编译成功
+- ✅ 分段列表能显示超过20条的分段
+- ✅ 加载时显示"正在加载全部分段..."提示
+- ✅ 加载成功后显示分段总数
+
+---
+
+## 十七、后端分段分页获取功能
+
+**完成日期**: 2026-04-17
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 17.1 需求背景
+实现知识库文档分段分页获取功能，支持：
+1. 分页获取文档分段列表
+2. 一次性获取全部分段（循环分页）
+
+### 17.2 实现内容
+
+#### 17.2.1 后端实现
+
+**DifyService.java**:
+- 修改 `getSegments(String knowledgeBaseId, String documentId, Integer page, Integer limit)` 方法
+  - 添加分页参数 `page`（可选，默认1）和 `limit`（可选，默认100）
+  - 修改 URI 构建逻辑，添加分页查询参数：`?page={page}&limit={limit}`
+- 新增 `getSegments(String knowledgeBaseId, String documentId)` 方法（无分页参数版本）
+  - 调用带分页参数版本，使用默认值
+- 新增 `getAllSegments(String knowledgeBaseId, String documentId)` 方法
+  - 循环调用 getSegments 直到获取全部分段
+  - 每次请求 limit=100
+  - 合并所有分段返回
+
+**KnowledgeController.java**:
+- 修改 `getSegments` 接口
+  - 添加可选的分页参数 `@RequestParam(required = false) Integer page` 和 `@RequestParam(required = false) Integer limit`
+  - 如果 page 和 limit 都为 null，调用 `getAllSegments` 获取全部分段
+  - 否则调用 `getSegments(knowledgeBaseId, documentId, page, limit)` 获取指定页的分段
+
+### 17.3 接口说明
+
+#### 分页获取分段列表
+```yaml
+GET /api/v1/knowledge/segments?knowledgeBaseId=xxx&documentId=xxx&page=1&limit=100
+Response:
+{
+  "success": true,
+  "data": {
+    "data": [...],
+    "total": 150,
+    "page": 1,
+    "limit": 100,
+    "hasMore": true
+  },
+  "knowledgeBaseId": "xxx",
+  "documentId": "xxx"
+}
+```
+
+#### 获取全部分段（不传分页参数）
+```yaml
+GET /api/v1/knowledge/segments?knowledgeBaseId=xxx&documentId=xxx
+Response:
+{
+  "success": true,
+  "data": {
+    "data": [...],  // 全部分段数据
+    "total": 150,
+    "page": 1,
+    "limit": 150,
+    "hasMore": false
+  },
+  "knowledgeBaseId": "xxx",
+  "documentId": "xxx"
+}
+```
+
+### 17.4 技术要点
+
+1. **分页参数处理**：
+   - `page` 和 `limit` 参数可选，默认值分别为 1 和 100
+   - 参数验证：确保 page > 0 和 limit > 0
+
+2. **循环分页获取**：
+   - 首先获取第一页数据，获取 total 总数
+   - 计算总页数：`totalPages = Math.ceil(total / 100)`
+   - 如果只有一页，直接返回
+   - 如果有多页，并发请求剩余页面，合并结果
+
+3. **响应式编程**：
+   - 使用 Reactor 的 `Flux.concat()` 并发执行多个分页请求
+   - 使用 `reduce()` 合并所有分段数据
+
+4. **日志记录**：
+   - 记录分页请求参数
+   - 记录全部分段获取的进度和结果
+
+### 17.5 文件变更清单
+
+**后端修改**:
+- `DifyService.java` - 修改 getSegments 方法，添加 getAllSegments 方法
+- `KnowledgeController.java` - 修改 getSegments 接口，支持分页参数
+
+### 17.6 验证结果
+- ✅ 后端编译成功
+- ✅ 分页获取分段接口正常工作
+- ✅ 全部分段获取接口正常工作
+- ✅ 日志记录完整
+- ✅ 参数验证正确
+
+---
+
 ## 十六、知识库分段管理功能
 
 **完成日期**: 2026-04-17

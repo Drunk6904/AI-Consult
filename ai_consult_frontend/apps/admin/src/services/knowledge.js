@@ -95,9 +95,14 @@ export const knowledgeApi = {
     return response.data
   },
 
-  async getSegments(knowledgeBaseId, documentId) {
+  async getSegments(knowledgeBaseId, documentId, page, limit) {
+    const params = { knowledgeBaseId, documentId }
+    if (page !== undefined && limit !== undefined) {
+      params.page = page
+      params.limit = limit
+    }
     const response = await apiClient.get('/segments', {
-      params: { knowledgeBaseId, documentId }
+      params
     })
     return response.data
   },

@@ -237,58 +237,69 @@
           <span class="segment-count">共 {{ filteredSegments.length }} 个分段</span>
         </div>
 
-        <el-table 
-          :data="paginatedSegments" 
-          v-loading="segmentsLoading"
-          style="width: 100%"
-          row-key="id"
-          @row-click="toggleRowExpand"
-          class="segment-table"
-          ref="segmentTableRef"
-        >
-          <el-table-column type="expand" width="50">
-            <template #default="{ row }">
-              <div class="segment-expand-content">
-                <div class="expand-label">完整内容：</div>
-                <div class="expand-text">{{ row.content }}</div>
-                <div v-if="row.keywords && row.keywords.length > 0" class="expand-keywords">
-                  <span class="expand-label">关键词：</span>
-                  <el-tag 
-                    v-for="(keyword, idx) in row.keywords" 
-                    :key="idx" 
-                    size="small" 
-                    style="margin-right: 8px;"
-                  >
-                    {{ keyword }}
-                  </el-tag>
-                </div>
+        <div v-loading="segmentsLoading" class="segment-cards-container">
+          <div v-if="paginatedSegments.length === 0" class="no-segments">
+            <el-empty description="暂无分段数据" />
+          </div>
+          <div 
+            v-for="(segment, index) in paginatedSegments" 
+            :key="segment.id"
+            class="segment-card"
+            :class="{ 'child-segment': segment.parent_id }"
+          >
+            <div class="segment-card-header">
+              <div class="segment-index">
+                <el-icon><Document /></el-icon>
+                分段 {{ getSegmentIndex(index) }}
               </div>
-            </template>
-          </el-table-column>
-          <el-table-column type="index" label="序号" width="60" />
-          <el-table-column prop="content" label="内容预览" min-width="400">
-            <template #default="{ row }">
-              <span class="content-preview">{{ truncateContent(row.content, 100) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="word_count" label="字数" width="80">
-            <template #default="{ row }">
-              {{ row.word_count || row.content?.length || 0 }}
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" @click.stop="openEditSegmentDialog(row)">
+              <div class="segment-word-count">
+                {{ segment.word_count || segment.content?.length || 0 }} 字
+              </div>
+            </div>
+            
+            <div class="segment-content">
+              <div v-if="!segment.expanded" class="content-preview">
+                {{ truncateContent(segment.content, 150) }}
+              </div>
+              <div v-else class="content-full">
+                {{ segment.content }}
+              </div>
+            </div>
+
+            <div v-if="segment.keywords && segment.keywords.length > 0" class="segment-keywords">
+              <el-tag 
+                v-for="(keyword, idx) in segment.keywords" 
+                :key="idx" 
+                size="small"
+                type="info"
+              >
+                {{ keyword }}
+              </el-tag>
+            </div>
+
+            <div class="segment-actions">
+              <el-button 
+                link 
+                type="primary" 
+                @click="toggleSegmentExpand(segment)"
+              >
+                <el-icon>
+                  <ArrowDown v-if="!segment.expanded" />
+                  <ArrowUp v-else />
+                </el-icon>
+                {{ segment.expanded ? '收起' : '展开' }}
+              </el-button>
+              <el-button link type="primary" @click="openEditSegmentDialog(segment)">
                 <el-icon><Edit /></el-icon>
                 编辑
               </el-button>
-              <el-button link type="danger" @click.stop="handleDeleteSegment(row)">
+              <el-button link type="danger" @click="handleDeleteSegment(segment)">
                 <el-icon><Delete /></el-icon>
                 删除
               </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+            </div>
+          </div>
+        </div>
 
         <el-pagination
           v-model:current-page="segmentPagination.page"
@@ -353,7 +364,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 
 const activeKnowledgeBase = ref('')
@@ -721,6 +732,12 @@ const viewDocumentDetail = async (row) => {
   segmentSearchKeyword.value = ''
   segmentPagination.page = 1
   
+  const loadingMessage = ElMessage({
+    message: '正在加载全部分段...',
+    type: 'info',
+    duration: 0
+  })
+  
   try {
     const knowledgeBaseId = activeKnowledgeBase.value
     const result = await knowledgeApi.getSegments(knowledgeBaseId, row.id)
@@ -735,6 +752,7 @@ const viewDocumentDetail = async (row) => {
         segments.value = data
       }
       console.log('加载分段列表:', segments.value)
+      ElMessage.success(`成功加载 ${segments.value.length} 个分段`)
     } else {
       segments.value = []
     }
@@ -743,6 +761,7 @@ const viewDocumentDetail = async (row) => {
     ElMessage.error('获取分段列表失败')
     segments.value = []
   } finally {
+    loadingMessage.close()
     detailLoading.value = false
   }
 }
@@ -751,6 +770,15 @@ const truncateContent = (content, maxLength) => {
   if (!content) return ''
   if (content.length <= maxLength) return content
   return content.substring(0, maxLength) + '...'
+}
+
+const getSegmentIndex = (index) => {
+  const start = (segmentPagination.page - 1) * segmentPagination.size
+  return start + index + 1
+}
+
+const toggleSegmentExpand = (segment) => {
+  segment.expanded = !segment.expanded
 }
 
 const toggleRowExpand = (row) => {
@@ -858,6 +886,12 @@ const loadSegments = async () => {
   if (!currentDetail.value) return
   
   segmentsLoading.value = true
+  const loadingMessage = ElMessage({
+    message: '正在加载全部分段...',
+    type: 'info',
+    duration: 0
+  })
+  
   try {
     const knowledgeBaseId = activeKnowledgeBase.value
     const result = await knowledgeApi.getSegments(knowledgeBaseId, currentDetail.value.id)
@@ -871,6 +905,7 @@ const loadSegments = async () => {
       } else if (Array.isArray(data)) {
         segments.value = data
       }
+      ElMessage.success(`成功加载 ${segments.value.length} 个分段`)
     } else {
       segments.value = []
     }
@@ -878,6 +913,7 @@ const loadSegments = async () => {
     console.error('加载分段列表失败:', error)
     ElMessage.error('加载分段列表失败')
   } finally {
+    loadingMessage.close()
     segmentsLoading.value = false
   }
 }
@@ -1056,6 +1092,96 @@ onMounted(async () => {
   margin-left: auto;
   font-size: 14px;
   color: #606266;
+}
+
+.segment-cards-container {
+  max-height: 600px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.no-segments {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+}
+
+.segment-card {
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  padding: 16px;
+  background-color: #fff;
+  transition: all 0.3s ease;
+}
+
+.segment-card:hover {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  border-color: #409eff;
+}
+
+.segment-card.child-segment {
+  margin-left: 40px;
+  background-color: #f5f7fa;
+  border-left: 3px solid #409eff;
+}
+
+.segment-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.segment-index {
+  font-weight: 600;
+  color: #409eff;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segment-word-count {
+  font-size: 13px;
+  color: #909399;
+  background-color: #f0f2f5;
+  padding: 4px 12px;
+  border-radius: 12px;
+}
+
+.segment-content {
+  line-height: 1.6;
+  color: #606266;
+  margin-bottom: 12px;
+}
+
+.segment-content .content-preview {
+  color: #606266;
+}
+
+.segment-content .content-full {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  background-color: #fafafa;
+  padding: 12px;
+  border-radius: 4px;
+  border: 1px solid #e4e7ed;
+}
+
+.segment-keywords {
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.segment-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
 }
 
 .segment-table {

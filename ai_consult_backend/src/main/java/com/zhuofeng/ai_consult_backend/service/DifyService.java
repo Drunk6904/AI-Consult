@@ -1037,16 +1037,27 @@ public class DifyService {
     }
 
     /**
-     * 获取文档分段列表
+     * 获取文档分段列表（带分页）
      * 
      * @param knowledgeBaseId 知识库 ID
      * @param documentId      文档 ID
+     * @param page            页码（可选，默认1）
+     * @param limit           每页数量（可选，默认100）
      * @return 分段列表
      */
-    public Mono<Map<String, Object>> getSegments(String knowledgeBaseId, String documentId) {
-        log.info("Calling Dify API: GET /datasets/{}/documents/{}/segments", knowledgeBaseId, documentId);
+    public Mono<Map<String, Object>> getSegments(String knowledgeBaseId, String documentId, Integer page,
+            Integer limit) {
+        int actualPage = (page != null && page > 0) ? page : 1;
+        int actualLimit = (limit != null && limit > 0) ? limit : 100;
+
+        log.info("Calling Dify API: GET /datasets/{}/documents/{}/segments?page={}&limit={}",
+                knowledgeBaseId, documentId, actualPage, actualLimit);
+
+        String uri = String.format("/datasets/%s/documents/%s/segments?page=%d&limit=%d",
+                knowledgeBaseId, documentId, actualPage, actualLimit);
+
         return datasetWebClient.get()
-                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/segments")
+                .uri(uri)
                 .retrieve()
                 .onStatus(status -> !status.is2xxSuccessful(), response -> {
                     return response.bodyToMono(String.class)
@@ -1058,7 +1069,90 @@ public class DifyService {
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
                 })
                 .doOnSuccess(response -> {
-                    log.info("Successfully retrieved segments for document: {}", documentId);
+                    log.info("Successfully retrieved segments for document: {}, page: {}, limit: {}",
+                            documentId, actualPage, actualLimit);
+                });
+    }
+
+    /**
+     * 获取文档分段列表（无分页，获取全部）
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @return 分段列表
+     */
+    public Mono<Map<String, Object>> getSegments(String knowledgeBaseId, String documentId) {
+        return getSegments(knowledgeBaseId, documentId, null, null);
+    }
+
+    /**
+     * 获取文档全部分段（循环分页获取）
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @return 全部分段列表
+     */
+    public Mono<Map<String, Object>> getAllSegments(String knowledgeBaseId, String documentId) {
+        log.info("Starting to fetch all segments for document: {}", documentId);
+
+        return getSegments(knowledgeBaseId, documentId, 1, 100)
+                .flatMap(firstResponse -> {
+                    List<Map<String, Object>> allSegments = new ArrayList<>();
+                    Map<String, Object> result = new HashMap<>();
+
+                    Object dataObj = firstResponse.get("data");
+                    if (dataObj instanceof List) {
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> segments = (List<Map<String, Object>>) dataObj;
+                        allSegments.addAll(segments);
+                    }
+
+                    Object totalObj = firstResponse.get("total");
+                    final int total;
+                    if (totalObj instanceof Number) {
+                        total = ((Number) totalObj).intValue();
+                    } else {
+                        total = allSegments.size();
+                    }
+
+                    int currentCount = allSegments.size();
+                    int totalPages = (int) Math.ceil((double) total / 100);
+
+                    if (totalPages <= 1) {
+                        log.info("All segments retrieved in single page, total: {}", allSegments.size());
+                        result.put("data", allSegments);
+                        result.put("total", total);
+                        result.put("page", 1);
+                        result.put("limit", 100);
+                        result.put("hasMore", false);
+                        return Mono.just(result);
+                    }
+
+                    List<Mono<Map<String, Object>>> pageRequests = new ArrayList<>();
+                    for (int page = 2; page <= totalPages; page++) {
+                        pageRequests.add(getSegments(knowledgeBaseId, documentId, page, 100));
+                    }
+
+                    return Flux.concat(pageRequests)
+                            .reduce(allSegments, (segments, response) -> {
+                                Object pageDataObj = response.get("data");
+                                if (pageDataObj instanceof List) {
+                                    @SuppressWarnings("unchecked")
+                                    List<Map<String, Object>> pageSegments = (List<Map<String, Object>>) pageDataObj;
+                                    segments.addAll(pageSegments);
+                                }
+                                return segments;
+                            })
+                            .map(segments -> {
+                                log.info("All segments retrieved across {} pages, total: {}", totalPages,
+                                        segments.size());
+                                result.put("data", segments);
+                                result.put("total", total);
+                                result.put("page", 1);
+                                result.put("limit", total);
+                                result.put("hasMore", false);
+                                return result;
+                            });
                 });
     }
 

@@ -374,23 +374,39 @@ public class KnowledgeController {
     }
 
     /**
-     * 获取文档分段列表
+     * 获取文档分段列表（支持分页）
      * 
      * @param knowledgeBaseId 知识库 ID
      * @param documentId      文档 ID
+     * @param page            页码（可选）
+     * @param limit           每页数量（可选）
      * @return 分段列表
      */
     @GetMapping("/segments")
     public ResponseEntity<Map<String, Object>> getSegments(
             @RequestParam("knowledgeBaseId") String knowledgeBaseId,
-            @RequestParam("documentId") String documentId) {
+            @RequestParam("documentId") String documentId,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "limit", required = false) Integer limit) {
         Map<String, Object> response = new HashMap<>();
 
         try {
-            log.info("Attempting to get segments from Dify");
-            log.info("Knowledge base ID: {}, Document ID: {}", knowledgeBaseId, documentId);
-            Map<String, Object> segments = difyService.getSegments(knowledgeBaseId, documentId).block();
-            log.info("Retrieved segments successfully");
+            Map<String, Object> segments;
+            
+            if (page == null && limit == null) {
+                log.info("Attempting to get all segments from Dify (no pagination)");
+                log.info("Knowledge base ID: {}, Document ID: {}", knowledgeBaseId, documentId);
+                segments = difyService.getAllSegments(knowledgeBaseId, documentId).block();
+                log.info("Retrieved all segments successfully");
+            } else {
+                int actualPage = (page != null && page > 0) ? page : 1;
+                int actualLimit = (limit != null && limit > 0) ? limit : 100;
+                log.info("Attempting to get segments from Dify with pagination");
+                log.info("Knowledge base ID: {}, Document ID: {}, Page: {}, Limit: {}", 
+                        knowledgeBaseId, documentId, actualPage, actualLimit);
+                segments = difyService.getSegments(knowledgeBaseId, documentId, actualPage, actualLimit).block();
+                log.info("Retrieved segments successfully for page {}", actualPage);
+            }
 
             response.put("success", true);
             response.put("data", segments);
