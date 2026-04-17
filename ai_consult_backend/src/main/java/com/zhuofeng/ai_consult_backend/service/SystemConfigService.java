@@ -146,6 +146,14 @@ public class SystemConfigService {
         return getConfigOrDefault("dify.webhook.url", appProperties.getDify().getWebhookUrl());
     }
 
+    public String getDifyLoggedInWorkflowId() {
+        return getConfigOrDefault("dify.workflow.logged-in.id", appProperties.getDify().getLoggedInWorkflowId());
+    }
+
+    public String getDifyGuestWorkflowId() {
+        return getConfigOrDefault("dify.workflow.guest.id", appProperties.getDify().getGuestWorkflowId());
+    }
+
     public Map<String, String> getDefaultConfigs() {
         Map<String, String> defaults = new HashMap<>();
         defaults.put("dify.api.url", appProperties.getDify().getApiUrl());
@@ -154,6 +162,8 @@ public class SystemConfigService {
         defaults.put("dify.dataset.api-key", appProperties.getDify().getDatasetApiKey());
         defaults.put("dify.knowledge-base.id", appProperties.getDify().getKnowledgeBaseId());
         defaults.put("dify.knowledge-private-base.id", appProperties.getDify().getKnowledgePrivateBaseId());
+        defaults.put("dify.workflow.logged-in.id", appProperties.getDify().getLoggedInWorkflowId());
+        defaults.put("dify.workflow.guest.id", appProperties.getDify().getGuestWorkflowId());
 
         String webhookUrl = appProperties.getDify().getWebhookUrl();
         if (webhookUrl != null && !webhookUrl.isEmpty()) {

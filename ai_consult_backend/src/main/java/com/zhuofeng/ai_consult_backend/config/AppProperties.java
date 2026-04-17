@@ -111,6 +111,26 @@ public class AppProperties {
         private String workflowId;
 
         /**
+         * 未登录用户工作流 ID
+         */
+        private String guestWorkflowId;
+
+        /**
+         * 登录用户工作流 ID
+         */
+        private String loggedInWorkflowId;
+
+        /**
+         * 公开知识库 URL
+         */
+        private String publicKnowledgeBaseUrl;
+
+        /**
+         * 私有知识库 URL
+         */
+        private String privateKnowledgeBaseUrl;
+
+        /**
          * Webhook 正式 URL（可选）
          */
         private String webhookUrl;
@@ -180,6 +200,38 @@ public class AppProperties {
 
         public void setWorkflowId(String workflowId) {
             this.workflowId = workflowId;
+        }
+
+        public String getGuestWorkflowId() {
+            return guestWorkflowId;
+        }
+
+        public void setGuestWorkflowId(String guestWorkflowId) {
+            this.guestWorkflowId = guestWorkflowId;
+        }
+
+        public String getLoggedInWorkflowId() {
+            return loggedInWorkflowId;
+        }
+
+        public void setLoggedInWorkflowId(String loggedInWorkflowId) {
+            this.loggedInWorkflowId = loggedInWorkflowId;
+        }
+
+        public String getPublicKnowledgeBaseUrl() {
+            return publicKnowledgeBaseUrl;
+        }
+
+        public void setPublicKnowledgeBaseUrl(String publicKnowledgeBaseUrl) {
+            this.publicKnowledgeBaseUrl = publicKnowledgeBaseUrl;
+        }
+
+        public String getPrivateKnowledgeBaseUrl() {
+            return privateKnowledgeBaseUrl;
+        }
+
+        public void setPrivateKnowledgeBaseUrl(String privateKnowledgeBaseUrl) {
+            this.privateKnowledgeBaseUrl = privateKnowledgeBaseUrl;
         }
 
         public String getWebhookUrl() {

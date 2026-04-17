@@ -42,6 +42,10 @@ public class DifyService {
     private String datasetApiKey;
     private String webhookUrl;
     private String webhookDebugUrl;
+    private String guestWorkflowId;
+    private String loggedInWorkflowId;
+    private String publicKnowledgeBaseUrl;
+    private String privateKnowledgeBaseUrl;
 
     @Value("${dify.feature.workflow.type:workflow}")
     private String workflowType;
@@ -64,6 +68,8 @@ public class DifyService {
             @Value("${dify.dataset.api.key}") String datasetApiKey,
             @Value("${dify.knowledge.base.id}") String knowledgeBaseId,
             @Value("${dify.knowledge.private.base.id}") String privateKnowledgeBaseId,
+            @Value("${dify.workflow.logged-in.id}") String loggedInWorkflowId,
+            @Value("${dify.workflow.guest.id}") String guestWorkflowId,
             @Value("${dify.webhook.url}") String webhookUrl,
             @Value("${dify.webhook.debug.url}") String webhookDebugUrl) {
         this.systemConfigService = systemConfigService;
@@ -76,6 +82,8 @@ public class DifyService {
         this.datasetApiKey = datasetApiKey;
         this.publicKnowledgeBaseId = knowledgeBaseId;
         this.privateKnowledgeBaseId = privateKnowledgeBaseId;
+        this.loggedInWorkflowId = loggedInWorkflowId;
+        this.guestWorkflowId = guestWorkflowId;
         this.webhookUrl = webhookUrl;
 
         this.webClient = WebClient.builder()
@@ -100,6 +108,8 @@ public class DifyService {
         this.datasetApiKey = systemConfigService.getDifyDatasetApiKey();
         this.publicKnowledgeBaseId = systemConfigService.getDifyKnowledgeBaseId();
         this.privateKnowledgeBaseId = systemConfigService.getDifyKnowledgePrivateBaseId();
+        this.loggedInWorkflowId = systemConfigService.getDifyLoggedInWorkflowId();
+        this.guestWorkflowId = systemConfigService.getDifyGuestWorkflowId();
         this.webhookUrl = systemConfigService.getDifyWebhookUrl();
 
         this.webClient = WebClient.builder()
@@ -161,16 +171,10 @@ public class DifyService {
     private Mono<Map<String, Object>> executeWorkflow(String query, String userId, String conversationId,
             boolean isRegistered, String sessionId) {
 
-        // 构建请求体
+        String targetWorkflowId = isRegistered ? loggedInWorkflowId : guestWorkflowId;
+
         Map<String, Object> inputs = new HashMap<>();
         inputs.put("query", query);
-        inputs.put("user_id", userId);
-        inputs.put("is_registered", isRegistered);
-        inputs.put("public_knowledge_base_id", publicKnowledgeBaseId);
-        inputs.put("private_knowledge_base_id", privateKnowledgeBaseId);
-        if (sessionId != null && !sessionId.isEmpty()) {
-            inputs.put("session_id", sessionId);
-        }
 
         Map<String, Object> request = new HashMap<>();
         request.put("inputs", inputs);
@@ -179,14 +183,16 @@ public class DifyService {
 
         log.info("========================================");
         log.info("[Workflow] 调用 Workflow 阻塞模式");
-        log.info("[Workflow] URL: {}/workflows/run", baseUrl);
+        log.info("[Workflow] 用户状态: {}", isRegistered ? "已登录" : "未登录");
+        log.info("[Workflow] Workflow ID: {}", targetWorkflowId);
+        log.info("[Workflow] URL: {}/workflows/{}/run", baseUrl, targetWorkflowId);
         log.info("[Workflow] API Key: {}",
                 workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***" : "null");
         log.debug("[Workflow] Request: {}", request);
         log.info("========================================");
 
         return workflowWebClient.post()
-                .uri("/workflows/run")
+                .uri("/workflows/" + targetWorkflowId + "/run")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
@@ -822,11 +828,8 @@ public class DifyService {
      * @return 完整响应结果
      */
     public Mono<Map<String, Object>> executeWorkflowBlocking(String query, String userId, String workflowId) {
-        // 构建请求体 - 包含所有必填字段
         Map<String, Object> inputs = new HashMap<>();
         inputs.put("query", query);
-        inputs.put("user_id", userId);
-        inputs.put("is_registered", false); // 测试时默认为未登录用户
 
         Map<String, Object> request = new HashMap<>();
         request.put("inputs", inputs);
@@ -835,14 +838,14 @@ public class DifyService {
 
         log.info("========================================");
         log.info("[TEST] Testing Workflow blocking mode");
-        log.info("[TEST] URL: {}/workflows/run", baseUrl);
+        log.info("[TEST] URL: {}/workflows/{}/run", baseUrl, workflowId);
         log.info("[TEST] Using Workflow API Key: {}",
                 workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***" : "null");
         log.debug("[TEST] Request: {}", request);
         log.info("========================================");
 
         return workflowWebClient.post()
-                .uri("/workflows/run")
+                .uri("/workflows/" + workflowId + "/run")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
