@@ -149,24 +149,24 @@ public class KnowledgeController {
     /**
      * 获取知识库文档列表
      * 
-     * @param isPublic 是否获取公开知识库
+     * @param knowledgeBaseId 知识库 ID
      * @return 文档列表
      */
     @GetMapping("/documents")
     public ResponseEntity<Map<String, Object>> listDocuments(
-            @RequestParam(value = "isPublic", defaultValue = "true") boolean isPublic) {
+            @RequestParam(value = "knowledgeBaseId") String knowledgeBaseId) {
         Map<String, Object> response = new HashMap<>();
 
         try {
             log.info("Attempting to get document list from Dify");
-            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
-            Map<String, Object> documents = difyService.listDocuments(isPublic).block();
+            log.info("Target knowledge base ID: {}", knowledgeBaseId);
+            Map<String, Object> documents = difyService.listDocumentsByKnowledgeBaseId(knowledgeBaseId).block();
             log.info("Retrieved document list from Dify successfully");
             log.info("Dify response: " + documents);
 
             response.put("success", true);
             response.put("data", documents);
-            response.put("knowledgeBase", isPublic ? "public" : "private");
+            response.put("knowledgeBaseId", knowledgeBaseId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to get document list", e);
@@ -204,25 +204,25 @@ public class KnowledgeController {
     /**
      * 删除知识库文档
      * 
-     * @param documentId 文档ID
-     * @param isPublic   是否从公开知识库删除
+     * @param documentId     文档 ID
+     * @param knowledgeBaseId 知识库 ID
      * @return 删除结果
      */
     @DeleteMapping("/documents/{documentId}")
     public ResponseEntity<Map<String, Object>> deleteDocument(
             @PathVariable String documentId,
-            @RequestParam(value = "isPublic", defaultValue = "true") boolean isPublic) {
+            @RequestParam(value = "knowledgeBaseId") String knowledgeBaseId) {
         Map<String, Object> response = new HashMap<>();
 
         try {
             log.info("Attempting to delete document from Dify: {}", documentId);
-            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
-            boolean result = difyService.deleteDocument(documentId, isPublic).block();
+            log.info("Target knowledge base ID: {}", knowledgeBaseId);
+            boolean result = difyService.deleteDocumentByKnowledgeBaseId(documentId, knowledgeBaseId).block();
             log.info("Document deleted from Dify successfully: {}", result);
 
             response.put("success", result);
             response.put("message", "Document deleted successfully");
-            response.put("knowledgeBase", isPublic ? "public" : "private");
+            response.put("knowledgeBaseId", knowledgeBaseId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to delete document", e);
@@ -235,26 +235,26 @@ public class KnowledgeController {
     /**
      * 批量删除知识库文档
      * 
-     * @param documentIds 文档ID列表
-     * @param isPublic    是否从公开知识库删除
+     * @param documentIds      文档 ID 列表
+     * @param knowledgeBaseId  知识库 ID
      * @return 删除结果
      */
     @DeleteMapping("/documents/batch")
     public ResponseEntity<Map<String, Object>> batchDeleteDocuments(
             @RequestParam("documentIds") List<String> documentIds,
-            @RequestParam(value = "isPublic", defaultValue = "true") boolean isPublic) {
+            @RequestParam("knowledgeBaseId") String knowledgeBaseId) {
         Map<String, Object> response = new HashMap<>();
 
         try {
             log.info("Attempting to batch delete documents from Dify: {}", documentIds);
-            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
+            log.info("Target knowledge base ID: {}", knowledgeBaseId);
 
             List<String> deletedIds = new ArrayList<>();
             List<String> failedIds = new ArrayList<>();
 
             for (String documentId : documentIds) {
                 try {
-                    boolean result = difyService.deleteDocument(documentId, isPublic).block();
+                    boolean result = difyService.deleteDocumentByKnowledgeBaseId(documentId, knowledgeBaseId).block();
                     if (result) {
                         deletedIds.add(documentId);
                     } else {
@@ -272,7 +272,7 @@ public class KnowledgeController {
             response.put("message", "Batch delete completed");
             response.put("deletedIds", deletedIds);
             response.put("failedIds", failedIds);
-            response.put("knowledgeBase", isPublic ? "public" : "private");
+            response.put("knowledgeBaseId", knowledgeBaseId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to batch delete documents", e);
@@ -338,6 +338,36 @@ public class KnowledgeController {
             log.error("Failed to read file content", e);
             response.put("success", false);
             response.put("message", "Failed to read file: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 获取文档详情（从 Dify）
+     * 
+     * @param documentId     文档 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @return 文档详情
+     */
+    @GetMapping("/documents/{documentId}")
+    public ResponseEntity<Map<String, Object>> getDocumentDetail(
+            @PathVariable String documentId,
+            @RequestParam("knowledgeBaseId") String knowledgeBaseId) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            log.info("Attempting to get document detail from Dify: {}", documentId);
+            log.info("Target knowledge base ID: {}", knowledgeBaseId);
+            Map<String, Object> document = difyService.getDocumentDetailByKnowledgeBaseId(documentId, knowledgeBaseId).block();
+            log.info("Retrieved document detail successfully");
+
+            response.put("success", true);
+            response.put("data", document);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to get document detail", e);
+            response.put("success", false);
+            response.put("message", "Failed to get document detail: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

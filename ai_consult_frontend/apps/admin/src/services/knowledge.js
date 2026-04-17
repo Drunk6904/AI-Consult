@@ -50,25 +50,32 @@ export const knowledgeApi = {
     return response.data
   },
 
-  async getDocuments(isPublic = true) {
+  async getDocuments(knowledgeBaseId) {
     const response = await apiClient.get('/documents', {
-      params: { isPublic }
+      params: { knowledgeBaseId }
     })
     return response.data
   },
 
-  async deleteDocument(documentId, isPublic = true) {
+  async getDocumentDetail(documentId, knowledgeBaseId) {
+    const response = await apiClient.get(`/documents/${documentId}`, {
+      params: { knowledgeBaseId }
+    })
+    return response.data
+  },
+
+  async deleteDocument(documentId, knowledgeBaseId) {
     const response = await apiClient.delete(`/documents/${documentId}`, {
-      params: { isPublic }
+      params: { knowledgeBaseId }
     })
     return response.data
   },
 
-  async batchDeleteDocuments(documentIds, isPublic = true) {
+  async batchDeleteDocuments(documentIds, knowledgeBaseId) {
     const response = await apiClient.delete('/documents/batch', {
       params: {
         documentIds,
-        isPublic
+        knowledgeBaseId
       }
     })
     return response.data

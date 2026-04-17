@@ -89,15 +89,20 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="viewDocumentDetail(row)">
+              <el-icon><Document /></el-icon>
+              详情
+            </el-button>
             <el-button 
               v-if="row.hasLocalFile" 
               link 
               type="primary" 
               @click="viewLocalFile(row)"
             >
-              查看
+              <el-icon><Folder /></el-icon>
+              本地文件
             </el-button>
             <el-button link type="danger" @click="handleDelete(row)">
               <el-icon><Delete /></el-icon>
@@ -197,13 +202,57 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- 查看文档详情对话框 -->
+    <el-dialog v-model="showDetailDialog" title="文档详情" width="800px">
+      <div v-if="currentDetail" v-loading="detailLoading" class="document-detail">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="文档 ID">{{ currentDetail.id }}</el-descriptions-item>
+          <el-descriptions-item label="文档名称">{{ currentDetail.name }}</el-descriptions-item>
+          <el-descriptions-item label="字数">{{ currentDetail.word_count }}</el-descriptions-item>
+          <el-descriptions-item label="命中次数">{{ currentDetail.hit_count }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="getIndexingStatusTag(currentDetail.indexing_status)">
+              {{ getIndexingStatusText(currentDetail.indexing_status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatTimestamp(currentDetail.created_at) }}</el-descriptions-item>
+          <el-descriptions-item label="数据来源" :span="2">
+            {{ currentDetail.data_source_type }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <el-divider>文档分段内容</el-divider>
+        
+        <div v-if="currentDetail.segments && currentDetail.segments.length > 0" class="segments-list">
+          <el-collapse accordion>
+            <el-collapse-item 
+              v-for="(segment, index) in currentDetail.segments" 
+              :key="segment.id || index"
+              :title="`分段 ${index + 1}`"
+            >
+              <div class="segment-content">
+                <p><strong>内容:</strong></p>
+                <div class="segment-text">{{ segment.content }}</div>
+                <p v-if="segment.word_count"><strong>字数:</strong> {{ segment.word_count }}</p>
+                <p v-if="segment.position"><strong>位置:</strong> {{ segment.position }}</p>
+                <p v-if="segment.keywords && segment.keywords.length > 0">
+                  <strong>关键词:</strong> {{ segment.keywords.join(', ') }}
+                </p>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+        <el-empty v-else description="暂无分段内容" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 
 // 知识库 Tab
@@ -241,6 +290,11 @@ const selectedDocuments = ref([])
 const showFileViewDialog = ref(false)
 const currentViewFile = ref(null)
 const localFileContent = ref('')
+
+// 文档详情
+const showDetailDialog = ref(false)
+const currentDetail = ref(null)
+const detailLoading = ref(false)
 
 // 过滤后的文档列表
 const filteredDocuments = computed(() => {
@@ -303,19 +357,45 @@ const loadKnowledgeBases = async () => {
 
 // 加载文档列表
 const loadDocuments = async () => {
-  if (!activeKnowledgeBase.value) return
+  if (!activeKnowledgeBase.value) {
+    console.log('没有选中的知识库，跳过加载')
+    return
+  }
   
+  console.log('开始加载文档列表，知识库 ID:', activeKnowledgeBase.value)
   loading.value = true
   try {
-    // 使用知识库的 isPublic 标记
-    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
-    const isPublic = currentKb ? currentKb.isPublic : true
+    // 直接使用知识库 ID
+    const knowledgeBaseId = activeKnowledgeBase.value
+    console.log('当前知识库 ID:', knowledgeBaseId)
     
-    const result = await knowledgeApi.getDocuments(isPublic)
+    const result = await knowledgeApi.getDocuments(knowledgeBaseId)
+    console.log('文档 API 返回结果:', result)
     
     if (result.success && result.data) {
       const data = result.data
-      const docs = data.data?.documents || data.documents || []
+      console.log('完整的返回数据:', data)
+      
+      // 尝试多种可能的数据结构
+      let docs = []
+      if (data.data?.data?.documents) {
+        // 结构：{ data: { data: { documents: [...] } } }
+        docs = data.data.data.documents
+      } else if (data.data?.documents) {
+        // 结构：{ data: { documents: [...] } }
+        docs = data.data.documents
+      } else if (data.documents) {
+        // 结构：{ documents: [...] }
+        docs = data.documents
+      } else if (data.data?.data) {
+        // 结构：{ data: { data: [...] } }
+        docs = data.data.data
+      } else if (Array.isArray(data.data)) {
+        // 结构：{ data: [...] }
+        docs = data.data
+      }
+      
+      console.log('解析后的文档列表:', docs)
       
       // 检查本地文件是否存在
       documents.value = await Promise.all(docs.map(async (doc) => {
@@ -325,8 +405,10 @@ const loadDocuments = async () => {
           hasLocalFile: hasLocal
         }
       }))
+      console.log('最终文档列表:', documents.value)
     } else {
       documents.value = []
+      console.warn('文档加载失败或无数据:', result)
       ElMessage.warning(result.message || '加载文档列表失败')
     }
   } catch (error) {
@@ -438,10 +520,8 @@ const handleDelete = async (row) => {
       }
     )
 
-    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
-    const isPublic = currentKb ? currentKb.isPublic : true
-    
-    const result = await knowledgeApi.deleteDocument(row.id, isPublic)
+    const knowledgeBaseId = activeKnowledgeBase.value
+    const result = await knowledgeApi.deleteDocument(row.id, knowledgeBaseId)
 
     if (result.success) {
       ElMessage.success('删除成功')
@@ -480,11 +560,10 @@ const handleBatchDelete = async () => {
       }
     )
 
-    const currentKb = knowledgeBases.value.find(kb => kb.id === activeKnowledgeBase.value)
-    const isPublic = currentKb ? currentKb.isPublic : true
+    const knowledgeBaseId = activeKnowledgeBase.value
     const documentIds = selectedDocuments.value.map(doc => doc.id)
     
-    const result = await knowledgeApi.batchDeleteDocuments(documentIds, isPublic)
+    const result = await knowledgeApi.batchDeleteDocuments(documentIds, knowledgeBaseId)
 
     if (result.success) {
       ElMessage.success(`成功删除 ${result.deletedIds?.length || 0} 个文档`)
@@ -524,6 +603,29 @@ const viewLocalFile = async (row) => {
         localFileContent.value = '文件内容加载失败'
       }
     }
+  }
+}
+
+// 查看文档详情（从 Dify）
+const viewDocumentDetail = async (row) => {
+  currentDetail.value = null
+  showDetailDialog.value = true
+  detailLoading.value = true
+  
+  try {
+    const knowledgeBaseId = activeKnowledgeBase.value
+    const result = await knowledgeApi.getDocumentDetail(row.id, knowledgeBaseId)
+    
+    if (result.success && result.data) {
+      currentDetail.value = result.data
+    } else {
+      ElMessage.error('获取文档详情失败')
+    }
+  } catch (error) {
+    console.error('获取文档详情失败:', error)
+    ElMessage.error('获取文档详情失败')
+  } finally {
+    detailLoading.value = false
   }
 }
 
@@ -691,5 +793,33 @@ onMounted(async () => {
   justify-content: center;
   align-items: center;
   height: 400px;
+}
+
+.document-detail {
+  min-height: 400px;
+}
+
+.segments-list {
+  margin-top: 20px;
+}
+
+.segment-content {
+  padding: 15px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+}
+
+.segment-text {
+  background-color: #fff;
+  padding: 15px;
+  border-radius: 4px;
+  border: 1px solid #e4e7ed;
+  margin: 10px 0;
+  max-height: 300px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 14px;
+  line-height: 1.6;
 }
 </style>

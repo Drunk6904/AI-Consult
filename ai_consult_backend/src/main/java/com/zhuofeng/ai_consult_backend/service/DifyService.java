@@ -187,7 +187,8 @@ public class DifyService {
         log.info("[Workflow] Workflow ID: {}", targetWorkflowId);
         log.info("[Workflow] URL: {}/workflows/{}/run", baseUrl, targetWorkflowId);
         log.info("[Workflow] API Key: {}",
-                workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***" : "null");
+                workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
+                        : "null");
         log.debug("[Workflow] Request: {}", request);
         log.info("========================================");
 
@@ -307,10 +308,8 @@ public class DifyService {
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(BodyInserters.fromMultipartData(multipartData))
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response ->
-                    response.bodyToMono(String.class)
-                        .flatMap(body -> Mono.error(new RuntimeException("Dify upload failed: " + body)))
-                )
+                .onStatus(status -> !status.is2xxSuccessful(), response -> response.bodyToMono(String.class)
+                        .flatMap(body -> Mono.error(new RuntimeException("Dify upload failed: " + body))))
                 .bodyToMono(Map.class)
                 .map(response -> {
                     if (response == null || response.get("document") == null) {
@@ -398,12 +397,25 @@ public class DifyService {
      */
     public Mono<Boolean> deleteDocument(String documentId, boolean isPublic) {
         String targetKnowledgeBaseId = isPublic ? publicKnowledgeBaseId : privateKnowledgeBaseId;
+        return deleteDocumentByKnowledgeBaseId(documentId, targetKnowledgeBaseId);
+    }
+
+    /**
+     * 根据知识库 ID 删除 Dify 知识库中的文档
+     * 
+     * @param documentId      文档 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @return 是否成功
+     */
+    public Mono<Boolean> deleteDocumentByKnowledgeBaseId(String documentId, String knowledgeBaseId) {
+        log.info("Calling Dify API: DELETE /datasets/{}/documents/{}", knowledgeBaseId, documentId);
         return datasetWebClient.delete()
-                .uri("/datasets/" + targetKnowledgeBaseId + "/documents/" + documentId)
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId)
                 .retrieve()
                 .onStatus(status -> !status.is2xxSuccessful(), response -> {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
+                                log.error("Dify API error response: {}", body);
                                 return Mono.error(new RuntimeException("Dify delete failed: " + body));
                             });
                 })
@@ -429,16 +441,32 @@ public class DifyService {
      */
     public Mono<Map<String, Object>> listDocuments(boolean isPublic) {
         String targetKnowledgeBaseId = isPublic ? publicKnowledgeBaseId : privateKnowledgeBaseId;
+        log.info("Calling Dify API: GET /datasets/{}/documents", targetKnowledgeBaseId);
+        return listDocumentsByKnowledgeBaseId(targetKnowledgeBaseId);
+    }
+
+    /**
+     * 根据知识库 ID 列出 Dify 知识库中的文档
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @return 文档列表
+     */
+    public Mono<Map<String, Object>> listDocumentsByKnowledgeBaseId(String knowledgeBaseId) {
+        log.info("Calling Dify API: GET /datasets/{}/documents", knowledgeBaseId);
         return datasetWebClient.get()
-                .uri("/datasets/" + targetKnowledgeBaseId + "/documents")
+                .uri("/datasets/" + knowledgeBaseId + "/documents")
                 .retrieve()
                 .onStatus(status -> !status.is2xxSuccessful(), response -> {
                     return response.bodyToMono(String.class)
                             .flatMap(body -> {
+                                log.error("Dify API error response: {}", body);
                                 return Mono.error(new RuntimeException("Dify list failed: " + body));
                             });
                 })
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Dify API response: {}", response);
                 });
     }
 
@@ -472,6 +500,54 @@ public class DifyService {
                 .doOnSuccess(response -> {
                     log.info("Successfully retrieved knowledge bases list");
                 });
+    }
+
+    /**
+     * 获取 Dify 文档详情
+     * 
+     * @param documentId 文档 ID
+     * @param isPublic   是否从公开知识库获取
+     * @return 文档详情
+     */
+    public Mono<Map<String, Object>> getDocumentDetail(String documentId, boolean isPublic) {
+        String targetKnowledgeBaseId = isPublic ? publicKnowledgeBaseId : privateKnowledgeBaseId;
+        return getDocumentDetailByKnowledgeBaseId(documentId, targetKnowledgeBaseId);
+    }
+
+    /**
+     * 根据知识库 ID 获取 Dify 文档详情
+     * 
+     * @param documentId      文档 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @return 文档详情
+     */
+    public Mono<Map<String, Object>> getDocumentDetailByKnowledgeBaseId(String documentId, String knowledgeBaseId) {
+        log.info("Calling Dify API: GET /datasets/{}/documents/{}", knowledgeBaseId, documentId);
+        return datasetWebClient.get()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId)
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to get document detail: {}", body);
+                                return Mono.error(new RuntimeException("Failed to get document detail: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully retrieved document detail: {}", documentId);
+                });
+    }
+
+    /**
+     * 获取 Dify 文档详情（默认从公开知识库）
+     * 
+     * @param documentId 文档 ID
+     * @return 文档详情
+     */
+    public Mono<Map<String, Object>> getDocumentDetail(String documentId) {
+        return getDocumentDetail(documentId, true);
     }
 
     /**
@@ -618,10 +694,8 @@ public class DifyService {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(payload)
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response ->
-                    response.bodyToMono(String.class)
-                        .flatMap(body -> Mono.error(new RuntimeException("Webhook failed: " + body)))
-                )
+                .onStatus(status -> !status.is2xxSuccessful(), response -> response.bodyToMono(String.class)
+                        .flatMap(body -> Mono.error(new RuntimeException("Webhook failed: " + body))))
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
                 });
     }
@@ -733,13 +807,11 @@ public class DifyService {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response ->
-                    response.bodyToMono(String.class)
+                .onStatus(status -> !status.is2xxSuccessful(), response -> response.bodyToMono(String.class)
                         .flatMap(body -> {
                             streamingEventLogger.logError(requestId, userId, "HTTP_ERROR", body);
                             return Mono.error(new RuntimeException("Dify streaming chatflow failed: " + body));
-                        })
-                )
+                        }))
                 .bodyToFlux(String.class)
                 .doOnSubscribe(subscription -> {
                     streamingEventLogger.logConnectionEstablished(requestId, userId);
@@ -770,7 +842,8 @@ public class DifyService {
 
                         if (isEnd) {
                             long timeToFirstByte = Duration.between(startTime, Instant.now()).toMillis();
-                            streamingEventLogger.logPerformanceMetrics(requestId, userId, timeToFirstByte, timeToFirstByte);
+                            streamingEventLogger.logPerformanceMetrics(requestId, userId, timeToFirstByte,
+                                    timeToFirstByte);
                         }
 
                         return Flux.just(eventData);
@@ -863,7 +936,8 @@ public class DifyService {
         log.info("[TEST] Testing Workflow blocking mode");
         log.info("[TEST] URL: {}/workflows/{}/run", baseUrl, workflowId);
         log.info("[TEST] Using Workflow API Key: {}",
-                workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***" : "null");
+                workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
+                        : "null");
         log.debug("[TEST] Request: {}", request);
         log.info("========================================");
 
