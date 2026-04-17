@@ -95,9 +95,14 @@ public class JsonToTextChunkerService {
             JsonNode rootNode = objectMapper.readTree(jsonContent);
             StringBuilder txtContent = new StringBuilder();
 
-            // 遍历 JSON 中的所有字段（segment_01, segment_02, etc.）
             if (rootNode.isObject()) {
-                rootNode.fields().forEachRemaining(entry -> {
+                // 收集所有字段并按 key 排序（segment_01 < segment_02 < ...）
+                List<Map.Entry<String, JsonNode>> sortedFields = new ArrayList<>();
+                rootNode.fields().forEachRemaining(sortedFields::add);
+                sortedFields.sort(Map.Entry.comparingByKey());
+
+                // 按顺序处理每个 segment
+                for (Map.Entry<String, JsonNode> entry : sortedFields) {
                     JsonNode segment = entry.getValue();
 
                     // 提取 text 字段
@@ -122,7 +127,7 @@ public class JsonToTextChunkerService {
                         txtContent.append(tagsLine.toString().trim()).append("\n");
                     }
                     txtContent.append(parentDelimiter).append("\n\n");
-                });
+                }
             }
 
             log.info("JSON 转 TXT 完成，内容长度：{} 字符", txtContent.length());
