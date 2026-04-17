@@ -13,7 +13,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhuofeng.ai_consult_backend.config.StreamingConfig;
+import com.zhuofeng.ai_consult_backend.model.ChatSession;
+import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.repository.UserRepository;
+import com.zhuofeng.ai_consult_backend.service.ChatMessageService;
+import com.zhuofeng.ai_consult_backend.service.ChatSessionService;
 import com.zhuofeng.ai_consult_backend.service.DifyService;
 import com.zhuofeng.ai_consult_backend.service.StreamingEventLogger;
 
@@ -24,6 +30,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @RestController
@@ -33,12 +40,21 @@ public class ChatController {
     private final DifyService difyService;
     private final StreamingConfig streamingConfig;
     private final StreamingEventLogger streamingEventLogger;
+    private final ChatSessionService chatSessionService;
+    private final ChatMessageService chatMessageService;
+    private final UserRepository userRepository;
+    private final ObjectMapper objectMapper;
 
     public ChatController(DifyService difyService, StreamingConfig streamingConfig,
-            StreamingEventLogger streamingEventLogger) {
+            StreamingEventLogger streamingEventLogger, ChatSessionService chatSessionService,
+            ChatMessageService chatMessageService, UserRepository userRepository, ObjectMapper objectMapper) {
         this.difyService = difyService;
         this.streamingConfig = streamingConfig;
         this.streamingEventLogger = streamingEventLogger;
+        this.chatSessionService = chatSessionService;
+        this.chatMessageService = chatMessageService;
+        this.userRepository = userRepository;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/completions")
@@ -107,12 +123,20 @@ public class ChatController {
                     }
                 }
 
+                // 提取 sources 和 confidence
+                String sourcesJson = extractSourcesJson(chatResponse);
+                Double confidence = extractConfidence(chatResponse);
+
                 data.put("answer", answer);
                 data.put("conversationId", chatResponse.get("conversation_id"));
                 data.put("messageId", chatResponse.get("message_id"));
                 data.put("session_id", sessionId);
-                data.put("is_registered", isRegistered); // 返回用户注册状态
-                data.put("workflow_type", difyService.getWorkflowType()); // 返回当前使用的模式
+                data.put("is_registered", isRegistered);
+                data.put("workflow_type", difyService.getWorkflowType());
+
+                // 保存消息到数据库
+                saveMessagesToDatabase(userId, sessionId, query, answer, 
+                        (String) chatResponse.get("conversation_id"), sourcesJson, confidence, isRegistered);
             }
 
             response.put("success", true);
@@ -415,5 +439,149 @@ public class ChatController {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    /**
+     * 保存消息到数据库
+     */
+    private void saveMessagesToDatabase(String userId, String sessionId, String query, String answer,
+            String difyConversationId, String sourcesJson, Double confidence, boolean isRegistered) {
+        try {
+            Long dbUserId = getUserIdFromAuth(userId, isRegistered);
+            
+            ChatSession session = getOrCreateSession(dbUserId, sessionId, difyConversationId, query);
+            
+            if (session != null) {
+                chatMessageService.saveUserMessage(session, query);
+                
+                if (answer != null && !answer.isEmpty()) {
+                    chatMessageService.saveAssistantMessage(session, answer, sourcesJson, confidence);
+                }
+                
+                log.info("Messages saved to database - sessionId: {}, userId: {}", session.getId(), dbUserId);
+            }
+        } catch (Exception e) {
+            log.error("Failed to save messages to database: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 从认证信息中获取用户ID
+     */
+    private Long getUserIdFromAuth(String userId, boolean isRegistered) {
+        if (!isRegistered) {
+            return null;
+        }
+        
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated()) {
+            String username = authentication.getName();
+            if (username != null && !"anonymousUser".equals(username)) {
+                Optional<User> userOpt = userRepository.findByUsername(username);
+                if (userOpt.isPresent()) {
+                    return userOpt.get().getId();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 获取或创建会话
+     */
+    private ChatSession getOrCreateSession(Long dbUserId, String sessionId, String difyConversationId, String query) {
+        if (sessionId == null || sessionId.isEmpty()) {
+            log.warn("Session ID is null or empty, cannot save messages");
+            return null;
+        }
+
+        ChatSession session = chatSessionService.getSessionByKey(sessionId).orElse(null);
+        
+        if (session == null && difyConversationId != null && dbUserId != null) {
+            session = chatSessionService.getSessionByUserIdAndDifyConversationId(dbUserId, difyConversationId)
+                    .orElse(null);
+        }
+        
+        if (session == null) {
+            String title = query != null && query.length() > 50 
+                    ? query.substring(0, 50) + "..." 
+                    : query;
+            session = chatSessionService.createSession(dbUserId, sessionId, title, difyConversationId);
+            log.info("Created new session: {} for user: {}", session.getId(), dbUserId);
+        } else {
+            if (difyConversationId != null && !difyConversationId.equals(session.getDifyConversationId())) {
+                chatSessionService.updateSession(session.getId(), null, difyConversationId, null, null, null);
+            }
+        }
+        
+        return session;
+    }
+
+    /**
+     * 从响应中提取 sources JSON
+     */
+    private String extractSourcesJson(Map<String, Object> chatResponse) {
+        try {
+            Object sources = chatResponse.get("sources");
+            if (sources != null) {
+                if (sources instanceof String) {
+                    return (String) sources;
+                }
+                return objectMapper.writeValueAsString(sources);
+            }
+            
+            if (chatResponse.containsKey("data")) {
+                Object dataObj = chatResponse.get("data");
+                if (dataObj instanceof Map) {
+                    Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                    Object dataSources = dataMap.get("sources");
+                    if (dataSources != null) {
+                        if (dataSources instanceof String) {
+                            return (String) dataSources;
+                        }
+                        return objectMapper.writeValueAsString(dataSources);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to extract sources from response: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * 从响应中提取 confidence
+     */
+    private Double extractConfidence(Map<String, Object> chatResponse) {
+        try {
+            Object confidence = chatResponse.get("confidence");
+            if (confidence != null) {
+                if (confidence instanceof Number) {
+                    return ((Number) confidence).doubleValue();
+                }
+                if (confidence instanceof String) {
+                    return Double.parseDouble((String) confidence);
+                }
+            }
+            
+            if (chatResponse.containsKey("data")) {
+                Object dataObj = chatResponse.get("data");
+                if (dataObj instanceof Map) {
+                    Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                    Object dataConfidence = dataMap.get("confidence");
+                    if (dataConfidence != null) {
+                        if (dataConfidence instanceof Number) {
+                            return ((Number) dataConfidence).doubleValue();
+                        }
+                        if (dataConfidence instanceof String) {
+                            return Double.parseDouble((String) dataConfidence);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to extract confidence from response: {}", e.getMessage());
+        }
+        return null;
     }
 }

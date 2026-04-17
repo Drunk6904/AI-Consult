@@ -1,6 +1,8 @@
 package com.zhuofeng.ai_consult_backend.service;
 
 import com.zhuofeng.ai_consult_backend.config.StreamingConfig;
+import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,6 +61,8 @@ public class DifyService {
     private StreamingEventLogger streamingEventLogger;
     @Autowired
     private StreamingErrorHandler streamingErrorHandler;
+    @Autowired
+    private UserRepository userRepository;
 
     public DifyService(
             SystemConfigService systemConfigService,
@@ -175,6 +179,31 @@ public class DifyService {
 
         Map<String, Object> inputs = new HashMap<>();
         inputs.put("query", query);
+        inputs.put("is_registered", String.valueOf(isRegistered));
+        inputs.put("session_id", sessionId != null ? sessionId : "");
+
+        if (isRegistered) {
+            try {
+                User user = userRepository.findByUsername(userId).orElse(null);
+                if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
+                    inputs.put("user_profile", user.getProfile());
+                    ObjectMapper mapper = new ObjectMapper();
+                    Map<String, Object> profileMap = mapper.readValue(user.getProfile(), Map.class);
+                    inputs.put("user_level", profileMap.getOrDefault("level", "standard"));
+                    inputs.put("recent_products", profileMap.getOrDefault("recent_products", List.of()));
+                } else {
+                    inputs.put("user_profile", "注册用户（暂无画像）");
+                    inputs.put("user_level", "standard");
+                }
+            } catch (Exception e) {
+                log.warn("[Workflow] Failed to load user profile for user: {}, error: {}", userId, e.getMessage());
+                inputs.put("user_profile", "注册用户（画像加载失败）");
+                inputs.put("user_level", "standard");
+            }
+        } else {
+            inputs.put("user_profile", "游客用户");
+            inputs.put("user_level", "guest");
+        }
 
         Map<String, Object> request = new HashMap<>();
         request.put("inputs", inputs);

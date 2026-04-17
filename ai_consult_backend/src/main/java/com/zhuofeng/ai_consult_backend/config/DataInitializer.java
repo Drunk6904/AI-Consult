@@ -241,6 +241,7 @@ public class DataInitializer {
             admin.setPassword(passwordEncoder.encode("admin"));
             admin.setStatus(1);
             admin.setAvatar("");
+            admin.setProfile("{\"level\":\"vip\",\"total_orders\":5,\"total_amount\":15000,\"recent_products\":[\"智能客服系统企业版\",\"数据分析模块\"],\"service_tickets\":2,\"preferences\":[\"企业版\",\"定制化部署\"]}");
 
             Role superAdminRole = roleRepository.findByRoleCode("SUPER_ADMIN").orElseThrow();
             admin.setRoles(new java.util.HashSet<>(java.util.Set.of(superAdminRole)));

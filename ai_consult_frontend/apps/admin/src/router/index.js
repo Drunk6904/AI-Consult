@@ -54,6 +54,12 @@ const routes = [
         name: 'CustomerService',
         component: () => import('@/views/CustomerService.vue'),
         meta: { requiresAuth: true, permission: 'chat:manage', title: '人工客服' }
+      },
+      {
+        path: 'analytics',
+        name: 'Analytics',
+        component: () => import('@/views/Analytics.vue'),
+        meta: { requiresAuth: true, requiresAdmin: true, title: '数据洞察' }
       }
     ]
   },

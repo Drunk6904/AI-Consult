@@ -42,6 +42,7 @@ public class SecurityConfig {
                         // 公开接口
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/health/**").permitAll()
+                        .requestMatchers("/api/v1/health/**").permitAll()
                         // WebSocket 端点
                         .requestMatchers("/ws/**").permitAll()
                         // 聊天接口允许未注册用户访问

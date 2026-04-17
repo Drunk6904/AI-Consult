@@ -3,7 +3,10 @@ package com.zhuofeng.ai_consult_backend.controller;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.service.JwtService;
 import com.zhuofeng.ai_consult_backend.service.UserService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -145,6 +148,63 @@ public class UserController {
             User user = userService.updateStatus(id, status);
             response.put("success", true);
             response.put("data", user);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<Map<String, Object>> getCurrentUserProfile() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication == null || !authentication.isAuthenticated() ||
+                    "anonymousUser".equals(authentication.getPrincipal())) {
+                response.put("success", false);
+                response.put("message", "未登录");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+            }
+
+            String username;
+            Object principal = authentication.getPrincipal();
+
+            if (principal instanceof User) {
+                User user = (User) principal;
+                username = user.getUsername();
+            } else if (principal instanceof org.springframework.security.core.userdetails.User) {
+                username = ((org.springframework.security.core.userdetails.User) principal).getUsername();
+            } else {
+                username = principal.toString();
+            }
+
+            User user = userService.findByUsername(username)
+                    .orElseThrow(() -> new RuntimeException("用户不存在"));
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("profile", user.getProfile());
+            response.put("success", true);
+            response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PutMapping("/{id}/profile")
+    public ResponseEntity<Map<String, Object>> updateUserProfile(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> requestBody) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            String profile = (String) requestBody.get("profile");
+            userService.updateProfile(id, profile);
+            response.put("success", true);
+            response.put("message", "更新成功");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);

@@ -86,4 +86,11 @@ public class UserService {
         user.setStatus(status);
         return userRepository.save(user);
     }
+
+    public User updateProfile(Long userId, String profile) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new RuntimeException("用户不存在"));
+        user.setProfile(profile);
+        return userRepository.save(user);
+    }
 }

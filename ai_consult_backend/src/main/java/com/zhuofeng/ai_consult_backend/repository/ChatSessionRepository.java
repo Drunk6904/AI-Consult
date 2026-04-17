@@ -37,4 +37,7 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, Long> 
     void deleteOldSessionsByUserId(@Param("userId") Long userId, @Param("status") Integer status, @Param("before") LocalDateTime before);
 
     List<ChatSession> findByUserIdIsNullAndExpiredAtBefore(LocalDateTime now);
+
+    @Query("SELECT COUNT(DISTINCT s.userId) FROM ChatSession s WHERE s.userId IS NOT NULL")
+    Long countDistinctUserId();
 }

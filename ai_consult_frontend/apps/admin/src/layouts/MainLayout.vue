@@ -13,6 +13,10 @@
           <el-icon><DataAnalysis /></el-icon>
           <span>数据统计</span>
         </el-menu-item>
+        <el-menu-item index="/analytics">
+          <el-icon><TrendCharts /></el-icon>
+          <span>数据洞察</span>
+        </el-menu-item>
         <el-menu-item index="/knowledge">
           <el-icon><Document /></el-icon>
           <span>知识库管理</span>

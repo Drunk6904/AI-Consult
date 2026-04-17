@@ -698,3 +698,39 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 **下一步行动**:
 1. 开始 SPEC-001: Monorepo 基础架构搭建
 2. 创建第一个 Spec 文件：spec-001-1.md
+
+---
+
+## 第八阶段：AI 聊天日志记录与数据洞察（第 15 天）
+
+### SPEC-011: AI 聊天日志记录与数据洞察
+
+**目标**: 实现题目要求的"全量记录咨询日志"和"数据洞察"功能
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 11.1 | ChatMessage 模型扩展 (confidence, channel) | P0 | 1h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.2 | ChatController 消息保存逻辑 | P0 | 2h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.3 | User 模型扩展 (profile 字段) | P0 | 1h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.4 | DifyService 用户画像注入 | P0 | 2h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.5 | AnalyticsService 统计服务 | P0 | 2h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.6 | AnalyticsController 接口 | P0 | 1h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.7 | 前端 Analytics.vue 数据看板 | P0 | 3h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+| 11.8 | 路由和菜单更新 | P0 | 0.5h | ✅ 已完成 | chat-analytics-personalization/spec.md |
+
+**验收标准**:
+- [x] AI 聊天消息持久化到数据库
+- [x] 用户画像存储和注入
+- [x] 数据统计接口正常工作
+- [x] 管理端数据看板可视化
+
+**题目要求验收**:
+| 要求 | 状态 | 实现方式 |
+|------|------|----------|
+| 1. 知识库搭建 | ✅ | Dify Workflow 已集成 |
+| 2. Web 多渠道接入 | ✅ | 后端 → Dify Workflow 链路 |
+| 3. 权限分级 | ✅ | JWT + 双 Workflow 路由 |
+| 4. 个性化服务 | ✅ | 用户画像 JSON + Workflow inputs 注入 |
+| 5. 数据洞察 | ✅ | 日志记录 + 统计接口 + 可视化页面 |
