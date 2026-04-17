@@ -35,7 +35,7 @@ public class SimpleConvertTest {
             JsonToTextChunkerService chunkerService = new JsonToTextChunkerService();
             
             // 转换为 TXT
-            String txtFilePath = chunkerService.convertJsonToTxt(jsonContent);
+            String txtFilePath = chunkerService.convertJsonToTxt(jsonFile);
             System.out.println("TXT 文件已生成：" + txtFilePath);
             
             // 读取并打印 TXT 内容

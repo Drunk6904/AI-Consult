@@ -41,56 +41,82 @@ class JsonToTextChunkerServiceTest {
 
     @Test
     void testConvertJsonToTxt() throws IOException {
-        // 执行转换
-        String txtFilePath = chunkerService.convertJsonToTxt(sampleJson);
+        // 创建临时 JSON 文件
+        File tempJsonFile = File.createTempFile("test_segment", ".json");
+        Files.writeString(tempJsonFile.toPath(), sampleJson);
 
-        // 验证文件已创建
-        assertNotNull(txtFilePath);
-        File txtFile = new File(txtFilePath);
-        assertTrue(txtFile.exists(), "TXT 文件应该存在");
+        try {
+            // 执行转换
+            String txtFilePath = chunkerService.convertJsonToTxt(tempJsonFile);
 
-        // 验证文件内容
-        String content = Files.readString(txtFile.toPath());
-        assertTrue(content.contains("【segment_01】"), "应该包含 segment_01 标题");
-        assertTrue(content.contains("【segment_02】"), "应该包含 segment_02 标题");
-        assertTrue(content.contains("$@@@$"), "应该包含父块分隔符");
+            // 验证文件已创建
+            assertNotNull(txtFilePath);
+            File txtFile = new File(txtFilePath);
+            assertTrue(txtFile.exists(), "TXT 文件应该存在");
 
-        System.out.println("生成的 TXT 内容:");
-        System.out.println(content);
+            // 验证文件内容
+            String content = Files.readString(txtFile.toPath());
+            assertTrue(content.contains("&&&&"), "应该包含父块分隔符");
+            assertTrue(content.contains("###"), "应该包含子块分隔符");
+            assertTrue(content.contains("人工智能是当今科技领域最热门的话题之一"), "应该包含 segment_01 的内容");
+            assertTrue(content.contains("大模型技术取得了突破性进展"), "应该包含 segment_02 的内容");
+
+            System.out.println("生成的 TXT 内容:");
+            System.out.println(content);
+        } finally {
+            // 清理临时文件
+            tempJsonFile.delete();
+        }
     }
 
     @Test
     void testChunkText() throws IOException {
-        // 先转换为 TXT
-        String txtFilePath = chunkerService.convertJsonToTxt(sampleJson);
+        // 创建临时 JSON 文件
+        File tempJsonFile = File.createTempFile("test_segment", ".json");
+        Files.writeString(tempJsonFile.toPath(), sampleJson);
 
-        // 执行分块
-        List<String> chunks = chunkerService.chunkTxtFile(txtFilePath, 500, 50);
+        try {
+            // 先转换为 TXT
+            String txtFilePath = chunkerService.convertJsonToTxt(tempJsonFile);
 
-        // 验证分块结果
-        assertNotNull(chunks);
-        assertFalse(chunks.isEmpty(), "分块列表不应为空");
+            // 执行分块
+            List<String> chunks = chunkerService.chunkTxtFile(txtFilePath, 500, 50);
 
-        System.out.println("分块数量：" + chunks.size());
-        for (int i = 0; i < chunks.size(); i++) {
-            System.out.println("=== Chunk " + (i + 1) + " ===");
-            System.out.println(chunks.get(i));
-            System.out.println();
+            // 验证分块结果
+            assertNotNull(chunks);
+            assertFalse(chunks.isEmpty(), "分块列表不应为空");
+
+            System.out.println("分块数量：" + chunks.size());
+            for (int i = 0; i < chunks.size(); i++) {
+                System.out.println("=== Chunk " + (i + 1) + " ===");
+                System.out.println(chunks.get(i));
+                System.out.println();
+            }
+        } finally {
+            tempJsonFile.delete();
         }
     }
 
     @Test
     void testDelimiters() throws IOException {
-        // 测试分隔符是否正确
-        String txtFilePath = chunkerService.convertJsonToTxt(sampleJson);
-        String content = Files.readString(Paths.get(txtFilePath));
+        // 创建临时 JSON 文件
+        File tempJsonFile = File.createTempFile("test_segment", ".json");
+        Files.writeString(tempJsonFile.toPath(), sampleJson);
 
-        // 验证分隔符存在
-        assertTrue(content.contains("$@@@$"), "应包含父块分隔符 $@@@$");
-        assertTrue(content.contains("$@$"), "应包含子块分隔符 $@$");
+        try {
+            // 测试分隔符是否正确
+            String txtFilePath = chunkerService.convertJsonToTxt(tempJsonFile);
+            String content = Files.readString(Paths.get(txtFilePath));
 
-        // 验证分隔符用于分隔不同段落
-        String[] parts = content.split("\\$@@@\\$");
-        assertTrue(parts.length >= 2, "应该至少有两个父块");
+            // 验证分隔符存在
+            assertTrue(content.contains("&&&&"), "应包含父块分隔符 &&&&");
+            assertTrue(content.contains("###"), "应包含子块分隔符 ###");
+
+            // 验证分隔符用于分隔不同段落
+            String[] parts = content.split("&&&&");
+            assertTrue(parts.length >= 2, "应该至少有两个父块");
+        } finally {
+            tempJsonFile.delete();
+        }
     }
 }

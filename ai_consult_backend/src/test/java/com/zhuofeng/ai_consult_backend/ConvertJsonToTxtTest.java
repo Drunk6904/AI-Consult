@@ -48,7 +48,7 @@ public class ConvertJsonToTxtTest {
                 System.out.println("JSON 文件大小：" + jsonContent.length() + " 字符");
                 
                 // 转换为 TXT
-                String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(jsonContent);
+                String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(jsonFile);
                 System.out.println("TXT 文件已生成：" + txtFilePath);
                 
                 // 读取并打印 TXT 内容
