@@ -8,7 +8,6 @@
       </el-button>
     </div>
     
-    <!-- 知识库列表 -->
     <el-tabs v-model="activeKnowledgeBase" @tab-change="loadDocuments" class="knowledge-tabs">
       <el-tab-pane 
         v-for="kb in knowledgeBases" 
@@ -25,7 +24,6 @@
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 搜索栏 -->
     <el-card class="search-card">
       <el-form :inline="true">
         <el-form-item label="关键词">
@@ -46,7 +44,6 @@
       </el-form>
     </el-card>
     
-    <!-- 文档列表 -->
     <el-card class="table-card">
       <div class="table-toolbar">
         <span class="toolbar-info">共 {{ documents.length }} 个文档</span>
@@ -112,7 +109,6 @@
         </el-table-column>
       </el-table>
       
-      <!-- 分页 -->
       <el-pagination
         v-model:current-page="pagination.page"
         v-model:page-size="pagination.size"
@@ -125,7 +121,6 @@
       />
     </el-card>
 
-    <!-- 上传对话框 -->
     <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
       <el-upload
         drag
@@ -174,7 +169,6 @@
       </template>
     </el-dialog>
 
-    <!-- 查看本地文件对话框 -->
     <el-dialog v-model="showFileViewDialog" title="查看本地文件" width="80%">
       <div v-if="currentViewFile" class="file-viewer">
         <div v-if="currentViewFile.hasLocalFile" class="file-content">
@@ -203,10 +197,14 @@
       </div>
     </el-dialog>
 
-    <!-- 查看文档详情对话框 -->
-    <el-dialog v-model="showDetailDialog" title="文档详情" width="800px">
+    <el-dialog 
+      v-model="showDetailDialog" 
+      :title="`文档详情 - ${currentDetail?.name || ''}`" 
+      width="900px"
+      destroy-on-close
+    >
       <div v-if="currentDetail" v-loading="detailLoading" class="document-detail">
-        <el-descriptions :column="2" border>
+        <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="文档 ID">{{ currentDetail.id }}</el-descriptions-item>
           <el-descriptions-item label="文档名称">{{ currentDetail.name }}</el-descriptions-item>
           <el-descriptions-item label="字数">{{ currentDetail.word_count }}</el-descriptions-item>
@@ -217,90 +215,210 @@
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ formatTimestamp(currentDetail.created_at) }}</el-descriptions-item>
-          <el-descriptions-item label="数据来源" :span="2">
-            {{ currentDetail.data_source_type }}
-          </el-descriptions-item>
         </el-descriptions>
 
-        <el-divider>文档分段内容</el-divider>
+        <el-divider content-position="left">分段管理</el-divider>
         
-        <div v-if="currentDetail.segments && currentDetail.segments.length > 0" class="segments-list">
-          <el-collapse accordion>
-            <el-collapse-item 
-              v-for="(segment, index) in currentDetail.segments" 
-              :key="segment.id || index"
-              :title="`分段 ${index + 1}`"
-            >
-              <div class="segment-content">
-                <p><strong>内容:</strong></p>
-                <div class="segment-text">{{ segment.content }}</div>
-                <p v-if="segment.word_count"><strong>字数:</strong> {{ segment.word_count }}</p>
-                <p v-if="segment.position"><strong>位置:</strong> {{ segment.position }}</p>
-                <p v-if="segment.keywords && segment.keywords.length > 0">
-                  <strong>关键词:</strong> {{ segment.keywords.join(', ') }}
-                </p>
-              </div>
-            </el-collapse-item>
-          </el-collapse>
+        <div class="segment-toolbar">
+          <el-button type="primary" @click="openAddSegmentDialog">
+            <el-icon><Plus /></el-icon>
+            新增分段
+          </el-button>
+          <el-input 
+            v-model="segmentSearchKeyword" 
+            placeholder="搜索分段内容..." 
+            clearable
+            style="width: 300px; margin-left: 16px;"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <span class="segment-count">共 {{ filteredSegments.length }} 个分段</span>
         </div>
-        <el-empty v-else description="暂无分段内容" />
+
+        <el-table 
+          :data="paginatedSegments" 
+          v-loading="segmentsLoading"
+          style="width: 100%"
+          row-key="id"
+          @row-click="toggleRowExpand"
+          class="segment-table"
+          ref="segmentTableRef"
+        >
+          <el-table-column type="expand" width="50">
+            <template #default="{ row }">
+              <div class="segment-expand-content">
+                <div class="expand-label">完整内容：</div>
+                <div class="expand-text">{{ row.content }}</div>
+                <div v-if="row.keywords && row.keywords.length > 0" class="expand-keywords">
+                  <span class="expand-label">关键词：</span>
+                  <el-tag 
+                    v-for="(keyword, idx) in row.keywords" 
+                    :key="idx" 
+                    size="small" 
+                    style="margin-right: 8px;"
+                  >
+                    {{ keyword }}
+                  </el-tag>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column type="index" label="序号" width="60" />
+          <el-table-column prop="content" label="内容预览" min-width="400">
+            <template #default="{ row }">
+              <span class="content-preview">{{ truncateContent(row.content, 100) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="word_count" label="字数" width="80">
+            <template #default="{ row }">
+              {{ row.word_count || row.content?.length || 0 }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click.stop="openEditSegmentDialog(row)">
+                <el-icon><Edit /></el-icon>
+                编辑
+              </el-button>
+              <el-button link type="danger" @click.stop="handleDeleteSegment(row)">
+                <el-icon><Delete /></el-icon>
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <el-pagination
+          v-model:current-page="segmentPagination.page"
+          v-model:page-size="segmentPagination.size"
+          :total="filteredSegments.length"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          class="segment-pagination"
+        />
       </div>
+    </el-dialog>
+
+    <el-dialog 
+      v-model="showSegmentDialog" 
+      :title="segmentDialogType === 'add' ? '新增分段' : '编辑分段'" 
+      width="600px"
+      destroy-on-close
+    >
+      <el-form 
+        ref="segmentFormRef" 
+        :model="segmentForm" 
+        :rules="segmentRules" 
+        label-width="80px"
+      >
+        <el-form-item label="内容" prop="content">
+          <el-input 
+            v-model="segmentForm.content" 
+            type="textarea" 
+            :rows="8"
+            placeholder="请输入分段内容"
+            maxlength="10000"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item label="关键词">
+          <el-select
+            v-model="segmentForm.keywords"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            placeholder="输入关键词后按回车添加"
+            style="width: 100%"
+          >
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showSegmentDialog = false">取消</el-button>
+        <el-button 
+          type="primary" 
+          :loading="segmentSubmitting"
+          @click="submitSegmentForm"
+        >
+          确定
+        </el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 
-// 知识库 Tab
 const activeKnowledgeBase = ref('')
 const knowledgeBases = ref([])
-// 配置中的知识库 ID
 const PUBLIC_KNOWLEDGE_BASE_ID = '9dea1ed9-6878-4c41-8d19-e8c323267dff'
 const PRIVATE_KNOWLEDGE_BASE_ID = '192e405b-2ddc-417c-8988-9d5b7149a2b9'
 
-// 搜索表单
 const searchForm = reactive({
   keyword: ''
 })
 
-// 文档列表
 const documents = ref([])
 const loading = ref(false)
 
-// 分页
 const pagination = reactive({
   page: 1,
   size: 10
 })
 
-// 上传状态
 const showUploadDialog = ref(false)
 const selectedFile = ref(null)
 const uploading = ref(false)
 const selectedKnowledgeBases = ref([])
 
-// 批量选择
 const selectedDocuments = ref([])
 
-// 文件查看
 const showFileViewDialog = ref(false)
 const currentViewFile = ref(null)
 const localFileContent = ref('')
 
-// 文档详情
 const showDetailDialog = ref(false)
 const currentDetail = ref(null)
 const detailLoading = ref(false)
 
-// 过滤后的文档列表
+const segments = ref([])
+const segmentsLoading = ref(false)
+const segmentSearchKeyword = ref('')
+const segmentTableRef = ref(null)
+
+const segmentPagination = reactive({
+  page: 1,
+  size: 10
+})
+
+const showSegmentDialog = ref(false)
+const segmentDialogType = ref('add')
+const segmentSubmitting = ref(false)
+const segmentFormRef = ref(null)
+const currentEditSegment = ref(null)
+
+const segmentForm = reactive({
+  content: '',
+  keywords: []
+})
+
+const segmentRules = {
+  content: [
+    { required: true, message: '请输入分段内容', trigger: 'blur' },
+    { min: 1, max: 10000, message: '内容长度在 1 到 10000 个字符', trigger: 'blur' }
+  ]
+}
+
 const filteredDocuments = computed(() => {
   let result = documents.value
   
-  // 按关键词过滤
   if (searchForm.keyword) {
     const keyword = searchForm.keyword.toLowerCase()
     result = result.filter(doc => 
@@ -311,7 +429,25 @@ const filteredDocuments = computed(() => {
   return result
 })
 
-// 加载知识库列表
+const filteredSegments = computed(() => {
+  let result = segments.value
+  
+  if (segmentSearchKeyword.value) {
+    const keyword = segmentSearchKeyword.value.toLowerCase()
+    result = result.filter(segment => 
+      segment.content && segment.content.toLowerCase().includes(keyword)
+    )
+  }
+  
+  return result
+})
+
+const paginatedSegments = computed(() => {
+  const start = (segmentPagination.page - 1) * segmentPagination.size
+  const end = start + segmentPagination.size
+  return filteredSegments.value.slice(start, end)
+})
+
 const loadKnowledgeBases = async () => {
   try {
     console.log('开始加载知识库列表...')
@@ -319,11 +455,9 @@ const loadKnowledgeBases = async () => {
     console.log('知识库 API 返回结果:', result)
     
     if (result.success && result.data) {
-      // 返回的数据结构可能是 result.data.data (数组) 或者 result.data.data.datasets
       const data = result.data
       console.log('原始数据:', data)
       
-      // 如果 data.data 是数组，直接使用；否则访问 datasets 属性
       let datasets = []
       if (Array.isArray(data.data)) {
         datasets = data.data
@@ -335,14 +469,12 @@ const loadKnowledgeBases = async () => {
       
       console.log('解析后的知识库列表:', datasets)
       
-      // 给知识库添加 isPublic 标记
       knowledgeBases.value = datasets.map(kb => ({
         ...kb,
         isPublic: kb.id === PUBLIC_KNOWLEDGE_BASE_ID
       }))
       console.log('标记后的知识库列表:', knowledgeBases.value)
       
-      // 默认选中第一个知识库
       if (knowledgeBases.value.length > 0) {
         activeKnowledgeBase.value = knowledgeBases.value[0].id
         selectedKnowledgeBases.value = [knowledgeBases.value[0].id]
@@ -355,7 +487,6 @@ const loadKnowledgeBases = async () => {
   }
 }
 
-// 加载文档列表
 const loadDocuments = async () => {
   if (!activeKnowledgeBase.value) {
     console.log('没有选中的知识库，跳过加载')
@@ -365,7 +496,6 @@ const loadDocuments = async () => {
   console.log('开始加载文档列表，知识库 ID:', activeKnowledgeBase.value)
   loading.value = true
   try {
-    // 直接使用知识库 ID
     const knowledgeBaseId = activeKnowledgeBase.value
     console.log('当前知识库 ID:', knowledgeBaseId)
     
@@ -376,28 +506,21 @@ const loadDocuments = async () => {
       const data = result.data
       console.log('完整的返回数据:', data)
       
-      // 尝试多种可能的数据结构
       let docs = []
       if (data.data?.data?.documents) {
-        // 结构：{ data: { data: { documents: [...] } } }
         docs = data.data.data.documents
       } else if (data.data?.documents) {
-        // 结构：{ data: { documents: [...] } }
         docs = data.data.documents
       } else if (data.documents) {
-        // 结构：{ documents: [...] }
         docs = data.documents
       } else if (data.data?.data) {
-        // 结构：{ data: { data: [...] } }
         docs = data.data.data
       } else if (Array.isArray(data.data)) {
-        // 结构：{ data: [...] }
         docs = data.data
       }
       
       console.log('解析后的文档列表:', docs)
       
-      // 检查本地文件是否存在
       documents.value = await Promise.all(docs.map(async (doc) => {
         const hasLocal = await checkLocalFileExists(doc)
         return {
@@ -420,9 +543,7 @@ const loadDocuments = async () => {
   }
 }
 
-// 检查本地文件是否存在
 const checkLocalFileExists = async (document) => {
-  // 通过文件名检查本地是否有对应的文件
   const fileName = document.name
   try {
     const result = await knowledgeApi.checkFileExists(fileName)
@@ -433,36 +554,27 @@ const checkLocalFileExists = async (document) => {
   }
 }
 
-// 搜索
 const handleSearch = () => {
-  // 搜索通过 computed 自动处理
 }
 
-// 重置
 const handleReset = () => {
   searchForm.keyword = ''
 }
 
-// 分页
 const handleSizeChange = () => {
-  // 分页大小改变
 }
 
 const handlePageChange = () => {
-  // 页码改变
 }
 
-// 文件选择
 const handleFileChange = (file) => {
   selectedFile.value = file
 }
 
-// 文件移除
 const handleFileRemove = () => {
   selectedFile.value = null
 }
 
-// 上传文档
 const handleUpload = async () => {
   if (!selectedFile.value) {
     ElMessage.warning('请选择文件')
@@ -507,7 +619,6 @@ const handleUpload = async () => {
   }
 }
 
-// 删除文档
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(
@@ -537,12 +648,10 @@ const handleDelete = async (row) => {
   }
 }
 
-// 批量选择
 const handleSelectionChange = (selection) => {
   selectedDocuments.value = selection
 }
 
-// 批量删除
 const handleBatchDelete = async () => {
   if (selectedDocuments.value.length === 0) {
     ElMessage.warning('请选择要删除的文档')
@@ -583,13 +692,11 @@ const handleBatchDelete = async () => {
   }
 }
 
-// 查看本地文件
 const viewLocalFile = async (row) => {
   currentViewFile.value = row
   showFileViewDialog.value = true
   
   if (row.hasLocalFile) {
-    // 加载文件内容
     if (isTextFile(row)) {
       try {
         const result = await knowledgeApi.getFileContent(row.name)
@@ -606,38 +713,180 @@ const viewLocalFile = async (row) => {
   }
 }
 
-// 查看文档详情（从 Dify）
 const viewDocumentDetail = async (row) => {
-  currentDetail.value = null
+  currentDetail.value = row
   showDetailDialog.value = true
   detailLoading.value = true
+  segments.value = []
+  segmentSearchKeyword.value = ''
+  segmentPagination.page = 1
   
   try {
     const knowledgeBaseId = activeKnowledgeBase.value
-    const result = await knowledgeApi.getDocumentDetail(row.id, knowledgeBaseId)
+    const result = await knowledgeApi.getSegments(knowledgeBaseId, row.id)
     
     if (result.success && result.data) {
-      currentDetail.value = result.data
+      const data = result.data
+      if (data.data?.data) {
+        segments.value = data.data.data
+      } else if (Array.isArray(data.data)) {
+        segments.value = data.data
+      } else if (Array.isArray(data)) {
+        segments.value = data
+      }
+      console.log('加载分段列表:', segments.value)
     } else {
-      ElMessage.error('获取文档详情失败')
+      segments.value = []
     }
   } catch (error) {
-    console.error('获取文档详情失败:', error)
-    ElMessage.error('获取文档详情失败')
+    console.error('获取分段列表失败:', error)
+    ElMessage.error('获取分段列表失败')
+    segments.value = []
   } finally {
     detailLoading.value = false
   }
 }
 
-// 获取本地文件 URL
+const truncateContent = (content, maxLength) => {
+  if (!content) return ''
+  if (content.length <= maxLength) return content
+  return content.substring(0, maxLength) + '...'
+}
+
+const toggleRowExpand = (row) => {
+  if (segmentTableRef.value) {
+    segmentTableRef.value.toggleRowExpansion(row)
+  }
+}
+
+const openAddSegmentDialog = () => {
+  segmentDialogType.value = 'add'
+  segmentForm.content = ''
+  segmentForm.keywords = []
+  currentEditSegment.value = null
+  showSegmentDialog.value = true
+}
+
+const openEditSegmentDialog = (row) => {
+  segmentDialogType.value = 'edit'
+  segmentForm.content = row.content || ''
+  segmentForm.keywords = row.keywords || []
+  currentEditSegment.value = row
+  showSegmentDialog.value = true
+}
+
+const submitSegmentForm = async () => {
+  if (!segmentFormRef.value) return
+  
+  try {
+    await segmentFormRef.value.validate()
+  } catch {
+    return
+  }
+
+  segmentSubmitting.value = true
+  
+  try {
+    const knowledgeBaseId = activeKnowledgeBase.value
+    const documentId = currentDetail.value.id
+    
+    let result
+    if (segmentDialogType.value === 'add') {
+      result = await knowledgeApi.createSegment(
+        knowledgeBaseId, 
+        documentId, 
+        segmentForm.content, 
+        segmentForm.keywords
+      )
+    } else {
+      result = await knowledgeApi.updateSegment(
+        knowledgeBaseId, 
+        documentId, 
+        currentEditSegment.value.id, 
+        segmentForm.content, 
+        segmentForm.keywords
+      )
+    }
+
+    if (result.success) {
+      ElMessage.success(segmentDialogType.value === 'add' ? '新增分段成功' : '编辑分段成功')
+      showSegmentDialog.value = false
+      await loadSegments()
+    } else {
+      ElMessage.error(result.message || '操作失败')
+    }
+  } catch (error) {
+    console.error('提交分段失败:', error)
+    ElMessage.error('操作失败')
+  } finally {
+    segmentSubmitting.value = false
+  }
+}
+
+const handleDeleteSegment = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      '确认删除该分段吗？此操作不可恢复。',
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    const knowledgeBaseId = activeKnowledgeBase.value
+    const documentId = currentDetail.value.id
+    
+    const result = await knowledgeApi.deleteSegment(knowledgeBaseId, documentId, row.id)
+
+    if (result.success) {
+      ElMessage.success('删除分段成功')
+      await loadSegments()
+    } else {
+      ElMessage.error(result.message || '删除失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除分段失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+const loadSegments = async () => {
+  if (!currentDetail.value) return
+  
+  segmentsLoading.value = true
+  try {
+    const knowledgeBaseId = activeKnowledgeBase.value
+    const result = await knowledgeApi.getSegments(knowledgeBaseId, currentDetail.value.id)
+    
+    if (result.success && result.data) {
+      const data = result.data
+      if (data.data?.data) {
+        segments.value = data.data.data
+      } else if (Array.isArray(data.data)) {
+        segments.value = data.data
+      } else if (Array.isArray(data)) {
+        segments.value = data
+      }
+    } else {
+      segments.value = []
+    }
+  } catch (error) {
+    console.error('加载分段列表失败:', error)
+    ElMessage.error('加载分段列表失败')
+  } finally {
+    segmentsLoading.value = false
+  }
+}
+
 const getLocalFileUrl = (file) => {
-  // 返回本地文件的访问 URL
   return `/api/v1/knowledge/files/${file.id}`
 }
 
-// 下载本地文件
 const downloadLocalFile = () => {
-  // 实现下载逻辑
   const url = getLocalFileUrl(currentViewFile.value)
   const link = document.createElement('a')
   link.href = url
@@ -645,7 +894,6 @@ const downloadLocalFile = () => {
   link.click()
 }
 
-// 判断文件类型
 const isPdfFile = (file) => {
   return file.name && file.name.toLowerCase().endsWith('.pdf')
 }
@@ -655,14 +903,12 @@ const isTextFile = (file) => {
   return file.name && textExtensions.some(ext => file.name.toLowerCase().endsWith(ext))
 }
 
-// 格式化时间戳
 const formatTimestamp = (timestamp) => {
   if (!timestamp) return '-'
   const date = new Date(timestamp * 1000)
   return date.toLocaleString('zh-CN')
 }
 
-// 获取状态标签颜色
 const getIndexingStatusTag = (status) => {
   const statusMap = {
     'waiting': 'info',
@@ -673,7 +919,6 @@ const getIndexingStatusTag = (status) => {
   return statusMap[status] || 'info'
 }
 
-// 获取状态文本
 const getIndexingStatusText = (status) => {
   const statusMap = {
     'waiting': '等待中',
@@ -684,7 +929,6 @@ const getIndexingStatusText = (status) => {
   return statusMap[status] || status
 }
 
-// 生命周期
 onMounted(async () => {
   await loadKnowledgeBases()
   if (knowledgeBases.value.length > 0) {
@@ -799,27 +1043,68 @@ onMounted(async () => {
   min-height: 400px;
 }
 
-.segments-list {
-  margin-top: 20px;
-}
-
-.segment-content {
-  padding: 15px;
+.segment-toolbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
   background-color: #f5f7fa;
   border-radius: 4px;
 }
 
-.segment-text {
-  background-color: #fff;
-  padding: 15px;
-  border-radius: 4px;
+.segment-count {
+  margin-left: auto;
+  font-size: 14px;
+  color: #606266;
+}
+
+.segment-table {
   border: 1px solid #e4e7ed;
-  margin: 10px 0;
-  max-height: 300px;
-  overflow-y: auto;
+  border-radius: 4px;
+}
+
+.segment-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.segment-table :deep(.el-table__row:hover) {
+  background-color: #f5f7fa;
+}
+
+.content-preview {
+  color: #606266;
+  line-height: 1.5;
+}
+
+.segment-expand-content {
+  padding: 16px 20px;
+  background-color: #fafafa;
+}
+
+.expand-label {
+  font-weight: 500;
+  color: #303133;
+  margin-bottom: 8px;
+}
+
+.expand-text {
+  padding: 12px;
+  background-color: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
   white-space: pre-wrap;
   word-wrap: break-word;
-  font-size: 14px;
   line-height: 1.6;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.expand-keywords {
+  margin-top: 12px;
+}
+
+.segment-pagination {
+  margin-top: 16px;
+  justify-content: flex-end;
 }
 </style>

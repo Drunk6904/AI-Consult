@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -368,6 +369,152 @@ public class KnowledgeController {
             log.error("Failed to get document detail", e);
             response.put("success", false);
             response.put("message", "Failed to get document detail: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 获取文档分段列表
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @return 分段列表
+     */
+    @GetMapping("/segments")
+    public ResponseEntity<Map<String, Object>> getSegments(
+            @RequestParam("knowledgeBaseId") String knowledgeBaseId,
+            @RequestParam("documentId") String documentId) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            log.info("Attempting to get segments from Dify");
+            log.info("Knowledge base ID: {}, Document ID: {}", knowledgeBaseId, documentId);
+            Map<String, Object> segments = difyService.getSegments(knowledgeBaseId, documentId).block();
+            log.info("Retrieved segments successfully");
+
+            response.put("success", true);
+            response.put("data", segments);
+            response.put("knowledgeBaseId", knowledgeBaseId);
+            response.put("documentId", documentId);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to get segments", e);
+            response.put("success", false);
+            response.put("message", "Failed to get segments: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 新增文档分段
+     * 
+     * @param request 请求体，包含 knowledgeBaseId, documentId, content, keywords
+     * @return 新增的分段信息
+     */
+    @PostMapping("/segments")
+    public ResponseEntity<Map<String, Object>> createSegment(@RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            String knowledgeBaseId = (String) request.get("knowledgeBaseId");
+            String documentId = (String) request.get("documentId");
+            String content = (String) request.get("content");
+            @SuppressWarnings("unchecked")
+            List<String> keywords = (List<String>) request.get("keywords");
+
+            log.info("Attempting to create segment in Dify");
+            log.info("Knowledge base ID: {}, Document ID: {}", knowledgeBaseId, documentId);
+
+            Map<String, Object> result = difyService.createSegment(knowledgeBaseId, documentId, content, keywords)
+                    .block();
+            log.info("Segment created successfully");
+
+            response.put("success", true);
+            response.put("data", result);
+            response.put("knowledgeBaseId", knowledgeBaseId);
+            response.put("documentId", documentId);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to create segment", e);
+            response.put("success", false);
+            response.put("message", "Failed to create segment: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 更新文档分段
+     * 
+     * @param segmentId 分段 ID
+     * @param request   请求体，包含 knowledgeBaseId, documentId, content, keywords
+     * @return 更新后的分段信息
+     */
+    @PostMapping("/segments/{segmentId}")
+    public ResponseEntity<Map<String, Object>> updateSegment(
+            @PathVariable String segmentId,
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            String knowledgeBaseId = (String) request.get("knowledgeBaseId");
+            String documentId = (String) request.get("documentId");
+            String content = (String) request.get("content");
+            @SuppressWarnings("unchecked")
+            List<String> keywords = (List<String>) request.get("keywords");
+
+            log.info("Attempting to update segment in Dify");
+            log.info("Knowledge base ID: {}, Document ID: {}, Segment ID: {}", knowledgeBaseId, documentId, segmentId);
+
+            Map<String, Object> result = difyService.updateSegment(knowledgeBaseId, documentId, segmentId, content,
+                    keywords).block();
+            log.info("Segment updated successfully");
+
+            response.put("success", true);
+            response.put("data", result);
+            response.put("knowledgeBaseId", knowledgeBaseId);
+            response.put("documentId", documentId);
+            response.put("segmentId", segmentId);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to update segment", e);
+            response.put("success", false);
+            response.put("message", "Failed to update segment: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /**
+     * 删除文档分段
+     * 
+     * @param segmentId       分段 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @return 删除结果
+     */
+    @DeleteMapping("/segments/{segmentId}")
+    public ResponseEntity<Map<String, Object>> deleteSegment(
+            @PathVariable String segmentId,
+            @RequestParam("knowledgeBaseId") String knowledgeBaseId,
+            @RequestParam("documentId") String documentId) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            log.info("Attempting to delete segment from Dify");
+            log.info("Knowledge base ID: {}, Document ID: {}, Segment ID: {}", knowledgeBaseId, documentId, segmentId);
+
+            boolean result = difyService.deleteSegment(knowledgeBaseId, documentId, segmentId).block();
+            log.info("Segment deleted successfully: {}", result);
+
+            response.put("success", result);
+            response.put("message", "Segment deleted successfully");
+            response.put("knowledgeBaseId", knowledgeBaseId);
+            response.put("documentId", documentId);
+            response.put("segmentId", segmentId);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to delete segment", e);
+            response.put("success", false);
+            response.put("message", "Failed to delete segment: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

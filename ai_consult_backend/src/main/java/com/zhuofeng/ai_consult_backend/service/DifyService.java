@@ -1035,4 +1035,142 @@ public class DifyService {
             }
         }
     }
+
+    /**
+     * 获取文档分段列表
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @return 分段列表
+     */
+    public Mono<Map<String, Object>> getSegments(String knowledgeBaseId, String documentId) {
+        log.info("Calling Dify API: GET /datasets/{}/documents/{}/segments", knowledgeBaseId, documentId);
+        return datasetWebClient.get()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/segments")
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to get segments: {}", body);
+                                return Mono.error(new RuntimeException("Failed to get segments: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully retrieved segments for document: {}", documentId);
+                });
+    }
+
+    /**
+     * 新增文档分段
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @param content         分段内容
+     * @param keywords        关键词列表
+     * @return 新增的分段信息
+     */
+    public Mono<Map<String, Object>> createSegment(String knowledgeBaseId, String documentId, String content,
+            List<String> keywords) {
+        log.info("Calling Dify API: POST /datasets/{}/documents/{}/segments", knowledgeBaseId, documentId);
+
+        Map<String, Object> segment = new HashMap<>();
+        segment.put("content", content);
+        if (keywords != null && !keywords.isEmpty()) {
+            segment.put("keywords", keywords);
+        }
+
+        Map<String, Object> request = new HashMap<>();
+        request.put("segments", java.util.Collections.singletonList(segment));
+
+        return datasetWebClient.post()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/segments")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to create segment: {}", body);
+                                return Mono.error(new RuntimeException("Failed to create segment: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully created segment for document: {}", documentId);
+                });
+    }
+
+    /**
+     * 更新文档分段
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @param segmentId       分段 ID
+     * @param content         分段内容
+     * @param keywords        关键词列表
+     * @return 更新后的分段信息
+     */
+    public Mono<Map<String, Object>> updateSegment(String knowledgeBaseId, String documentId, String segmentId,
+            String content, List<String> keywords) {
+        log.info("Calling Dify API: POST /datasets/{}/documents/{}/segments/{}", knowledgeBaseId, documentId,
+                segmentId);
+
+        Map<String, Object> segment = new HashMap<>();
+        segment.put("content", content);
+        if (keywords != null) {
+            segment.put("keywords", keywords);
+        }
+
+        Map<String, Object> request = new HashMap<>();
+        request.put("segment", segment);
+
+        return datasetWebClient.post()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/segments/" + segmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to update segment: {}", body);
+                                return Mono.error(new RuntimeException("Failed to update segment: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully updated segment: {}", segmentId);
+                });
+    }
+
+    /**
+     * 删除文档分段
+     * 
+     * @param knowledgeBaseId 知识库 ID
+     * @param documentId      文档 ID
+     * @param segmentId       分段 ID
+     * @return 是否成功
+     */
+    public Mono<Boolean> deleteSegment(String knowledgeBaseId, String documentId, String segmentId) {
+        log.info("Calling Dify API: DELETE /datasets/{}/documents/{}/segments/{}", knowledgeBaseId, documentId,
+                segmentId);
+        return datasetWebClient.delete()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/segments/" + segmentId)
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to delete segment: {}", body);
+                                return Mono.error(new RuntimeException("Failed to delete segment: " + body));
+                            });
+                })
+                .bodyToMono(Void.class)
+                .map(response -> true)
+                .doOnSuccess(response -> {
+                    log.info("Successfully deleted segment: {}", segmentId);
+                });
+    }
 }

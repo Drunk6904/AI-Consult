@@ -93,5 +93,39 @@ export const knowledgeApi = {
       params: { fileName }
     })
     return response.data
+  },
+
+  async getSegments(knowledgeBaseId, documentId) {
+    const response = await apiClient.get('/segments', {
+      params: { knowledgeBaseId, documentId }
+    })
+    return response.data
+  },
+
+  async createSegment(knowledgeBaseId, documentId, content, keywords) {
+    const response = await apiClient.post('/segments', {
+      knowledgeBaseId,
+      documentId,
+      content,
+      keywords
+    })
+    return response.data
+  },
+
+  async updateSegment(knowledgeBaseId, documentId, segmentId, content, keywords) {
+    const response = await apiClient.post(`/segments/${segmentId}`, {
+      knowledgeBaseId,
+      documentId,
+      content,
+      keywords
+    })
+    return response.data
+  },
+
+  async deleteSegment(knowledgeBaseId, documentId, segmentId) {
+    const response = await apiClient.delete(`/segments/${segmentId}`, {
+      params: { knowledgeBaseId, documentId }
+    })
+    return response.data
   }
 }

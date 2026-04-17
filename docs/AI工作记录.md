@@ -1131,6 +1131,105 @@ public ResponseEntity<Map<String, Object>> chat(@RequestBody Map<String, Object>
 - `apps/admin/src/services/documentProcess.js` - 添加 LLM 配置重置方法
 - `apps/admin/src/views/Settings.vue` - 为三个 Tab 都添加一键恢复默认按钮
 
+---
+
+## 十六、知识库分段管理功能
+
+**完成日期**: 2026-04-17
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 16.1 需求背景
+实现知识库文档分段管理功能，支持对文档分段进行增删改查操作。
+
+### 16.2 实现内容
+
+#### 16.2.1 后端实现
+
+**DifyService.java**:
+- 新增 `getSegments(String knowledgeBaseId, String documentId)` 方法 - 获取分段列表
+- 新增 `createSegment(String knowledgeBaseId, String documentId, String content, List<String> keywords)` 方法 - 新增分段
+- 新增 `updateSegment(String knowledgeBaseId, String documentId, String segmentId, String content, List<String> keywords)` 方法 - 更新分段
+- 新增 `deleteSegment(String knowledgeBaseId, String documentId, String segmentId)` 方法 - 删除分段
+
+**KnowledgeController.java**:
+- 新增 `GET /api/v1/knowledge/segments` 接口 - 获取分段列表
+- 新增 `POST /api/v1/knowledge/segments` 接口 - 新增分段
+- 新增 `POST /api/v1/knowledge/segments/{segmentId}` 接口 - 更新分段
+- 新增 `DELETE /api/v1/knowledge/segments/{segmentId}` 接口 - 删除分段
+
+### 16.3 接口说明
+
+#### 获取分段列表
+```yaml
+GET /api/v1/knowledge/segments?knowledgeBaseId=xxx&documentId=xxx
+Response:
+{
+  "success": true,
+  "data": {
+    "data": [...],
+    "total": 10
+  },
+  "knowledgeBaseId": "xxx",
+  "documentId": "xxx"
+}
+```
+
+#### 新增分段
+```yaml
+POST /api/v1/knowledge/segments
+Request:
+{
+  "knowledgeBaseId": "xxx",
+  "documentId": "xxx",
+  "content": "分段内容",
+  "keywords": ["关键词1", "关键词2"]
+}
+Response:
+{
+  "success": true,
+  "data": { ... }
+}
+```
+
+#### 更新分段
+```yaml
+POST /api/v1/knowledge/segments/{segmentId}
+Request:
+{
+  "knowledgeBaseId": "xxx",
+  "documentId": "xxx",
+  "content": "更新后的内容",
+  "keywords": ["关键词1", "关键词2"]
+}
+Response:
+{
+  "success": true,
+  "data": { ... }
+}
+```
+
+#### 删除分段
+```yaml
+DELETE /api/v1/knowledge/segments/{segmentId}?knowledgeBaseId=xxx&documentId=xxx
+Response:
+{
+  "success": true,
+  "message": "Segment deleted successfully"
+}
+```
+
+### 16.4 文件变更清单
+
+**后端修改**:
+- `DifyService.java` - 添加分段管理方法
+- `KnowledgeController.java` - 添加分段管理接口
+
+### 16.5 验证结果
+- ✅ 后端编译成功
+- ✅ 接口设计符合 Dify API 规范
+- ✅ 所有分段管理方法已实现
+
 ### 15.4 功能说明
 
 系统配置页面包含三个配置区域：
