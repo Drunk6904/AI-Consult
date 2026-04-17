@@ -2,34 +2,34 @@
   <div class="knowledge">
     <div class="page-header">
       <h2>知识库管理</h2>
-      <div>
-        <el-button @click="goToTasks">
-          <el-icon><List /></el-icon>
-          查看处理任务
-        </el-button>
-        <el-button type="primary" @click="showUploadDialog = true">
-          <el-icon><Upload /></el-icon>
-          上传文档
-        </el-button>
-      </div>
+      <el-button type="primary" @click="showUploadDialog = true">
+        <el-icon><Upload /></el-icon>
+        上传文档
+      </el-button>
     </div>
     
+    <!-- 知识库 Tab -->
+    <el-tabs v-model="activeKnowledgeBase" @tab-change="loadDocuments" class="knowledge-tabs">
+      <el-tab-pane label="公开知识库" name="public" />
+      <el-tab-pane label="私有知识库" name="private" />
+    </el-tabs>
+
     <!-- 搜索栏 -->
     <el-card class="search-card">
       <el-form :inline="true">
         <el-form-item label="关键词">
-          <el-input v-model="searchForm.keyword" placeholder="搜索文档标题或内容" clearable />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="searchForm.status" placeholder="全部状态" clearable>
-            <el-option label="待处理" value="pending" />
-            <el-option label="处理中" value="processing" />
-            <el-option label="完成" value="completed" />
-            <el-option label="失败" value="failed" />
-          </el-select>
+          <el-input 
+            v-model="searchForm.keyword" 
+            placeholder="搜索文档标题" 
+            clearable 
+            @keyup.enter="handleSearch"
+          />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleSearch">查询</el-button>
+          <el-button type="primary" @click="handleSearch">
+            <el-icon><Search /></el-icon>
+            查询
+          </el-button>
           <el-button @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
@@ -37,27 +37,39 @@
     
     <!-- 文档列表 -->
     <el-card class="table-card">
-      <el-table :data="documents" v-loading="loading" style="width: 100%">
+      <div class="table-toolbar">
+        <span class="toolbar-info">共 {{ documents.length }} 个文档</span>
+        <el-button 
+          type="danger" 
+          :disabled="selectedDocuments.length === 0"
+          @click="handleBatchDelete"
+        >
+          <el-icon><Delete /></el-icon>
+          批量删除 ({{ selectedDocuments.length }})
+        </el-button>
+      </div>
+
+      <el-table 
+        :data="filteredDocuments" 
+        v-loading="loading" 
+        style="width: 100%"
+        @selection-change="handleSelectionChange"
+      >
+        <el-table-column type="selection" width="55" />
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="title" label="标题" min-width="200" />
-        <el-table-column prop="fileType" label="类型" width="100">
+        <el-table-column prop="title" label="文档名称" min-width="250" show-overflow-tooltip />
+        <el-table-column prop="word_count" label="字数" width="100" />
+        <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">
-            <el-tag :type="getFileTypeTag(row.fileType)">{{ row.fileType }}</el-tag>
+            {{ formatDate(row.created_at) }}
           </template>
         </el-table-column>
-        <el-table-column prop="wordCount" label="字数" width="100" />
-        <el-table-column prop="chunkCount" label="切片数" width="100" />
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-tag :type="getStatusTag(row.status)">{{ getStatusText(row.status) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" width="180" />
-        <el-table-column label="操作" width="200" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleView(row)">查看</el-button>
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">
+              <el-icon><Delete /></el-icon>
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -66,7 +78,7 @@
       <el-pagination
         v-model:current-page="pagination.page"
         v-model:page-size="pagination.size"
-        :total="pagination.total"
+        :total="filteredDocuments.length"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"
         @size-change="handleSizeChange"
@@ -74,15 +86,16 @@
         class="pagination"
       />
     </el-card>
-    
+
     <!-- 上传对话框 -->
-    <el-dialog v-model="showUploadDialog" title="上传文档" width="500px">
+    <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
       <el-upload
         drag
         :auto-upload="false"
         :on-change="handleFileChange"
         :on-remove="handleFileRemove"
         :limit="1"
+        accept=".pdf,.doc,.docx,.txt,.md"
       >
         <el-icon class="el-icon--upload"><upload-filled /></el-icon>
         <div class="el-upload__text">
@@ -90,138 +103,125 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            支持 PDF、DOCX、TXT、Markdown 格式
+            支持 PDF、DOC、DOCX、TXT、Markdown 格式，文件大小不超过 100MB
           </div>
         </template>
       </el-upload>
+
+      <el-divider />
+      
+      <div class="knowledge-base-selector">
+        <p class="selector-label">选择目标知识库：</p>
+        <el-checkbox-group v-model="selectedKnowledgeBases">
+          <el-checkbox label="public">公开知识库</el-checkbox>
+          <el-checkbox label="private">私有知识库</el-checkbox>
+        </el-checkbox-group>
+      </div>
+
       <template #footer>
         <el-button @click="showUploadDialog = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" @click="handleUpload">上传</el-button>
+        <el-button 
+          type="primary" 
+          :loading="uploading" 
+          :disabled="!selectedFile || selectedKnowledgeBases.length === 0"
+          @click="handleUpload"
+        >
+          上传
+        </el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useRouter } from 'vue-router'
-import { documentProcessApi } from '../services/documentProcess'
+import { Upload, UploadFilled, Delete, Search } from '@element-plus/icons-vue'
+import { knowledgeApi } from '../services/knowledge'
 
-const router = useRouter()
+// 知识库 Tab
+const activeKnowledgeBase = ref('public')
 
 // 搜索表单
 const searchForm = reactive({
-  keyword: '',
-  status: ''
+  keyword: ''
 })
 
 // 文档列表
-const documents = ref([
-  {
-    id: 1,
-    title: '产品手册.pdf',
-    fileType: 'PDF',
-    wordCount: 15000,
-    chunkCount: 45,
-    status: 'completed',
-    createdAt: '2026-04-03 10:30:00'
-  },
-  {
-    id: 2,
-    title: '常见问题.docx',
-    fileType: 'DOCX',
-    wordCount: 8000,
-    chunkCount: 20,
-    status: 'processing',
-    createdAt: '2026-04-03 11:15:00'
-  },
-  {
-    id: 3,
-    title: '技术文档.txt',
-    fileType: 'TXT',
-    wordCount: 5000,
-    chunkCount: 12,
-    status: 'pending',
-    createdAt: '2026-04-03 12:00:00'
-  }
-])
+const documents = ref([])
+const loading = ref(false)
 
 // 分页
 const pagination = reactive({
   page: 1,
-  size: 10,
-  total: 3
+  size: 10
 })
 
-// 状态
-const loading = ref(false)
+// 上传状态
 const showUploadDialog = ref(false)
 const selectedFile = ref(null)
+const uploading = ref(false)
+const selectedKnowledgeBases = ref(['public'])
 
-// 获取文件类型标签颜色
-const getFileTypeTag = (type) => {
-  const typeMap = {
-    'PDF': 'danger',
-    'DOCX': 'primary',
-    'TXT': 'success',
-    'MD': 'info'
-  }
-  return typeMap[type] || 'info'
-}
+// 批量选择
+const selectedDocuments = ref([])
 
-// 获取状态标签颜色
-const getStatusTag = (status) => {
-  const statusMap = {
-    'pending': 'info',
-    'processing': 'warning',
-    'completed': 'success',
-    'failed': 'danger'
+// 过滤后的文档列表
+const filteredDocuments = computed(() => {
+  let result = documents.value
+  
+  // 按关键词过滤
+  if (searchForm.keyword) {
+    const keyword = searchForm.keyword.toLowerCase()
+    result = result.filter(doc => 
+      doc.title && doc.title.toLowerCase().includes(keyword)
+    )
   }
-  return statusMap[status] || 'info'
-}
+  
+  return result
+})
 
-// 获取状态文本
-const getStatusText = (status) => {
-  const statusMap = {
-    'pending': '待处理',
-    'processing': '处理中',
-    'completed': '完成',
-    'failed': '失败'
+// 加载文档列表
+const loadDocuments = async () => {
+  loading.value = true
+  try {
+    const isPublic = activeKnowledgeBase.value === 'public'
+    const result = await knowledgeApi.getDocuments(isPublic)
+    
+    if (result.success && result.data) {
+      // Dify API 返回的数据结构
+      const data = result.data
+      documents.value = data.data?.documents || data.documents || []
+    } else {
+      documents.value = []
+      ElMessage.warning(result.message || '加载文档列表失败')
+    }
+  } catch (error) {
+    console.error('加载文档列表失败:', error)
+    documents.value = []
+    ElMessage.error('加载文档列表失败')
+  } finally {
+    loading.value = false
   }
-  return statusMap[status] || status
 }
 
 // 搜索
 const handleSearch = () => {
-  ElMessage.info('搜索功能待开发')
+  // 搜索通过 computed 自动处理
 }
 
 // 重置
 const handleReset = () => {
   searchForm.keyword = ''
-  searchForm.status = ''
 }
 
-// 查看
-const handleView = (row) => {
-  ElMessage.info(`查看文档：${row.title}`)
+// 分页
+const handleSizeChange = () => {
+  // 分页大小改变
 }
 
-// 编辑
-const handleEdit = (row) => {
-  ElMessage.info(`编辑文档：${row.title}`)
-}
-
-// 删除
-const handleDelete = (row) => {
-  ElMessageBox.confirm(`确认删除文档"${row.title}"吗？`, '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    ElMessage.success('删除成功')
-  })
+const handlePageChange = () => {
+  // 页码改变
 }
 
 // 文件选择
@@ -234,23 +234,41 @@ const handleFileRemove = () => {
   selectedFile.value = null
 }
 
-// 上传
-const uploading = ref(false)
+// 上传文档
 const handleUpload = async () => {
   if (!selectedFile.value) {
     ElMessage.warning('请选择文件')
     return
   }
 
+  if (selectedKnowledgeBases.value.length === 0) {
+    ElMessage.warning('请至少选择一个知识库')
+    return
+  }
+
   uploading.value = true
   try {
-    const result = await documentProcessApi.uploadDocument(selectedFile.value.raw)
-    if (result && result.code === 200) {
-      ElMessage.success('文档上传成功')
+    const uploadPromises = selectedKnowledgeBases.value.map(async (kb) => {
+      const isPublic = kb === 'public'
+      const result = await knowledgeApi.uploadDocument(selectedFile.value.raw, isPublic)
+      return { kb, result }
+    })
+
+    const results = await Promise.all(uploadPromises)
+    const successCount = results.filter(r => r.result.success).length
+    const failCount = results.length - successCount
+
+    if (successCount > 0) {
+      ElMessage.success(`成功上传到 ${successCount} 个知识库`)
+      if (failCount > 0) {
+        ElMessage.warning(`${failCount} 个知识库上传失败`)
+      }
       showUploadDialog.value = false
       selectedFile.value = null
+      selectedKnowledgeBases.value = ['public']
+      await loadDocuments()
     } else {
-      ElMessage.error(result?.message || '上传失败')
+      ElMessage.error('上传失败')
     }
   } catch (error) {
     console.error('上传失败:', error)
@@ -260,18 +278,93 @@ const handleUpload = async () => {
   }
 }
 
-// 分页
-const handleSizeChange = () => {
-  ElMessage.info('分页大小改变')
+// 删除文档
+const handleDelete = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除文档"${row.title}"吗？此操作将同时删除本地文件和知识库文档。`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    const isPublic = activeKnowledgeBase.value === 'public'
+    const result = await knowledgeApi.deleteDocument(row.id, isPublic)
+
+    if (result.success) {
+      ElMessage.success('删除成功')
+      await loadDocuments()
+    } else {
+      ElMessage.error(result.message || '删除失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
 }
 
-const handlePageChange = () => {
-  ElMessage.info('页码改变')
+// 批量选择
+const handleSelectionChange = (selection) => {
+  selectedDocuments.value = selection
 }
 
-const goToTasks = () => {
-  router.push('/document-tasks')
+// 批量删除
+const handleBatchDelete = async () => {
+  if (selectedDocuments.value.length === 0) {
+    ElMessage.warning('请选择要删除的文档')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selectedDocuments.value.length} 个文档吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    const isPublic = activeKnowledgeBase.value === 'public'
+    const documentIds = selectedDocuments.value.map(doc => doc.id)
+    
+    const result = await knowledgeApi.batchDeleteDocuments(documentIds, isPublic)
+
+    if (result.success) {
+      ElMessage.success(`成功删除 ${result.deletedIds?.length || 0} 个文档`)
+      if (result.failedIds?.length > 0) {
+        ElMessage.warning(`${result.failedIds.length} 个文档删除失败`)
+      }
+      selectedDocuments.value = []
+      await loadDocuments()
+    } else {
+      ElMessage.error(result.message || '批量删除失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量删除失败:', error)
+      ElMessage.error('批量删除失败')
+    }
+  }
 }
+
+// 格式化日期
+const formatDate = (dateStr) => {
+  if (!dateStr) return '-'
+  const date = new Date(dateStr)
+  return date.toLocaleString('zh-CN')
+}
+
+// 生命周期
+onMounted(() => {
+  loadDocuments()
+})
 </script>
 
 <style scoped>
@@ -288,6 +381,12 @@ const goToTasks = () => {
 
 .page-header h2 {
   margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.knowledge-tabs {
+  margin-bottom: 20px;
 }
 
 .search-card {
@@ -296,6 +395,21 @@ const goToTasks = () => {
 
 .table-card {
   margin-bottom: 20px;
+}
+
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+}
+
+.toolbar-info {
+  font-size: 14px;
+  color: #606266;
 }
 
 .pagination {
@@ -307,5 +421,16 @@ const goToTasks = () => {
   font-size: 67px;
   color: #8c939d;
   margin: 40px 0 16px;
+}
+
+.knowledge-base-selector {
+  margin-top: 20px;
+}
+
+.selector-label {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #606266;
 }
 </style>

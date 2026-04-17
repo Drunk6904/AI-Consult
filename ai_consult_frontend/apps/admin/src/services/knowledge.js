@@ -1,0 +1,71 @@
+import axios from 'axios'
+
+const apiClient = axios.create({
+  baseURL: '/api/v1/knowledge',
+  headers: {
+    'Content-Type': 'application/json'
+  }
+})
+
+apiClient.interceptors.request.use(
+  config => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  error => {
+    return Promise.reject(error)
+  }
+)
+
+apiClient.interceptors.response.use(
+  response => {
+    return response
+  },
+  error => {
+    if (error.response && error.response.data) {
+      error.message = error.response.data.message || error.message
+    }
+    return Promise.reject(error)
+  }
+)
+
+export const knowledgeApi = {
+  async uploadDocument(file, isPublic = true) {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('isPublic', isPublic)
+    const response = await apiClient.post('/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    })
+    return response.data
+  },
+
+  async getDocuments(isPublic = true) {
+    const response = await apiClient.get('/documents', {
+      params: { isPublic }
+    })
+    return response.data
+  },
+
+  async deleteDocument(documentId, isPublic = true) {
+    const response = await apiClient.delete(`/documents/${documentId}`, {
+      params: { isPublic }
+    })
+    return response.data
+  },
+
+  async batchDeleteDocuments(documentIds, isPublic = true) {
+    const response = await apiClient.delete('/documents/batch', {
+      params: {
+        documentIds,
+        isPublic
+      }
+    })
+    return response.data
+  }
+}

@@ -97,7 +97,7 @@ public class KnowledgeController {
             // 上传到Dify知识库
             try {
                 log.info("Attempting to upload file to Dify: {}", fileName);
-                log.info("Target knowledge base: {}", isPublic ? "Public (30%)" : "Private (70%)");
+                log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
                 String documentId = difyService.uploadDocument(filePath.toFile(), fileName, isPublic).block();
                 log.info("File uploaded to Dify successfully, document ID: {}", documentId);
                 response.put("difyDocumentId", documentId);
@@ -159,7 +159,7 @@ public class KnowledgeController {
 
         try {
             log.info("Attempting to get document list from Dify");
-            log.info("Target knowledge base: {}", isPublic ? "Public (30%)" : "Private (70%)");
+            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
             Map<String, Object> documents = difyService.listDocuments(isPublic).block();
             log.info("Retrieved document list from Dify successfully");
             log.info("Dify response: " + documents);
@@ -191,7 +191,7 @@ public class KnowledgeController {
 
         try {
             log.info("Attempting to delete document from Dify: {}", documentId);
-            log.info("Target knowledge base: {}", isPublic ? "Public (30%)" : "Private (70%)");
+            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
             boolean result = difyService.deleteDocument(documentId, isPublic).block();
             log.info("Document deleted from Dify successfully: {}", result);
 
@@ -222,7 +222,7 @@ public class KnowledgeController {
 
         try {
             log.info("Attempting to batch delete documents from Dify: {}", documentIds);
-            log.info("Target knowledge base: {}", isPublic ? "Public (30%)" : "Private (70%)");
+            log.info("Target knowledge base: {}", isPublic ? "Public" : "Private");
 
             List<String> deletedIds = new ArrayList<>();
             List<String> failedIds = new ArrayList<>();
