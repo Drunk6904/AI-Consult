@@ -31,6 +31,9 @@ public class User {
     @Column(nullable = false)
     private Integer status = 1;  // 1:正常，0:禁用
     
+    @Column(columnDefinition = "TEXT")
+    private String profile;
+    
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
         name = "user_roles",
@@ -70,6 +73,8 @@ public class User {
     public void setAvatar(String avatar) { this.avatar = avatar; }
     public Integer getStatus() { return status; }
     public void setStatus(Integer status) { this.status = status; }
+    public String getProfile() { return profile; }
+    public void setProfile(String profile) { this.profile = profile; }
     public Set<Role> getRoles() { return roles; }
     public void setRoles(Set<Role> roles) { this.roles = roles; }
     public LocalDateTime getCreatedAt() { return createdAt; }

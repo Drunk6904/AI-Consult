@@ -138,4 +138,38 @@ public class ChatMessageService {
     public ChatMessage updateMessage(ChatMessage message) {
         return messageRepository.save(message);
     }
+
+    @Transactional
+    public ChatMessage saveUserMessage(ChatSession session, String content) {
+        ChatMessage message = new ChatMessage();
+        message.setSession(session);
+        message.setRole("user");
+        message.setContent(content);
+        message.setMessageType("normal");
+        message.setChannel("web");
+
+        ChatMessage saved = messageRepository.save(message);
+
+        updateSessionStats(session.getId(), content, "user");
+
+        return saved;
+    }
+
+    @Transactional
+    public ChatMessage saveAssistantMessage(ChatSession session, String content, String sources, Double confidence) {
+        ChatMessage message = new ChatMessage();
+        message.setSession(session);
+        message.setRole("assistant");
+        message.setContent(content);
+        message.setSources(sources);
+        message.setConfidence(confidence);
+        message.setMessageType("normal");
+        message.setChannel("web");
+
+        ChatMessage saved = messageRepository.save(message);
+
+        updateSessionStats(session.getId(), content, "assistant");
+
+        return saved;
+    }
 }

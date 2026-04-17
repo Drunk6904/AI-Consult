@@ -40,6 +40,12 @@ public class ChatMessage {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    @Column(name = "confidence")
+    private Double confidence;
+
+    @Column(name = "channel", length = 20)
+    private String channel;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
@@ -48,6 +54,9 @@ public class ChatMessage {
         }
         if (messageType == null) {
             messageType = "normal";
+        }
+        if (channel == null) {
+            channel = "web";
         }
     }
 
@@ -135,6 +144,22 @@ public class ChatMessage {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Double getConfidence() {
+        return confidence;
+    }
+
+    public void setConfidence(Double confidence) {
+        this.confidence = confidence;
+    }
+
+    public String getChannel() {
+        return channel;
+    }
+
+    public void setChannel(String channel) {
+        this.channel = channel;
     }
 
     private boolean isValidRole(String role) {

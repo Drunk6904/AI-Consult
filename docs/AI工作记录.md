@@ -1541,3 +1541,52 @@ CHUNKER_CONTENT_OVERLAP=50
 - `apps/admin/src/services/systemConfig.js` - 添加获取默认配置和重置方法
 - `apps/admin/src/services/documentProcess.js` - 添加 LLM 配置重置方法
 - `apps/admin/src/views/Settings.vue` - 为三个 Tab 都添加一键恢复默认按钮
+
+---
+
+## 二十、ChatMessageService 便捷保存方法扩展
+
+**完成日期**: 2026-04-17
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 20.1 需求背景
+扩展 ChatMessageService，添加便捷保存方法，简化用户消息和 AI 回复的保存操作。
+
+### 20.2 实现内容
+
+#### 20.2.1 新增方法
+
+**saveUserMessage(ChatSession session, String content)**:
+- 创建 ChatMessage 对象
+- 设置 role = "user"
+- 设置 content
+- 设置 messageType = "normal"
+- 保存消息并更新会话统计
+- 返回保存的消息对象
+
+**saveAssistantMessage(ChatSession session, String content, String sources, Double confidence)**:
+- 创建 ChatMessage 对象
+- 设置 role = "assistant"
+- 设置 content
+- 设置 sources
+- 设置 messageType = "normal"
+- 保存消息并更新会话统计
+- 返回保存的消息对象
+
+### 20.3 技术要点
+
+1. **事务管理**：两个方法都使用 `@Transactional` 注解，确保数据一致性
+2. **会话统计更新**：保存消息后自动调用 `updateSessionStats` 更新会话的最后消息预览和时间
+3. **简化调用**：相比原有的 `saveMessage` 方法，新方法参数更少，调用更便捷
+
+### 20.4 文件变更清单
+
+**后端修改**:
+- `ChatMessageService.java` - 添加 saveUserMessage 和 saveAssistantMessage 方法
+
+### 20.5 验证结果
+- ✅ 后端编译成功
+- ✅ 方法签名符合设计要求
+- ✅ 事务管理正确配置
+- ✅ channel 和 confidence 字段正确设置
