@@ -234,26 +234,30 @@
               <el-icon><Search /></el-icon>
             </template>
           </el-input>
-          <span class="segment-count">共 {{ filteredSegments.length }} 个分段</span>
+          <span class="segment-count">共 {{ totalParentSegments }} 个分段，{{ totalChildChunks }} 个子标签</span>
         </div>
 
         <div v-loading="segmentsLoading" class="segment-cards-container">
-          <div v-if="paginatedSegments.length === 0" class="no-segments">
+          <div v-if="parentSegments.length === 0" class="no-segments">
             <el-empty description="暂无分段数据" />
           </div>
           <div 
-            v-for="(segment, index) in paginatedSegments" 
+            v-for="(segment, index) in parentSegments" 
             :key="segment.id"
-            class="segment-card"
-            :class="{ 'child-segment': segment.parent_id }"
+            class="segment-card parent-segment"
           >
             <div class="segment-card-header">
               <div class="segment-index">
                 <el-icon><Document /></el-icon>
                 分段 {{ getSegmentIndex(index) }}
               </div>
-              <div class="segment-word-count">
-                {{ segment.word_count || segment.content?.length || 0 }} 字
+              <div class="segment-meta">
+                <span class="segment-word-count">
+                  {{ segment.word_count || segment.content?.length || 0 }} 字
+                </span>
+                <span v-if="getChildChunks(segment).length > 0" class="child-count">
+                  {{ getChildChunks(segment).length }} 个子段
+                </span>
               </div>
             </div>
             
@@ -275,6 +279,30 @@
               >
                 {{ keyword }}
               </el-tag>
+            </div>
+
+            <div v-if="segment.expanded && getChildChunks(segment).length > 0" class="child-segments">
+              <div class="child-segments-title">
+                <el-icon><CollectionTag /></el-icon>
+                子分段标签
+              </div>
+              <div class="child-tags-container">
+                <el-tooltip 
+                  v-for="child in getChildChunks(segment)" 
+                  :key="child.id"
+                  :content="child.content"
+                  placement="top"
+                  effect="light"
+                >
+                  <el-tag 
+                    class="child-tag"
+                    type="success"
+                  >
+                    <el-icon class="tag-icon"><PriceTag /></el-icon>
+                    {{ truncateContent(child.content, 30) }}
+                  </el-tag>
+                </el-tooltip>
+              </div>
             </div>
 
             <div class="segment-actions">
@@ -304,7 +332,7 @@
         <el-pagination
           v-model:current-page="segmentPagination.page"
           v-model:page-size="segmentPagination.size"
-          :total="filteredSegments.length"
+          :total="totalParentSegments"
           :page-sizes="[10, 20, 50]"
           layout="total, sizes, prev, pager, next"
           class="segment-pagination"
@@ -364,7 +392,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 
 const activeKnowledgeBase = ref('')
@@ -458,6 +486,26 @@ const paginatedSegments = computed(() => {
   const end = start + segmentPagination.size
   return filteredSegments.value.slice(start, end)
 })
+
+const parentSegments = computed(() => {
+  const start = (segmentPagination.page - 1) * segmentPagination.size
+  const end = start + segmentPagination.size
+  return filteredSegments.value.slice(start, end)
+})
+
+const totalParentSegments = computed(() => {
+  return filteredSegments.value.length
+})
+
+const totalChildChunks = computed(() => {
+  return segments.value.reduce((total, segment) => {
+    return total + (segment.child_chunks?.length || 0)
+  }, 0)
+})
+
+const getChildChunks = (segment) => {
+  return segment.child_chunks || []
+}
 
 const loadKnowledgeBases = async () => {
   try {
@@ -1232,5 +1280,65 @@ onMounted(async () => {
 .segment-pagination {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+.segment-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.child-count {
+  font-size: 12px;
+  color: #67c23a;
+  background-color: #f0f9eb;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.child-segments {
+  margin-top: 16px;
+  padding: 16px;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+  border: 1px dashed #dcdfe6;
+}
+
+.child-segments-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #606266;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.child-tags-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.child-tag {
+  max-width: 200px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.child-tag:hover {
+  opacity: 0.8;
+}
+
+.child-tag .tag-icon {
+  font-size: 12px;
+}
+
+.parent-segment {
+  border-left: 3px solid #409eff;
 }
 </style>
