@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/admin/system")
+@RequestMapping("/api/v1/admin/system")
 @PreAuthorize("hasRole('SUPER_ADMIN')")
 public class SystemAdminController {
 

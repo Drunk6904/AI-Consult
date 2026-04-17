@@ -30,51 +30,62 @@ public class DataInitializer {
             PasswordEncoder passwordEncoder, SystemConfigRepository systemConfigRepository,
             AppProperties appProperties) {
         return args -> {
-            // 检查是否已有表结构（通过检查 users 表是否存在）
-            boolean hasTables = checkTablesExist(jdbcTemplate);
+            try {
+                // 检查是否已有表结构（通过检查 users 表是否存在）
+                boolean hasTables = checkTablesExist(jdbcTemplate);
 
-            if (hasTables) {
-                // 检查是否有用户数据
-                long userCount = userRepository.count();
-                if (userCount == 0) {
-                    log.warn("检测到表已存在但没有用户数据，开始重新初始化...");
-
-                    // 检查是否有权限和角色数据
-                    long permissionCount = permissionRepository.count();
-                    long roleCount = roleRepository.count();
-
-                    List<Permission> permissions;
-                    if (permissionCount == 0) {
-                        permissions = initPermissions(permissionRepository);
-                    } else {
-                        permissions = permissionRepository.findAll();
-                    }
-
-                    if (roleCount == 0) {
-                        initRoles(roleRepository, permissionRepository, permissions);
-                    }
-
-                    initAdminUser(userRepository, roleRepository, passwordEncoder);
-                    initSystemConfig(systemConfigRepository, appProperties);
-
-                    log.info("数据重新初始化完成！默认管理员账户：admin / admin");
-                } else {
-                    log.info("检测到数据库表已存在且有用户数据（{}个用户），跳过自动初始化。", userCount);
+                if (!hasTables) {
+                    log.info("数据库表不存在，等待 Hibernate 自动创建表结构...");
+                    // 给 Hibernate 一点时间创建表
+                    Thread.sleep(2000);
+                    hasTables = checkTablesExist(jdbcTemplate);
                 }
-                return;
+
+                if (hasTables) {
+                    // 检查是否有用户数据
+                    long userCount = 0;
+                    try {
+                        userCount = userRepository.count();
+                    } catch (Exception e) {
+                        log.warn("查询用户数量失败，可能表结构还未完全创建: {}", e.getMessage());
+                        return;
+                    }
+
+                    if (userCount == 0) {
+                        log.warn("检测到表已存在但没有用户数据，开始重新初始化...");
+
+                        // 检查是否有权限和角色数据
+                        long permissionCount = 0;
+                        long roleCount = 0;
+                        try {
+                            permissionCount = permissionRepository.count();
+                            roleCount = roleRepository.count();
+                        } catch (Exception e) {
+                            log.warn("查询权限/角色数量失败: {}", e.getMessage());
+                        }
+
+                        List<Permission> permissions;
+                        if (permissionCount == 0) {
+                            permissions = initPermissions(permissionRepository);
+                        } else {
+                            permissions = permissionRepository.findAll();
+                        }
+
+                        if (roleCount == 0) {
+                            initRoles(roleRepository, permissionRepository, permissions);
+                        }
+
+                        initAdminUser(userRepository, roleRepository, passwordEncoder);
+                        initSystemConfig(systemConfigRepository, appProperties);
+
+                        log.info("数据重新初始化完成！默认管理员账户：admin / admin");
+                    } else {
+                        log.info("检测到数据库表已存在且有用户数据（{}个用户），跳过自动初始化。", userCount);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("数据初始化过程中发生错误: {}", e.getMessage(), e);
             }
-
-            log.info("首次运行：数据库表不存在，开始初始化基础数据...");
-
-            // 初始化角色和权限数据
-            List<Permission> permissions = initPermissions(permissionRepository);
-            initRoles(roleRepository, permissionRepository, permissions);
-            initAdminUser(userRepository, roleRepository, passwordEncoder);
-
-            // 初始化系统配置
-            initSystemConfig(systemConfigRepository, appProperties);
-
-            log.info("数据库初始化完成！默认管理员账户：admin / admin");
         };
     }
 

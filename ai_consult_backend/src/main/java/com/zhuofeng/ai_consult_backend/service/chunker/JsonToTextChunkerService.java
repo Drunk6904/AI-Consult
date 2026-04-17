@@ -64,138 +64,74 @@ public class JsonToTextChunkerService {
      */
     public String convertJsonToTxt(File jsonFile) throws IOException {
         String jsonContent = Files.readString(jsonFile.toPath());
-        return convertJsonToTxt(jsonContent);
+        String txtContent = convertJsonToTxtContent(jsonContent);
+        
+        // 保存到与 JSON 文件相同的目录，文件名为 xxx_formatted.txt
+        String jsonFilePath = jsonFile.getAbsolutePath();
+        String txtFilePath;
+        if (jsonFilePath.contains(".")) {
+            txtFilePath = jsonFilePath.substring(0, jsonFilePath.lastIndexOf(".")) + "_formatted.txt";
+        } else {
+            txtFilePath = jsonFilePath + "_formatted.txt";
+        }
+        
+        Path txtPath = Paths.get(txtFilePath);
+        Files.writeString(txtPath, txtContent);
+        log.info("TXT 文件已生成：{}", txtFilePath);
+        
+        return txtFilePath;
     }
 
     /**
      * 将 JSON 字符串转换为带分隔符的 TXT 格式
      * 
      * @param jsonContent JSON 内容
-     * @return TXT 文件路径
+     * @return TXT 内容字符串
      */
-    public String convertJsonToTxt(String jsonContent) throws IOException {
+    public String convertJsonToTxtContent(String jsonContent) throws IOException {
         log.info("开始将 JSON 转换为 TXT 格式");
 
         try {
             JsonNode rootNode = objectMapper.readTree(jsonContent);
             StringBuilder txtContent = new StringBuilder();
 
-            // 遍历 JSON 中的所有字段
+            // 遍历 JSON 中的所有字段（segment_01, segment_02, etc.）
             if (rootNode.isObject()) {
                 rootNode.fields().forEachRemaining(entry -> {
-                    String key = entry.getKey();
-                    JsonNode value = entry.getValue();
+                    JsonNode segment = entry.getValue();
 
-                    // 添加段落标题
-                    txtContent.append("【").append(key).append("】\n\n");
+                    // 提取 text 字段
+                    String text = "";
+                    if (segment.has("text")) {
+                        text = segment.get("text").asText().trim();
+                    }
 
-                    // 递归处理内容
-                    processNode(value, txtContent, 0);
+                    // 提取 tags 数组
+                    StringBuilder tagsLine = new StringBuilder();
+                    if (segment.has("tags") && segment.get("tags").isArray()) {
+                        segment.get("tags").forEach(tag -> {
+                            tagsLine.append(tag.asText().trim()).append(childDelimiter).append(" ");
+                        });
+                    }
 
-                    // 添加父块分隔符
+                    // 按格式追加：[文本内容]###\n[tag1]### [tag2]###\n&&&&
+                    if (!text.isEmpty()) {
+                        txtContent.append(text).append(childDelimiter).append("\n");
+                    }
+                    if (tagsLine.length() > 0) {
+                        txtContent.append(tagsLine.toString().trim()).append("\n");
+                    }
                     txtContent.append(parentDelimiter).append("\n\n");
                 });
             }
 
-            // 保存到临时文件
-            Path tempFile = Files.createTempFile("dify_upload_", ".txt");
-            Files.writeString(tempFile, txtContent.toString());
-            log.info("TXT 文件已生成：{}", tempFile);
-
-            return tempFile.toString();
+            log.info("JSON 转 TXT 完成，内容长度：{} 字符", txtContent.length());
+            return txtContent.toString();
 
         } catch (Exception e) {
             log.error("JSON 转 TXT 失败", e);
             throw new IOException("Failed to convert JSON to TXT", e);
         }
-    }
-
-    /**
-     * 递归处理 JSON 节点
-     */
-    private void processNode(JsonNode node, StringBuilder content, int depth) {
-        if (node == null) {
-            return;
-        }
-
-        if (node.isTextual()) {
-            // 文本节点
-            String text = node.asText();
-            content.append(formatTextWithDelimiters(text, depth));
-            content.append("\n\n");
-        } else if (node.isObject()) {
-            // 对象节点
-            node.fields().forEachRemaining(entry -> {
-                String key = entry.getKey();
-                JsonNode value = entry.getValue();
-
-                // 添加子块分隔符和键名
-                if (depth > 0) {
-                    content.append(childDelimiter).append(" ");
-                }
-                content.append(key).append(": ");
-
-                processNode(value, content, depth + 1);
-            });
-        } else if (node.isArray()) {
-            // 数组节点
-            node.forEach(item -> {
-                content.append("- ");
-                processNode(item, content, depth + 1);
-            });
-        } else if (node.isNumber()) {
-            content.append(node.asText()).append("\n\n");
-        } else if (node.isBoolean()) {
-            content.append(node.asBoolean() ? "是" : "否").append("\n\n");
-        }
-    }
-
-    /**
-     * 格式化文本，添加适当的分隔符
-     */
-    private String formatTextWithDelimiters(String text, int depth) {
-        if (text == null || text.isEmpty()) {
-            return "";
-        }
-
-        // 清理文本
-        text = text.trim();
-
-        // 移除已有的分隔符
-        // 需要转义正则表达式中的特殊字符
-        String escapedParent = java.util.regex.Pattern.quote(parentDelimiter);
-        String escapedChild = java.util.regex.Pattern.quote(childDelimiter);
-        text = text.replaceAll(escapedParent, "");
-        text = text.replaceAll(escapedChild, "");
-
-        // 根据深度添加子块分隔符
-        if (depth > 0 && !text.startsWith(childDelimiter)) {
-            // 在段落内部使用子块分隔符
-            text = addChildDelimiters(text);
-        }
-
-        return text;
-    }
-
-    /**
-     * 在文本内部添加子块分隔符
-     */
-    private String addChildDelimiters(String text) {
-        // 按句子分割
-        String[] sentences = text.split("(?<=[。！？.!?])\\s*");
-        StringBuilder result = new StringBuilder();
-
-        for (int i = 0; i < sentences.length; i++) {
-            String sentence = sentences[i].trim();
-            if (!sentence.isEmpty()) {
-                if (i > 0) {
-                    result.append(" ").append(childDelimiter).append(" ");
-                }
-                result.append(sentence);
-            }
-        }
-
-        return result.toString();
     }
 
     /**

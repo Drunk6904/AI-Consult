@@ -152,59 +152,6 @@
                 <el-option label="Ollama" value="ollama" />
               </el-select>
             </el-form-item>
-          </el-form>
-        </div>
-      </el-tab-pane>
-      
-      <el-tab-pane label="系统维护" name="maintenance">
-        <div class="config-section">
-          <el-alert
-            title="危险操作警告"
-            type="warning"
-            :closable="false"
-            show-icon
-            style="margin-bottom: 20px;"
-          >
-            <template #title>
-              <div>
-                <strong>⚠️ 以下操作具有危险性，请谨慎使用！</strong>
-                <p style="margin: 8px 0 0 0; font-size: 13px;">
-                  重置数据库将删除所有数据（用户、角色、权限、聊天记录、知识库等），并且不可恢复。
-                </p>
-              </div>
-            </template>
-          </el-alert>
-          
-          <el-card class="danger-card">
-            <template #header>
-              <div class="card-header">
-                <span>🗄️ 数据库重置</span>
-              </div>
-            </template>
-            
-            <div class="danger-content">
-              <p><strong>当前数据库状态：</strong></p>
-              <ul>
-                <li>用户数量：{{ dbStatus.userCount }} 人</li>
-                <li>表结构：{{ dbStatus.tablesExist ? '已存在' : '不存在' }}</li>
-              </ul>
-              
-              <el-button
-                type="danger"
-                size="large"
-                @click="confirmResetDatabase"
-                :loading="resettingDatabase"
-              >
-                🗑️ 重置数据库
-              </el-button>
-              
-              <div class="form-tip" style="margin-top: 16px;">
-                ⚠️ 此操作将删除所有数据并重新初始化，仅建议在测试环境使用
-              </div>
-            </div>
-          </el-card>
-        </div>
-      </el-tab-pane>
             
             <el-divider content-position="left">Ollama配置</el-divider>
             
@@ -322,13 +269,63 @@
           </el-form>
         </div>
       </el-tab-pane>
+      
+      <el-tab-pane label="系统维护" name="maintenance">
+        <div class="config-section">
+          <el-alert
+            title="危险操作警告"
+            type="warning"
+            :closable="false"
+            show-icon
+            style="margin-bottom: 20px;"
+          >
+            <template #title>
+              <div>
+                <strong>⚠️ 以下操作具有危险性，请谨慎使用！</strong>
+                <p style="margin: 8px 0 0 0; font-size: 13px;">
+                  重置数据库将删除所有数据（用户、角色、权限、聊天记录、知识库等），并且不可恢复。
+                </p>
+              </div>
+            </template>
+          </el-alert>
+          
+          <el-card class="danger-card">
+            <template #header>
+              <div class="card-header">
+                <span>🗄️ 数据库重置</span>
+              </div>
+            </template>
+            
+            <div class="danger-content">
+              <p><strong>当前数据库状态：</strong></p>
+              <ul>
+                <li>用户数量：{{ dbStatus.userCount }} 人</li>
+                <li>表结构：{{ dbStatus.tablesExist ? '已存在' : '不存在' }}</li>
+              </ul>
+              
+              <el-button
+                type="danger"
+                size="large"
+                @click="confirmResetDatabase"
+                :loading="resettingDatabase"
+              >
+                🗑️ 重置数据库
+              </el-button>
+              
+              <div class="form-tip" style="margin-top: 16px;">
+                ⚠️ 此操作将删除所有数据并重新初始化，仅建议在测试环境使用
+              </div>
+            </div>
+          </el-card>
+        </div>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { systemConfigApi } from '../services/systemConfig'
 import { documentProcessApi } from '../services/documentProcess'
 

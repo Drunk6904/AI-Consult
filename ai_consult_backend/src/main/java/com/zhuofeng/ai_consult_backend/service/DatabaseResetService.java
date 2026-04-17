@@ -80,24 +80,24 @@ public class DatabaseResetService {
         // 注意：需要按外键约束顺序删除
         List<String> tables = Arrays.asList(
             // 关联表先删除
-            "role_permissions",
             "user_roles",
+            "role_permissions",
             // 主表
             "chat_messages",
             "chat_sessions",
-            "knowledge_documents",
-            "knowledge_chunks",
+            "customer_service_messages",
+            "document_process_tasks",
             "transfer_records",
-            "agent_status_logs",
             "system_configs",
             "users",
             "roles",
-            "permissions",
-            "vector_embedding"
+            "permissions"
         );
         
         for (String table : tables) {
             try {
+                // 先尝试检查表是否存在
+                jdbcTemplate.queryForObject("SELECT 1 FROM " + table + " LIMIT 1", Integer.class);
                 // 使用 TRUNCATE 快速清空表
                 jdbcTemplate.execute("TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE");
                 log.info("已清空表：{}", table);

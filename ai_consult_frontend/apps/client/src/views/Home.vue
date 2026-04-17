@@ -4,7 +4,6 @@
     <p>欢迎使用 AI 智能客服系统</p>
     <div class="button-group">
       <el-button type="primary" size="large" @click="$router.push('/chat')">
-        <el-icon><ChatDotRound /></el-icon>
         开始对话
       </el-button>
       <el-button size="large" @click="$router.push('/login')">

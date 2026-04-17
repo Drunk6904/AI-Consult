@@ -20,7 +20,9 @@
       </el-descriptions>
       
       <div class="action-buttons">
-        <el-button type="primary" @click="handleEdit">编辑资料</el-button>
+		<el-button type="primary" size="large" @click="$router.push('/chat')">
+			开始对话
+		</el-button>
         <el-button @click="handleChangePassword">修改密码</el-button>
         <el-button type="danger" @click="handleLogout">退出登录</el-button>
       </div>
