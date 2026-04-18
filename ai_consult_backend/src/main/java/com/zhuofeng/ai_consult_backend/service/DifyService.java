@@ -48,6 +48,7 @@ public class DifyService {
     private String webhookUrl;
     private String webhookDebugUrl;
     private String guestWorkflowId;
+    private String guestWorkflowApiKey;
     private String loggedInWorkflowId;
     private String loggedInWorkflowApiKey;
     private String publicKnowledgeBaseUrl;
@@ -81,6 +82,7 @@ public class DifyService {
             @Value("${dify.workflow.logged-in.id}") String loggedInWorkflowId,
             @Value("${dify.workflow.logged-in.api.key}") String loggedInWorkflowApiKey,
             @Value("${dify.workflow.guest.id}") String guestWorkflowId,
+            @Value("${dify.workflow.guest.api.key}") String guestWorkflowApiKey,
             @Value("${dify.webhook.url}") String webhookUrl,
             @Value("${dify.webhook.debug.url}") String webhookDebugUrl) {
         this.systemConfigService = systemConfigService;
@@ -96,6 +98,7 @@ public class DifyService {
         this.loggedInWorkflowId = loggedInWorkflowId;
         this.loggedInWorkflowApiKey = loggedInWorkflowApiKey;
         this.guestWorkflowId = guestWorkflowId;
+        this.guestWorkflowApiKey = guestWorkflowApiKey;
         this.webhookUrl = webhookUrl;
 
         this.webClient = WebClient.builder()
@@ -247,7 +250,7 @@ public class DifyService {
             boolean isRegistered, String sessionId) {
 
         String targetWorkflowId = isRegistered ? loggedInWorkflowId : guestWorkflowId;
-        String targetApiKey = isRegistered ? loggedInWorkflowApiKey : workflowApiKey;
+        String targetApiKey = isRegistered ? loggedInWorkflowApiKey : guestWorkflowApiKey;
 
         Map<String, Object> inputs = new HashMap<>();
         inputs.put("query", query);
