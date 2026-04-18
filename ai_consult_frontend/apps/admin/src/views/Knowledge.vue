@@ -256,17 +256,19 @@
                   {{ segment.word_count || segment.content?.length || 0 }} 字
                 </span>
                 <span v-if="getChildChunks(segment).length > 0" class="child-count">
-                  {{ getChildChunks(segment).length }} 个子段
+                  {{ getChildChunks(segment).length }} 个标签
                 </span>
               </div>
             </div>
             
-            <div class="segment-content">
-              <div v-if="!segment.expanded" class="content-preview">
-                {{ truncateContent(segment.content, 150) }}
+            <!-- 子分段正文（第一个子分段） -->
+            <div v-if="getChildChunkContent(segment)" class="child-chunk-content">
+              <div v-if="segment.expanded" class="child-chunk-title">
+                <el-icon><Document /></el-icon>
+                分段正文
               </div>
-              <div v-else class="content-full">
-                {{ segment.content }}
+              <div class="child-chunk-text" :class="{ 'collapsed': !segment.expanded }">
+                {{ segment.expanded ? getChildChunkContent(segment) : truncateContent(getChildChunkContent(segment), 150) }}
               </div>
             </div>
 
@@ -284,24 +286,18 @@
             <div v-if="segment.expanded && getChildChunks(segment).length > 0" class="child-segments">
               <div class="child-segments-title">
                 <el-icon><CollectionTag /></el-icon>
-                子分段标签
+                分段标签
               </div>
               <div class="child-tags-container">
-                <el-tooltip 
+                <el-tag 
                   v-for="child in getChildChunks(segment)" 
                   :key="child.id"
-                  :content="child.content"
-                  placement="top"
-                  effect="light"
+                  class="child-tag"
+                  type="success"
                 >
-                  <el-tag 
-                    class="child-tag"
-                    type="success"
-                  >
-                    <el-icon class="tag-icon"><PriceTag /></el-icon>
-                    {{ truncateContent(child.content, 30) }}
-                  </el-tag>
-                </el-tooltip>
+                  <el-icon class="tag-icon"><PriceTag /></el-icon>
+                  {{ truncateContent(child.content, 30) }}
+                </el-tag>
               </div>
             </div>
 
@@ -504,7 +500,15 @@ const totalChildChunks = computed(() => {
 })
 
 const getChildChunks = (segment) => {
-  return segment.child_chunks || []
+  const chunks = segment.child_chunks || []
+  // 过滤掉第一个子分段（position: 1 是正文），只返回后面的标签
+  return chunks.filter(chunk => chunk.position > 1)
+}
+
+const getChildChunkContent = (segment) => {
+  const chunks = segment.child_chunks || []
+  // 返回第一个子分段的内容作为正文
+  return chunks.length > 0 ? chunks[0].content : null
 }
 
 const loadKnowledgeBases = async () => {
@@ -1302,6 +1306,38 @@ onMounted(async () => {
   background-color: #f5f7fa;
   border-radius: 8px;
   border: 1px dashed #dcdfe6;
+}
+
+.child-chunk-content {
+  margin-top: 16px;
+  padding: 16px;
+  background-color: #f0f9eb;
+  border-radius: 8px;
+  border: 1px solid #e1f3d8;
+}
+
+.child-chunk-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #67c23a;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.child-chunk-text {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #303133;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.child-chunk-text.collapsed {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .child-segments-title {
