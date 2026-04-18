@@ -23,10 +23,14 @@ const allowedTypes = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+  'text/markdown',
+  'application/rtf',
+  'application/vnd.oasis.opendocument.text'
 ]
 
-const allowedExtensions = ['.pdf', '.doc', '.docx', '.xls', '.xlsx']
+const allowedExtensions = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.txt', '.md', '.rtf', '.odt']
 
 const handleFileChange = (event) => {
   const files = Array.from(event.target.files)
@@ -38,7 +42,7 @@ const handleFileChange = (event) => {
   files.forEach(file => {
     // 验证文件类型
     if (!allowedTypes.includes(file.type) && !allowedExtensions.some(ext => file.name.toLowerCase().endsWith(ext))) {
-      errors.push(`${file.name}：只支持PDF、Word、Excel格式文件`)
+      errors.push(`${file.name}：只支持PDF、Word、Excel、TXT、Markdown、RTF、ODT格式文件`)
       return
     }
 
@@ -146,7 +150,7 @@ const removeFile = (index) => {
         type="file"
         @change="handleFileChange"
         :disabled="isUploading"
-        accept=".pdf,.doc,.docx,.xls,.xlsx"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.rtf,.odt"
         multiple
         class="file-input"
       />

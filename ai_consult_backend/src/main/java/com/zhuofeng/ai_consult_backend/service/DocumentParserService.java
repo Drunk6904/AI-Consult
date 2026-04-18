@@ -17,6 +17,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * @deprecated 此类已废弃，请使用 {@link com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService} 代替。
+ *             DocumentConverterService 提供了更完善的文档转换功能，支持转换为 Markdown 格式。
+ */
+@Deprecated
 @Service
 public class DocumentParserService {
     private static final Logger log = LoggerFactory.getLogger(DocumentParserService.class);

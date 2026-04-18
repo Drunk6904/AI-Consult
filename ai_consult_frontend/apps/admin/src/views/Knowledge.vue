@@ -128,7 +128,7 @@
         :on-change="handleFileChange"
         :on-remove="handleFileRemove"
         :limit="1"
-        accept=".pdf,.doc,.docx,.txt,.md"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.rtf,.odt"
       >
         <el-icon class="el-icon--upload"><upload-filled /></el-icon>
         <div class="el-upload__text">
@@ -136,7 +136,7 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            支持 PDF、DOC、DOCX、TXT、Markdown 格式，文件大小不超过 100MB
+            支持 PDF、DOC、DOCX、XLS、XLSX、TXT、Markdown、RTF、ODT 格式，文件大小不超过 100MB
           </div>
         </template>
       </el-upload>

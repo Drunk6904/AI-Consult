@@ -5,6 +5,7 @@ import com.zhuofeng.ai_consult_backend.model.DocumentProcessTask;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.service.AsyncTaskManagerService;
 import com.zhuofeng.ai_consult_backend.service.LLMConfigService;
+import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,7 @@ public class DocumentProcessController {
 
     private final AsyncTaskManagerService asyncTaskManagerService;
     private final LLMConfigService llmConfigService;
+    private final DocumentConverterService documentConverterService;
 
     @Value("${document.cleanup.auto-upload-to-dify:false}")
     private boolean autoUploadToDify;
@@ -42,9 +44,11 @@ public class DocumentProcessController {
     @Autowired
     public DocumentProcessController(
             AsyncTaskManagerService asyncTaskManagerService,
-            LLMConfigService llmConfigService) {
+            LLMConfigService llmConfigService,
+            DocumentConverterService documentConverterService) {
         this.asyncTaskManagerService = asyncTaskManagerService;
         this.llmConfigService = llmConfigService;
+        this.documentConverterService = documentConverterService;
         ensureUploadDirectoryExists();
     }
 
@@ -75,7 +79,7 @@ public class DocumentProcessController {
             String fileName = file.getOriginalFilename();
             String fileExtension = getFileExtension(fileName);
 
-            if (!isAllowedFileType(fileExtension)) {
+            if (!documentConverterService.isSupportedFile(fileName)) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.badRequest("File type not allowed"));
             }
@@ -292,15 +296,5 @@ public class DocumentProcessController {
             return "";
         }
         return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
-    }
-
-    private boolean isAllowedFileType(String extension) {
-        String[] allowedExtensions = { "pdf", "doc", "docx", "xls", "xlsx", "txt", "md" };
-        for (String allowed : allowedExtensions) {
-            if (allowed.equals(extension)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

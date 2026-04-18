@@ -27,15 +27,25 @@ import java.util.regex.Pattern;
 public class DocumentConverterService {
 
     private static final Set<String> SUPPORTED_EXTENSIONS = new HashSet<>(Arrays.asList(
-            "pdf", "doc", "docx", "txt", "rtf", "odt"
+            "pdf", "doc", "docx", "xls", "xlsx", "txt", "md", "rtf", "odt"
     ));
+
+    private static final Set<String> EXCEL_EXTENSIONS = new HashSet<>(Arrays.asList("xls", "xlsx"));
+
+    private static final Set<String> WORD_EXTENSIONS = new HashSet<>(Arrays.asList("doc", "docx"));
 
     private final Tika tika;
     private final Parser parser;
+    private final ExcelToMarkdownConverter excelConverter;
+    private final WordToMarkdownConverter wordConverter;
+    private final PdfTableExtractor pdfTableExtractor;
 
     public DocumentConverterService() {
         this.tika = new Tika();
         this.parser = new AutoDetectParser();
+        this.excelConverter = new ExcelToMarkdownConverter();
+        this.wordConverter = new WordToMarkdownConverter();
+        this.pdfTableExtractor = new PdfTableExtractor();
     }
 
     public String convertToMarkdown(String filePath) throws IOException {
@@ -50,12 +60,50 @@ public class DocumentConverterService {
         }
 
         log.info("Converting document to Markdown: {}", filePath);
-        
+
+        if (WORD_EXTENSIONS.contains(extension.toLowerCase())) {
+            String markdown = wordConverter.convertToMarkdown(filePath);
+            log.info("Word document converted successfully: {}", filePath);
+            return markdown;
+        }
+
+        if (EXCEL_EXTENSIONS.contains(extension.toLowerCase())) {
+            String markdown = excelConverter.convertToMarkdown(filePath);
+            log.info("Excel document converted successfully: {}", filePath);
+            return markdown;
+        }
+
+        if ("pdf".equals(extension.toLowerCase())) {
+            String markdown = extractPdfWithTables(file);
+            log.info("PDF document converted successfully: {}", filePath);
+            return markdown;
+        }
+
         String rawText = extractTextWithTika(file);
         String markdown = formatToMarkdown(rawText);
         
         log.info("Document converted successfully: {}", filePath);
         return markdown;
+    }
+
+    private String extractPdfWithTables(File file) throws IOException {
+        try {
+            PdfTableExtractor.ExtractionResult result = pdfTableExtractor.extractTablesWithText(file);
+            String content = result.getFullContent();
+
+            if (content == null || content.trim().isEmpty()) {
+                log.warn("PDF table extractor returned empty content, falling back to Tika for: {}", file.getName());
+                return formatToMarkdown(extractTextWithTika(file));
+            }
+
+            log.info("PDF extracted with table detection: {} chars text, {} chars tables",
+                    result.getTextContent().length(), result.getTableContent().length());
+
+            return formatToMarkdown(content);
+        } catch (Exception e) {
+            log.warn("PDF table extraction failed, falling back to Tika for: {}", file.getName(), e);
+            return formatToMarkdown(extractTextWithTika(file));
+        }
     }
 
     private String extractTextWithTika(File file) throws IOException {
@@ -110,51 +158,75 @@ public class DocumentConverterService {
     private String formatHeadings(String text) {
         String[] lines = text.split("\n");
         StringBuilder result = new StringBuilder();
+        int prevHeadingLevel = 0;
+        boolean prevWasHeading = false;
 
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
-            
+
             if (line.isEmpty()) {
                 result.append("\n");
+                prevWasHeading = false;
                 continue;
             }
 
-            if (isLikelyHeading(line, i, lines)) {
-                result.append("## ").append(line).append("\n\n");
+            int level = detectHeadingLevel(line, i, lines, prevHeadingLevel);
+            if (level > 0) {
+                if (prevWasHeading && level <= prevHeadingLevel) {
+                    result.append(line).append("\n");
+                    prevWasHeading = false;
+                } else {
+                    String prefix = "#".repeat(level);
+                    result.append(prefix).append(" ").append(line).append("\n\n");
+                    prevHeadingLevel = level;
+                    prevWasHeading = true;
+                }
             } else {
                 result.append(line).append("\n");
+                prevWasHeading = false;
             }
         }
 
         return result.toString();
     }
 
-    private boolean isLikelyHeading(String line, int index, String[] lines) {
-        if (line.length() > 100) {
-            return false;
-        }
+    private int detectHeadingLevel(String line, int index, String[] lines, int prevHeadingLevel) {
+        if (line.length() > 100) return 0;
+        if (line.startsWith("|")) return 0;
+        if (line.startsWith("-") || line.startsWith("*")) return 0;
+        if (line.matches("^\\d+$")) return 0;
+        if (line.matches(".*[。！？].+")) return 0;
 
-        if (line.matches("^第[一二三四五六七八九十百千0-9]+[章节条篇].*$")) {
-            return true;
-        }
+        if (line.matches("^第[一二三四五六七八九十百千0-9]+[章篇].*$")) return 1;
 
-        if (line.matches("^\\d+\\.\\s.*$")) {
-            return true;
-        }
+        if (line.matches("^第[一二三四五六七八九十百千0-9]+[节条].*$")) return 2;
 
-        if (line.matches("^[一二三四五六七八九十]+[、.].*$")) {
-            return true;
-        }
+        if (line.matches("^[一二三四五六七八九十]+[、].*$")) return 2;
+
+        if (line.matches("^[（(][一二三四五六七八九十]+[）)].*$")) return 3;
+
+        if (line.matches("^\\d+\\.\\d+\\.\\d+\\s.*$")) return 4;
+
+        if (line.matches("^\\d+\\.\\d+\\s.*$")) return 3;
+
+        if (line.matches("^\\d+\\.\\s.{2,}$")) return 3;
+
+        if (line.matches("^[（(]\\d+[）)].*$")) return 4;
+
+        if (line.matches("^[①②③④⑤⑥⑦⑧⑨⑩].*$")) return 4;
 
         if (index > 0 && index < lines.length - 1) {
             String prevLine = lines[index - 1].trim();
             String nextLine = lines[index + 1].trim();
-            if (prevLine.isEmpty() && nextLine.isEmpty()) {
-                return line.length() < 50;
+            if (prevLine.isEmpty() && nextLine.isEmpty() && line.length() < 30) {
+                if (line.matches("^[A-Z\\s]+$") || line.matches("^[A-Z][a-z]+(\\s[A-Z][a-z]+)*$")) {
+                    return 1;
+                }
+                return 3;
             }
         }
 
-        return false;
+        return 0;
     }
 
     private String formatLists(String text) {

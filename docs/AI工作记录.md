@@ -2852,3 +2852,166 @@ python generate_test_data.py
 3. **扩展文档类型**: 可根据需要生成更多类型的文档（如FAQ、合同模板等）
 4. **多语言支持**: 可扩展生成英文版本文档
 5. **动态数据**: 可根据实际业务数据动态生成文档
+
+---
+
+## 三十一、Excel文档解析支持（xls/xlsx）
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 31.1 需求背景
+为 DocumentConverterService 添加 Excel 文件（.xls/.xlsx）解析支持，使知识库文档上传功能能够处理 Excel 格式的文件，将其转换为 Markdown 格式供 RAG 系统使用。
+
+### 31.2 实现内容
+
+#### 31.2.1 新增 ExcelToMarkdownConverter.java
+
+**文件路径**: `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/ExcelToMarkdownConverter.java`
+
+**核心功能**:
+- 使用 Apache POI 的 `WorkbookFactory.create(InputStream)` 自动识别 xls/xlsx 格式
+- 将每个 Sheet 转换为 Markdown 章节
+- Sheet 名称作为 `### {SheetName}` 三级标题
+- 表格内容转换为 Markdown 表格格式（`| col1 | col2 |`）
+- 第一行作为表头行，紧跟 `| --- | --- |` 分隔符
+- 每个 Sheet 之间用两个空行分隔
+
+**单元格处理**:
+- STRING: 直接获取字符串值
+- NUMERIC: 区分整数（无小数点）和浮点数，日期格式化为 yyyy-MM-dd
+- BOOLEAN: 转换为 true/false 字符串
+- FORMULA: 评估公式并返回计算结果
+- BLANK: 返回空字符串
+
+**合并单元格处理**:
+- 合并区域的内容放在第一个单元格
+- 其余单元格留空
+- 使用 `CellRangeAddress` 解析合并区域
+
+**其他处理**:
+- 跳过完全空白的行
+- 跳过完全空白的 Sheet
+- 转义 Markdown 特殊字符（`|` 转义为 `\|`，换行符替换为空格）
+
+#### 31.2.2 修改 DocumentConverterService.java
+
+**变更内容**:
+1. `SUPPORTED_EXTENSIONS` 集合新增 `xls` 和 `xlsx`
+2. 新增 `EXCEL_EXTENSIONS` 集合用于判断是否为 Excel 文件
+3. 新增 `ExcelToMarkdownConverter` 成员变量
+4. `convertToMarkdown()` 方法中，在调用 Tika 之前先判断文件是否为 Excel 格式
+5. Excel 文件使用 `ExcelToMarkdownConverter` 转换，跳过 `formatToMarkdown()` 后处理
+
+### 31.3 技术要点
+
+1. **Workbook 工厂模式**: 使用 `WorkbookFactory.create()` 自动检测文件格式，无需手动区分 HSSF（.xls）和 XSSF（.xlsx）
+2. **POI ss.usermodel 包**: 使用统一的 `org.apache.poi.ss.usermodel.*` 接口，兼容两种格式
+3. **数值格式化**: 整数值不显示小数点（如 100 而非 100.0），浮点数保留原始精度
+4. **日期识别**: 使用 `DateUtil.isCellDateFormatted()` 判断日期单元格，格式化为 yyyy-MM-dd
+5. **公式评估**: 优先使用缓存结果（`getCachedFormulaResultType()`），避免重新计算
+
+### 31.4 文件变更清单
+
+**新增文件**:
+- `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/ExcelToMarkdownConverter.java` - Excel 转 Markdown 转换器
+
+**修改文件**:
+- `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/DocumentConverterService.java` - 添加 Excel 文件支持
+
+### 31.5 验证结果
+- ✅ ExcelToMarkdownConverter 编译通过
+- ✅ DocumentConverterService 编译通过
+- ✅ xls 和 xlsx 已加入 SUPPORTED_EXTENSIONS
+- ✅ isSupportedFile() 方法可正确识别 Excel 文件
+- ✅ Excel 文件路由到 ExcelToMarkdownConverter 而非 Tika
+
+---
+
+## 三十二、PDF表格结构化提取功能
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 32.1 需求背景
+当前 `DocumentConverterService` 使用 Apache Tika 的 `AutoDetectParser` 提取 PDF 文本，但表格会丢失结构，被展平为纯文本。需要实现 PDF 表格结构化提取，将表格转换为 Markdown 格式保留列对齐关系。
+
+### 32.2 实现内容
+
+#### 32.2.1 新增 PdfTableExtractor.java
+
+**文件路径**: `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/PdfTableExtractor.java`
+
+**核心设计**:
+- 自定义 `PDFTextStripper` 子类 `TableDetectingStripper`，重写 `writeString(String text, List<TextPosition> textPositions)` 方法
+- 收集每个文本片段的 (x, y) 坐标、宽度和高度，封装为 `TextBlock` 对象
+- 按 Y 坐标（容差 3pt）将文本分组为 `RowGroup`（行）
+- 在每行内按 X 坐标间隙（阈值 10pt）识别列数
+- 检测 2+ 行且列数一致的区域为 `TableRegion`（表格）
+- 非表格文本保留原始顺序
+
+**表格检测算法**:
+1. 遍历所有行，找到连续 2+ 行且列数一致（容差 ±1 列）的区域
+2. 使用 X 坐标聚类确定列边界
+3. 将每行的文本块按列边界分配到对应单元格
+
+**Markdown 表格输出**:
+- 第一行作为表头：`| col1 | col2 |`
+- 紧跟分隔符行：`| --- | --- |`
+- 后续行为数据行
+- 管道符 `|` 自动转义为 `\|`
+
+**混合内容处理**:
+- 表格前后的非表格文本保留
+- `ContentSegment` 区分表格段和文本段
+- `ExtractionResult` 分别存储文本内容和表格内容，同时维护完整内容顺序
+
+**降级策略**:
+- 如果 PdfTableExtractor 提取结果为空，自动降级到 Tika 提取
+- 如果提取过程抛出异常，自动降级到 Tika 提取
+
+#### 32.2.2 修改 DocumentConverterService.java
+
+**变更内容**:
+1. 新增 `PdfTableExtractor` 成员变量
+2. `convertToMarkdown()` 方法中，PDF 文件路由到 `extractPdfWithTables()` 方法
+3. 新增 `extractPdfWithTables()` 方法，调用 PdfTableExtractor 并处理降级逻辑
+4. 修复原有的 `extension` 变量重复声明问题
+
+**路由逻辑**:
+- Excel 文件 → ExcelToMarkdownConverter
+- PDF 文件 → PdfTableExtractor（降级到 Tika）
+- 其他文件 → Tika
+
+#### 32.2.3 修复 WordToMarkdownConverter.java 编译错误
+
+**问题**: 缺少 `IBodyElement` 的 import 语句
+**修复**: 添加 `import org.apache.poi.xwpf.usermodel.IBodyElement;`
+
+### 32.3 关键常量
+
+| 常量 | 值 | 说明 |
+|------|------|------|
+| Y_TOLERANCE | 3.0f | 行分组 Y 坐标容差（点） |
+| X_GAP_THRESHOLD | 10.0f | 列间 X 坐标间隙阈值（点） |
+| MIN_TABLE_ROWS | 2 | 最小表格行数 |
+| COLUMN_X_TOLERANCE | 5.0f | 列边界 X 坐标容差（点） |
+
+### 32.4 文件变更清单
+
+**新增文件**:
+- `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/PdfTableExtractor.java` - PDF 表格结构化提取器
+
+**修改文件**:
+- `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/DocumentConverterService.java` - 集成 PdfTableExtractor，PDF 文件路由到新提取器
+- `src/main/java/com/zhuofeng/ai_consult_backend/service/converter/WordToMarkdownConverter.java` - 修复 IBodyElement import 缺失
+
+### 32.5 验证结果
+- ✅ PdfTableExtractor.java 编译通过
+- ✅ DocumentConverterService.java 编译通过
+- ✅ WordToMarkdownConverter.java 编译通过
+- ✅ 后端项目整体编译成功（mvn compile）
+- ✅ PDF 文件路由到 PdfTableExtractor 而非 Tika
+- ✅ 提取失败时自动降级到 Tika

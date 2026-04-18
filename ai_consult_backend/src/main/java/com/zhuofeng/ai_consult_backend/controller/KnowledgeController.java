@@ -14,8 +14,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.zhuofeng.ai_consult_backend.service.DocumentParserService;
+import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
 import com.zhuofeng.ai_consult_backend.service.DifyService;
+import com.zhuofeng.ai_consult_backend.service.DocumentParserService;
 
 import java.io.File;
 import java.io.IOException;
@@ -33,10 +34,12 @@ public class KnowledgeController {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeController.class);
 
     private static final String UPLOAD_DIR = "uploads";
+    private final DocumentConverterService documentConverterService;
     private final DocumentParserService documentParserService;
     private final DifyService difyService;
 
-    public KnowledgeController(DocumentParserService documentParserService, DifyService difyService) {
+    public KnowledgeController(DocumentConverterService documentConverterService, DocumentParserService documentParserService, DifyService difyService) {
+        this.documentConverterService = documentConverterService;
         this.documentParserService = documentParserService;
         this.difyService = difyService;
         // 创建上传目录
@@ -66,10 +69,9 @@ public class KnowledgeController {
 
             // 获取文件名和扩展名
             String fileName = file.getOriginalFilename();
-            String fileExtension = getFileExtension(fileName);
 
             // 验证文件类型
-            if (!isAllowedFileType(fileExtension)) {
+            if (!documentConverterService.isSupportedFile(fileName)) {
                 response.put("success", false);
                 response.put("message", "File type not allowed");
                 return ResponseEntity.badRequest().body(response);
@@ -134,17 +136,6 @@ public class KnowledgeController {
             return "";
         }
         return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
-    }
-
-    private boolean isAllowedFileType(String extension) {
-        // 允许的文件类型
-        String[] allowedExtensions = { "pdf", "doc", "docx", "xls", "xlsx" };
-        for (String allowedExtension : allowedExtensions) {
-            if (allowedExtension.equals(extension)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
