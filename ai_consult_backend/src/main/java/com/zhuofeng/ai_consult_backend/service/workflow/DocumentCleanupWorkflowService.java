@@ -31,6 +31,7 @@ public class DocumentCleanupWorkflowService {
     private final DocumentConverterService documentConverterService;
     private final OutlineGeneratorService outlineGeneratorService;
     private final ContentCleanerService contentCleanerService;
+    private final TableDataCleanerService tableDataCleanerService;
     private final DocumentProcessTaskRepository taskRepository;
     private final ObjectMapper objectMapper;
     private final DifyService difyService;
@@ -56,6 +57,7 @@ public class DocumentCleanupWorkflowService {
             DocumentConverterService documentConverterService,
             OutlineGeneratorService outlineGeneratorService,
             ContentCleanerService contentCleanerService,
+            TableDataCleanerService tableDataCleanerService,
             DocumentProcessTaskRepository taskRepository,
             ObjectMapper objectMapper,
             DifyService difyService,
@@ -63,6 +65,7 @@ public class DocumentCleanupWorkflowService {
         this.documentConverterService = documentConverterService;
         this.outlineGeneratorService = outlineGeneratorService;
         this.contentCleanerService = contentCleanerService;
+        this.tableDataCleanerService = tableDataCleanerService;
         this.taskRepository = taskRepository;
         this.objectMapper = objectMapper;
         this.difyService = difyService;
@@ -71,6 +74,11 @@ public class DocumentCleanupWorkflowService {
 
     public Mono<String> startCleanupWorkflow(String taskId, String filePath, String originalFileName) {
         log.info("启动文档清洗工作流，任务ID: {}, 文件路径: {}", taskId, filePath);
+
+        String extension = getFileExtension(originalFileName);
+        if ("xls".equals(extension) || "xlsx".equals(extension)) {
+            return cleanExcelWorkflow(taskId, filePath, originalFileName);
+        }
 
         return Mono.defer(() -> {
             try {
@@ -127,6 +135,48 @@ public class DocumentCleanupWorkflowService {
                                                     }));
                                 }));
             } catch (Exception e) {
+                return Mono.error(e);
+            }
+        });
+    }
+
+    private Mono<String> cleanExcelWorkflow(String taskId, String filePath, String originalFileName) {
+        log.info("Excel 文件走专用清洗流程，任务ID: {}", taskId);
+
+        return Mono.defer(() -> {
+            try {
+                updateTaskStatus(taskId, "processing_table", 10, "正在处理表格数据");
+
+                Map<String, Object> cleanedContent = tableDataCleanerService.cleanExcelData(filePath);
+                log.info("Excel 表格数据清洗完成，共 {} 个分段", cleanedContent.size());
+
+                updateTaskStatus(taskId, "saving_cleaned", 50, "表格数据已处理");
+
+                String cleanedPath = saveCleanedContent(taskId, cleanedContent);
+
+                updateTaskStatus(taskId, "converting_txt", 70, "正在转换为 TXT 格式");
+
+                File cleanedFile = new File(cleanedPath);
+                String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
+                log.info("JSON 已转换为 TXT: {}", txtFilePath);
+
+                updateTaskStatus(taskId, "completed", 100, "处理完成");
+
+                Map<String, Object> resultData = new HashMap<>();
+                resultData.put("cleanedContentPath", cleanedPath);
+                resultData.put("txtFilePath", txtFilePath);
+                resultData.put("segmentCount", cleanedContent.size());
+
+                DocumentProcessTask task = taskRepository.findByTaskId(taskId)
+                        .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
+                task.setResultData(objectMapper.writeValueAsString(resultData));
+                taskRepository.save(task);
+
+                log.info("Excel 清洗任务完成，任务 ID: {}, TXT 文件路径：{}", taskId, txtFilePath);
+                return Mono.just(taskId);
+
+            } catch (Exception e) {
+                log.error("Excel 清洗工作流执行失败，任务ID: {}", taskId, e);
                 return Mono.error(e);
             }
         });
