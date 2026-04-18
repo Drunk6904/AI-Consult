@@ -121,6 +121,11 @@ public class AppProperties {
         private String loggedInWorkflowId;
 
         /**
+         * 登录用户工作流 API Key
+         */
+        private String loggedInWorkflowApiKey;
+
+        /**
          * 公开知识库 URL
          */
         private String publicKnowledgeBaseUrl;
@@ -216,6 +221,14 @@ public class AppProperties {
 
         public void setLoggedInWorkflowId(String loggedInWorkflowId) {
             this.loggedInWorkflowId = loggedInWorkflowId;
+        }
+
+        public String getLoggedInWorkflowApiKey() {
+            return loggedInWorkflowApiKey;
+        }
+
+        public void setLoggedInWorkflowApiKey(String loggedInWorkflowApiKey) {
+            this.loggedInWorkflowApiKey = loggedInWorkflowApiKey;
         }
 
         public String getPublicKnowledgeBaseUrl() {

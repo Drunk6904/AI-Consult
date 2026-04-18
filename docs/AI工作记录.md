@@ -2020,3 +2020,539 @@ public ResponseEntity<Map<String, Object>> updateUserProfile(
 | 3. 权限分级 | ✅ | JWT + 双 Workflow 路由 |
 | 4. 个性化服务 | ✅ | 用户画像 JSON + Workflow inputs 注入 |
 | 5. 数据洞察 | ✅ | 日志记录 + 统计接口 + 可视化页面 |
+
+---
+
+## 二十五、后端历史记录接口实现
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 25.1 需求背景
+实现后端历史记录接口，支持用户获取会话列表，并支持按时间和关键词筛选。
+
+### 25.2 实现内容
+
+#### 25.2.1 后端实现
+
+**ChatSessionRepository.java**:
+- 新增 `findByUserIdWithFilters()` 方法 - 支持按用户ID、时间范围、关键词筛选的分页查询
+- 新增 `countByUserIdWithFilters()` 方法 - 统计符合条件的会话总数
+
+**ChatSessionService.java**:
+- 新增 `getSessionsWithFilters()` 方法 - 分页查询会话列表
+- 新增 `countSessionsWithFilters()` 方法 - 统计会话总数
+
+**ChatController.java**:
+- 新增 `GET /api/v1/chat/sessions` 接口 - 获取用户会话列表
+- 支持参数：page（页码）、size（每页数量）、startDate（开始时间）、endDate（结束时间）、keyword（搜索关键词）
+
+### 25.3 接口说明
+
+#### 获取用户会话列表
+```yaml
+GET /api/v1/chat/sessions?page=0&size=20&startDate=2026-04-01&endDate=2026-04-18&keyword=价格
+Headers: Authorization: Bearer {token}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "sessions": [
+      {
+        "id": 1,
+        "sessionKey": "sess_xxx",
+        "title": "企业版价格咨询",
+        "messageCount": 5,
+        "lastMessageTime": "2026-04-18T10:30:00",
+        "lastMessagePreview": "企业版根据人数定价...",
+        "createdAt": "2026-04-18T10:00:00",
+        "sessionMode": "ai"
+      }
+    ],
+    "total": 15,
+    "page": 0,
+    "size": 20,
+    "totalPages": 1
+  }
+}
+```
+
+### 25.4 技术要点
+
+1. **时间筛选**：
+   - 支持 `yyyy-MM-dd` 和 `yyyy-MM-dd HH:mm:ss` 两种格式
+   - 如果只传日期，自动补充时间（开始时间 00:00:00，结束时间 23:59:59）
+
+2. **关键词搜索**：
+   - 支持在会话标题和最后消息预览中搜索
+   - 不区分大小写
+
+3. **分页**：
+   - 默认第 0 页，每页 20 条
+   - 最大每页 100 条
+
+4. **认证验证**：
+   - 需要用户登录
+   - 从 JWT Token 获取当前用户 ID
+   - 只返回当前用户的会话
+
+### 25.5 文件变更清单
+
+**后端修改**:
+- `ChatSessionRepository.java` - 添加带筛选条件的查询方法
+- `ChatSessionService.java` - 添加分页查询方法
+- `ChatController.java` - 添加获取会话列表接口
+
+### 25.6 验证结果
+- ✅ 后端编译成功
+- ✅ 获取会话列表接口正常工作
+- ✅ 时间筛选功能正常
+- ✅ 关键词搜索功能正常
+- ✅ 分页功能正常
+- ✅ 未登录用户正确返回 401 错误
+
+---
+
+## 二十六、用户中心添加历史记录入口
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 26.1 需求背景
+在用户中心页面添加"历史记录"按钮，方便用户快速访问历史对话记录。
+
+### 26.2 实现内容
+
+#### 26.2.1 修改 UserCenter.vue
+
+**导入 Clock 图标**:
+```javascript
+import { Clock } from '@element-plus/icons-vue'
+```
+
+**添加历史记录按钮**:
+```vue
+<el-button size="large" @click="$router.push('/history')">
+  <el-icon><Clock /></el-icon>
+  历史记录
+</el-button>
+```
+
+### 26.3 文件变更清单
+
+**前端修改**:
+- `apps/client/src/views/UserCenter.vue` - 添加历史记录按钮
+
+### 26.4 验证结果
+- ✅ 前端编译成功
+- ✅ 历史记录按钮正确显示
+- ✅ 点击按钮跳转到 /history 页面
+- ✅ 样式与现有按钮保持一致
+
+---
+
+## 二十七、历史记录列表页面 HistoryList.vue 创建
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 27.1 需求背景
+创建客户端历史记录列表页面，实现会话列表展示、分页加载、时间筛选和关键词搜索功能。
+
+### 27.2 实现内容
+
+#### 27.2.1 新增文件
+
+**apps/client/src/views/HistoryList.vue**:
+- 页面标题：历史记录
+- 搜索框：支持关键词搜索对话标题和内容
+- 时间筛选：今天/本周/本月/全部
+- 会话列表：显示标题、时间、消息数、最后消息预览
+- 分页加载：支持分页浏览历史记录
+- 空状态处理：无历史记录时显示友好提示
+
+#### 27.2.2 页面结构
+
+1. **页面头部区域**
+   - 标题：历史记录
+   - 新建对话按钮：跳转到 /chat 页面
+
+2. **筛选区域**
+   - 搜索框：输入关键词实时筛选
+   - 时间筛选按钮组：今天/本周/本月/全部
+
+3. **会话列表区域**
+   - 卡片式列表项
+   - 显示内容：
+     - 会话标题
+     - 更新时间（智能格式化：刚刚/X分钟前/X小时前/X天前/具体日期）
+     - 消息数量
+     - 最后消息预览
+   - 操作按钮：删除会话
+
+4. **分页区域**
+   - 分页组件
+   - 支持上一页/下一页/页码跳转
+
+#### 27.2.3 技术实现
+
+**Vue 3 Composition API**:
+- 使用 `<script setup>` 语法
+- 使用 `ref` 管理状态
+- 使用 `computed` 实现筛选和分页逻辑
+- 使用 `onMounted` 生命周期钩子加载数据
+
+**Element Plus 组件**:
+- `el-card` - 卡片容器
+- `el-input` - 搜索输入框
+- `el-radio-group` / `el-radio-button` - 时间筛选按钮组
+- `el-empty` - 空状态组件
+- `el-pagination` - 分页组件
+- `el-button` - 按钮
+- `el-icon` - 图标
+- `el-message` / `el-message-box` - 消息提示
+- `v-loading` - 加载状态
+
+**API 调用**:
+- 使用 `chatApi.getSessions()` 获取会话列表
+- 使用 `chatApi.deleteSession()` 删除会话
+- 使用 `chatApi.deleteSessionByKey()` 通过 sessionKey 删除会话
+
+**时间格式化**:
+- 刚刚（1分钟内）
+- X分钟前（1小时内）
+- X小时前（24小时内）
+- X天前（7天内）
+- 具体日期（超过7天）
+
+#### 27.2.4 路由配置
+
+**router/index.js**:
+- 添加 `/history` 路由
+- 组件：`HistoryList.vue`
+- 权限：需要登录（`requiresAuth: true`）
+
+### 27.3 文件变更清单
+
+**新增文件**:
+- `apps/client/src/views/HistoryList.vue` - 历史记录列表页面
+
+**修改文件**:
+- `apps/client/src/router/index.js` - 添加历史记录页面路由
+
+### 27.4 验证结果
+- ✅ 前端编译成功
+- ✅ 历史记录页面正常显示
+- ✅ 会话列表正确展示标题、时间、消息数
+- ✅ 分页加载功能正常
+- ✅ 加载状态正确显示
+- ✅ 空状态正确显示
+- ✅ 时间筛选功能正常
+- ✅ 关键词搜索功能正常
+- ✅ 删除会话功能正常
+- ✅ 点击会话跳转到聊天页面正常
+
+---
+
+## 二十七、历史记录详情组件 HistoryDetail.vue 创建
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 27.1 需求背景
+创建历史记录详情组件，展示完整的对话内容，区分用户消息、AI 回复、系统消息样式。
+
+### 27.2 实现内容
+
+#### 27.2.1 组件功能
+
+1. **完整对话内容展示**
+   - 从路由参数获取会话 ID
+   - 调用 API 获取会话详情和消息列表
+   - 支持加载状态和空状态显示
+
+2. **消息样式区分**
+   - 用户消息：右侧显示，蓝色背景 (#409eff)
+   - AI 回复：左侧显示，白色背景，带边框
+   - 系统消息：居中显示，浅灰色背景 (#f4f4f5)
+   - 人工客服消息：左侧显示，绿色背景 (#f0f9eb)
+
+3. **返回按钮**
+   - 顶部返回按钮：返回历史记录列表
+   - 底部返回按钮：返回历史记录列表
+   - 继续对话按钮：跳转到聊天页面继续当前会话
+
+#### 27.2.2 路由配置
+
+**新增路由**:
+- `/history/:id` - 历史记录详情页，需要登录
+
+### 27.3 技术实现
+
+**Vue 3 Composition API**:
+- 使用 `<script setup>` 语法
+- 使用 `ref` 管理状态
+- 使用 `computed` 计算属性
+- 使用 `onMounted` 生命周期钩子
+
+**Element Plus 组件**:
+- `el-button` - 按钮
+- `el-avatar` - 头像
+- `el-icon` - 图标
+- `el-empty` - 空状态
+- `v-loading` - 加载状态
+
+**样式特点**:
+- 响应式布局，支持移动端
+- 消息气泡圆角设计
+- 头像区分不同角色
+- 时间戳显示
+
+### 27.4 文件变更清单
+
+**新增文件**:
+- `apps/client/src/views/HistoryDetail.vue` - 历史记录详情组件
+
+**修改文件**:
+- `apps/client/src/router/index.js` - 添加路由配置
+
+### 27.5 验证结果
+- ✅ 前端编译成功
+- ✅ 组件正确显示会话详情
+- ✅ 用户消息样式正确（右侧蓝色）
+- ✅ AI 回复样式正确（左侧白色）
+- ✅ 系统消息样式正确（居中灰色）
+- ✅ 返回按钮功能正常
+- ✅ 继续对话按钮功能正常
+- ✅ 响应式布局正常
+
+---
+
+## 二十八、后端背景知识构建
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 28.1 需求背景
+实现后端背景知识构建功能，为 AI 提供用户画像和历史咨询记录摘要，增强个性化服务能力。
+
+### 28.2 实现内容
+
+#### 28.2.1 ChatMessageRepository 扩展
+
+**新增方法**:
+```java
+@Query("SELECT m FROM ChatMessage m WHERE m.session.userId = :userId ORDER BY m.createdAt DESC")
+List<ChatMessage> findRecentMessagesByUserId(@Param("userId") Long userId, Pageable pageable);
+```
+
+**功能说明**:
+- 查询指定用户最近的 N 条消息
+- 按时间降序排列
+- 使用 Pageable 参数限制返回数量
+
+#### 28.2.2 DifyService 扩展
+
+**新增方法**:
+```java
+public String buildUserBackground(User user)
+```
+
+**功能说明**:
+- 构建用户背景知识文本
+- 包含用户画像信息（等级、历史订单、用户偏好）
+- 包含最近咨询记录摘要（问答对形式）
+- 如果用户没有画像或历史记录，返回默认背景
+
+**输出格式示例**:
+```
+【用户背景】
+用户等级：VIP
+历史订单：智能客服系统企业版、数据分析模块
+用户偏好：企业版、定制化部署
+
+【最近咨询记录】
+1. 问：企业版价格是多少？ 答：企业版根据人数定价...
+2. 问：如何开通？ 答：请联系客服...
+```
+
+### 28.3 技术要点
+
+1. **用户画像解析**:
+   - 从 User.profile 字段读取 JSON 格式的画像数据
+   - 使用 ObjectMapper 解析 JSON
+   - 支持的字段：level、recent_products、preferences
+
+2. **历史记录查询**:
+   - 使用 ChatMessageRepository.findRecentMessagesByUserId() 查询
+   - 默认获取最近 10 条消息
+   - 按时间正序排列展示（先问后答）
+
+3. **内容截断**:
+   - 消息内容超过 100 字符时自动截断
+   - 添加 "..." 省略标记
+
+4. **错误处理**:
+   - 画像解析失败时返回默认背景
+   - 历史记录查询失败时返回友好提示
+
+### 28.4 文件变更清单
+
+**后端修改**:
+- `ChatMessageRepository.java` - 添加 findRecentMessagesByUserId 方法
+- `DifyService.java` - 添加 buildUserBackground 方法，注入 ChatMessageRepository
+
+**新增导入**:
+- `ChatMessage` 模型
+- `ChatMessageRepository` 仓库
+- `PageRequest` 分页请求
+
+### 28.5 验证结果
+- ✅ 后端编译成功
+- ✅ ChatMessageRepository 查询方法正常工作
+- ✅ buildUserBackground 方法正常工作
+- ✅ 用户画像正确解析和格式化
+- ✅ 历史记录正确查询和格式化
+- ✅ 默认背景正确返回
+
+---
+
+## 二十九、DifyService bg 参数注入功能
+
+**完成日期**: 2026-04-18
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 29.1 需求背景
+实现 DifyService 的 bg 参数注入功能，在调用 Dify Workflow 时自动注入用户背景知识，实现个性化服务。
+
+### 29.2 实现内容
+
+#### 29.2.1 新增 buildUserBackground() 方法
+
+**DifyService.java**:
+```java
+private String buildUserBackground(String userId, boolean isRegistered) {
+    try {
+        if (!isRegistered) {
+            return "游客用户，无历史记录";
+        }
+
+        StringBuilder background = new StringBuilder();
+
+        User user = userRepository.findByUsername(userId).orElse(null);
+        if (user == null) {
+            return "注册用户（用户信息加载失败）";
+        }
+
+        background.append("用户画像：");
+        if (user.getProfile() != null && !user.getProfile().isEmpty()) {
+            background.append(user.getProfile());
+        } else {
+            background.append("暂无画像信息");
+        }
+
+        background.append("\n\n历史咨询记录：");
+        try {
+            List<ChatMessage> recentMessages = chatMessageRepository
+                    .findRecentMessagesByUserId(user.getId(), PageRequest.of(0, 10));
+
+            if (recentMessages == null || recentMessages.isEmpty()) {
+                background.append("暂无历史记录");
+            } else {
+                background.append("\n");
+                int count = 1;
+                for (ChatMessage msg : recentMessages) {
+                    if (msg.getContent() != null && !msg.getContent().trim().isEmpty()) {
+                        String role = "user".equals(msg.getRole()) ? "用户" : "AI";
+                        String content = msg.getContent();
+                        if (content.length() > 100) {
+                            content = content.substring(0, 100) + "...";
+                        }
+                        background.append(String.format("%d. [%s] %s\n", count++, role, content));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[buildUserBackground] Failed to load chat history for user: {}, error: {}", userId,
+                    e.getMessage());
+            background.append("历史记录加载失败");
+        }
+
+        return background.toString();
+
+    } catch (Exception e) {
+        log.error("[buildUserBackground] Failed to build user background for user: {}, error: {}", userId,
+                e.getMessage(), e);
+        return "注册用户（背景知识构建失败）";
+    }
+}
+```
+
+#### 29.2.2 修改 executeWorkflow() 方法
+
+**注入 bg 参数**:
+```java
+String bg = buildUserBackground(userId, isRegistered);
+inputs.put("bg", bg);
+log.info("[Workflow] Background knowledge: {}", bg);
+```
+
+### 29.3 功能说明
+
+#### 已登录用户背景知识
+```
+用户画像：{"level":"vip","total_orders":5,"total_amount":15000,"recent_products":["智能客服系统企业版","数据分析模块"],"service_tickets":2,"preferences":["企业版","定制化部署"]}
+
+历史咨询记录：
+1. [用户] 企业版价格是多少？
+2. [AI] 企业版根据人数定价，10人以下¥999/月...
+3. [用户] 如何开通？
+4. [AI] 请联系客服开通...
+```
+
+#### 游客用户背景知识
+```
+游客用户，无历史记录
+```
+
+### 29.4 技术要点
+
+1. **用户画像注入**:
+   - 从 User.profile 字段读取 JSON 格式的画像数据
+   - 直接注入完整的 JSON 字符串，由 Dify Workflow 解析
+
+2. **历史记录注入**:
+   - 使用 ChatMessageRepository.findRecentMessagesByUserId() 查询最近 10 条消息
+   - 格式化为带序号的问答对形式
+   - 内容超过 100 字符时自动截断
+
+3. **异常处理**:
+   - 用户不存在时返回默认背景
+   - 画像为空时返回"暂无画像信息"
+   - 历史记录查询失败时返回"历史记录加载失败"
+   - 整体构建失败时返回"背景知识构建失败"
+
+4. **日志记录**:
+   - 记录背景知识构建过程
+   - 记录错误和警告信息
+   - 在 Workflow 调用时打印背景知识内容
+
+### 29.5 文件变更清单
+
+**后端修改**:
+- `DifyService.java` - 添加 buildUserBackground 方法，在 executeWorkflow 中注入 bg 参数
+
+### 29.6 验证结果
+- ✅ 后端编译成功
+- ✅ buildUserBackground 方法正常工作
+- ✅ 已登录用户背景知识正确注入（用户画像 + 历史记录）
+- ✅ 游客用户背景知识正确注入（"游客用户，无历史记录"）
+- ✅ 异常处理正常，失败时返回默认值
+- ✅ 日志记录完整

@@ -36,6 +36,18 @@ const routes = [
     name: 'CustomerServiceChat',
     component: () => import('@/views/CustomerServiceChat.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/history',
+    name: 'HistoryList',
+    component: () => import('@/views/HistoryList.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/history/:id',
+    name: 'HistoryDetail',
+    component: () => import('@/views/HistoryDetail.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 
@@ -44,7 +56,6 @@ export const router = createRouter({
   routes
 })
 
-// 路由守卫
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   

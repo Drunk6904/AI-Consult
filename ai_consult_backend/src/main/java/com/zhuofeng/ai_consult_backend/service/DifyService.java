@@ -1,13 +1,16 @@
 package com.zhuofeng.ai_consult_backend.service;
 
 import com.zhuofeng.ai_consult_backend.config.StreamingConfig;
+import com.zhuofeng.ai_consult_backend.model.ChatMessage;
 import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.repository.ChatMessageRepository;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
@@ -46,6 +49,7 @@ public class DifyService {
     private String webhookDebugUrl;
     private String guestWorkflowId;
     private String loggedInWorkflowId;
+    private String loggedInWorkflowApiKey;
     private String publicKnowledgeBaseUrl;
     private String privateKnowledgeBaseUrl;
 
@@ -63,6 +67,8 @@ public class DifyService {
     private StreamingErrorHandler streamingErrorHandler;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ChatMessageRepository chatMessageRepository;
 
     public DifyService(
             SystemConfigService systemConfigService,
@@ -73,6 +79,7 @@ public class DifyService {
             @Value("${dify.knowledge.base.id}") String knowledgeBaseId,
             @Value("${dify.knowledge.private.base.id}") String privateKnowledgeBaseId,
             @Value("${dify.workflow.logged-in.id}") String loggedInWorkflowId,
+            @Value("${dify.workflow.logged-in.api.key}") String loggedInWorkflowApiKey,
             @Value("${dify.workflow.guest.id}") String guestWorkflowId,
             @Value("${dify.webhook.url}") String webhookUrl,
             @Value("${dify.webhook.debug.url}") String webhookDebugUrl) {
@@ -87,6 +94,7 @@ public class DifyService {
         this.publicKnowledgeBaseId = knowledgeBaseId;
         this.privateKnowledgeBaseId = privateKnowledgeBaseId;
         this.loggedInWorkflowId = loggedInWorkflowId;
+        this.loggedInWorkflowApiKey = loggedInWorkflowApiKey;
         this.guestWorkflowId = guestWorkflowId;
         this.webhookUrl = webhookUrl;
 
@@ -169,6 +177,69 @@ public class DifyService {
     }
 
     /**
+     * 构建用户背景知识
+     * 
+     * @param userId       用户 ID（用户名）
+     * @param isRegistered 用户是否已注册
+     * @return 背景知识字符串
+     */
+    private String buildUserBackground(String userId, boolean isRegistered) {
+        try {
+            if (!isRegistered) {
+                return "游客用户，无历史记录";
+            }
+
+            StringBuilder background = new StringBuilder();
+
+            User user = userRepository.findByUsername(userId).orElse(null);
+            if (user == null) {
+                return "注册用户（用户信息加载失败）";
+            }
+
+            background.append("用户画像：");
+            if (user.getProfile() != null && !user.getProfile().isEmpty()) {
+                background.append(user.getProfile());
+            } else {
+                background.append("暂无画像信息");
+            }
+
+            background.append("\n\n历史咨询记录：");
+            try {
+                List<ChatMessage> recentMessages = chatMessageRepository
+                        .findRecentMessagesByUserId(user.getId(), PageRequest.of(0, 10));
+
+                if (recentMessages == null || recentMessages.isEmpty()) {
+                    background.append("暂无历史记录");
+                } else {
+                    background.append("\n");
+                    int count = 1;
+                    for (ChatMessage msg : recentMessages) {
+                        if (msg.getContent() != null && !msg.getContent().trim().isEmpty()) {
+                            String role = "user".equals(msg.getRole()) ? "用户" : "AI";
+                            String content = msg.getContent();
+                            if (content.length() > 100) {
+                                content = content.substring(0, 100) + "...";
+                            }
+                            background.append(String.format("%d. [%s] %s\n", count++, role, content));
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[buildUserBackground] Failed to load chat history for user: {}, error: {}", userId,
+                        e.getMessage());
+                background.append("历史记录加载失败");
+            }
+
+            return background.toString();
+
+        } catch (Exception e) {
+            log.error("[buildUserBackground] Failed to build user background for user: {}, error: {}", userId,
+                    e.getMessage(), e);
+            return "注册用户（背景知识构建失败）";
+        }
+    }
+
+    /**
      * 执行 Workflow 阻塞模式（新方式）
      * 调用 POST /workflows/{workflow_id}/run
      */
@@ -176,11 +247,16 @@ public class DifyService {
             boolean isRegistered, String sessionId) {
 
         String targetWorkflowId = isRegistered ? loggedInWorkflowId : guestWorkflowId;
+        String targetApiKey = isRegistered ? loggedInWorkflowApiKey : workflowApiKey;
 
         Map<String, Object> inputs = new HashMap<>();
         inputs.put("query", query);
         inputs.put("is_registered", String.valueOf(isRegistered));
         inputs.put("session_id", sessionId != null ? sessionId : "");
+
+        String bg = buildUserBackground(userId, isRegistered);
+        inputs.put("bg", bg);
+        log.info("[Workflow] Background knowledge: {}", bg);
 
         if (isRegistered) {
             try {
@@ -216,12 +292,17 @@ public class DifyService {
         log.info("[Workflow] Workflow ID: {}", targetWorkflowId);
         log.info("[Workflow] URL: {}/workflows/{}/run", baseUrl, targetWorkflowId);
         log.info("[Workflow] API Key: {}",
-                workflowApiKey != null ? workflowApiKey.substring(0, Math.min(10, workflowApiKey.length())) + "***"
+                targetApiKey != null ? targetApiKey.substring(0, Math.min(10, targetApiKey.length())) + "***"
                         : "null");
         log.debug("[Workflow] Request: {}", request);
         log.info("========================================");
 
-        return workflowWebClient.post()
+        WebClient targetWebClient = WebClient.builder()
+                .baseUrl(this.baseUrl)
+                .defaultHeader("Authorization", "Bearer " + targetApiKey)
+                .build();
+
+        return targetWebClient.post()
                 .uri("/workflows/" + targetWorkflowId + "/run")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
@@ -1295,5 +1376,89 @@ public class DifyService {
                 .doOnSuccess(response -> {
                     log.info("Successfully deleted segment: {}", segmentId);
                 });
+    }
+
+    /**
+     * 构建用户背景知识文本
+     * 包含用户画像和历史咨询记录摘要
+     * 
+     * @param user 用户对象
+     * @return 格式化的背景知识文本
+     */
+    public String buildUserBackground(User user) {
+        StringBuilder background = new StringBuilder();
+        
+        background.append("【用户背景】\n");
+        
+        if (user.getProfile() != null && !user.getProfile().isEmpty()) {
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                Map<String, Object> profileMap = mapper.readValue(user.getProfile(), Map.class);
+                
+                String level = (String) profileMap.getOrDefault("level", "普通用户");
+                background.append("用户等级：").append(level).append("\n");
+                
+                Object products = profileMap.get("recent_products");
+                if (products != null) {
+                    if (products instanceof List) {
+                        List<?> productList = (List<?>) products;
+                        if (!productList.isEmpty()) {
+                            background.append("历史订单：").append(String.join("、", 
+                                productList.stream().map(Object::toString).toList())).append("\n");
+                        }
+                    }
+                }
+                
+                Object preferences = profileMap.get("preferences");
+                if (preferences != null) {
+                    if (preferences instanceof List) {
+                        List<?> prefList = (List<?>) preferences;
+                        if (!prefList.isEmpty()) {
+                            background.append("用户偏好：").append(String.join("、", 
+                                prefList.stream().map(Object::toString).toList())).append("\n");
+                        }
+                    } else if (preferences instanceof String) {
+                        background.append("用户偏好：").append(preferences).append("\n");
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to parse user profile for user: {}, error: {}", user.getId(), e.getMessage());
+                background.append("用户等级：普通用户\n");
+            }
+        } else {
+            background.append("用户等级：普通用户\n");
+        }
+        
+        background.append("\n【最近咨询记录】\n");
+        
+        try {
+            List<ChatMessage> recentMessages = chatMessageRepository.findRecentMessagesByUserId(
+                user.getId(), PageRequest.of(0, 10));
+            
+            if (recentMessages == null || recentMessages.isEmpty()) {
+                background.append("暂无历史咨询记录\n");
+            } else {
+                int recordIndex = 1;
+                for (int i = recentMessages.size() - 1; i >= 0; i--) {
+                    ChatMessage msg = recentMessages.get(i);
+                    String content = msg.getContent();
+                    if (content != null && content.length() > 100) {
+                        content = content.substring(0, 100) + "...";
+                    }
+                    
+                    if ("user".equals(msg.getRole())) {
+                        background.append(recordIndex).append(". 问：").append(content != null ? content : "").append("\n");
+                    } else if ("assistant".equals(msg.getRole())) {
+                        background.append("   答：").append(content != null ? content : "").append("\n");
+                        recordIndex++;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to fetch recent messages for user: {}, error: {}", user.getId(), e.getMessage());
+            background.append("历史记录加载失败\n");
+        }
+        
+        return background.toString();
     }
 }

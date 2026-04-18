@@ -7,14 +7,19 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhuofeng.ai_consult_backend.config.StreamingConfig;
+import com.zhuofeng.ai_consult_backend.model.ChatMessage;
 import com.zhuofeng.ai_consult_backend.model.ChatSession;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
@@ -28,10 +33,16 @@ import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Page;
 
 @RestController
 @RequestMapping("/api/v1/chat")
@@ -354,6 +365,234 @@ public class ChatController {
         });
 
         return emitter;
+    }
+
+    @GetMapping("/sessions/{id}/messages")
+    public ResponseEntity<Map<String, Object>> getSessionMessages(@PathVariable Long id) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            Optional<ChatSession> sessionOpt = chatSessionService.getSessionById(id);
+            if (sessionOpt.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "Session not found: " + id);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+            }
+
+            ChatSession session = sessionOpt.get();
+
+            List<ChatMessage> messages = chatMessageService.getMessagesBySessionId(id);
+
+            List<Map<String, Object>> messageList = messages.stream()
+                    .map(msg -> {
+                        Map<String, Object> msgMap = new HashMap<>();
+                        msgMap.put("id", msg.getId());
+                        msgMap.put("message_id", msg.getMessageId());
+                        msgMap.put("role", msg.getRole());
+                        msgMap.put("content", msg.getContent());
+                        msgMap.put("sources", msg.getSources());
+                        msgMap.put("confidence", msg.getConfidence());
+                        msgMap.put("channel", msg.getChannel());
+                        msgMap.put("message_type", msg.getMessageType());
+                        msgMap.put("is_read", msg.getIsRead());
+                        msgMap.put("created_at", msg.getCreatedAt());
+                        return msgMap;
+                    })
+                    .collect(Collectors.toList());
+
+            Map<String, Object> sessionData = new HashMap<>();
+            sessionData.put("id", session.getId());
+            sessionData.put("session_key", session.getSessionKey());
+            sessionData.put("title", session.getTitle());
+            sessionData.put("dify_conversation_id", session.getDifyConversationId());
+            sessionData.put("session_mode", session.getSessionMode());
+            sessionData.put("status", session.getStatus());
+            sessionData.put("message_count", session.getMessageCount());
+            sessionData.put("last_message_time", session.getLastMessageTime());
+            sessionData.put("last_message_preview", session.getLastMessagePreview());
+            sessionData.put("created_at", session.getCreatedAt());
+            sessionData.put("updated_at", session.getUpdatedAt());
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("messages", messageList);
+            data.put("session", sessionData);
+
+            response.put("success", true);
+            response.put("data", data);
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            log.error("Failed to get session messages: {}", e.getMessage(), e);
+            response.put("success", false);
+            response.put("message", "Failed to get session messages: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    @GetMapping("/sessions/by-key/{sessionKey}")
+    public ResponseEntity<Map<String, Object>> getSessionBySessionKey(@PathVariable String sessionKey) {
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+            Optional<ChatSession> sessionOpt = chatSessionService.getSessionByKey(sessionKey);
+            if (sessionOpt.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "Session not found: " + sessionKey);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+            }
+
+            ChatSession session = sessionOpt.get();
+
+            List<ChatMessage> messages = chatMessageService.getMessagesBySessionId(session.getId());
+
+            List<Map<String, Object>> messageList = messages.stream()
+                    .map(msg -> {
+                        Map<String, Object> msgMap = new HashMap<>();
+                        msgMap.put("id", msg.getId());
+                        msgMap.put("message_id", msg.getMessageId());
+                        msgMap.put("role", msg.getRole());
+                        msgMap.put("content", msg.getContent());
+                        msgMap.put("sources", msg.getSources());
+                        msgMap.put("confidence", msg.getConfidence());
+                        msgMap.put("channel", msg.getChannel());
+                        msgMap.put("message_type", msg.getMessageType());
+                        msgMap.put("is_read", msg.getIsRead());
+                        msgMap.put("created_at", msg.getCreatedAt());
+                        return msgMap;
+                    })
+                    .collect(Collectors.toList());
+
+            Map<String, Object> sessionData = new HashMap<>();
+            sessionData.put("id", session.getId());
+            sessionData.put("session_key", session.getSessionKey());
+            sessionData.put("title", session.getTitle());
+            sessionData.put("dify_conversation_id", session.getDifyConversationId());
+            sessionData.put("session_mode", session.getSessionMode());
+            sessionData.put("status", session.getStatus());
+            sessionData.put("message_count", session.getMessageCount());
+            sessionData.put("last_message_time", session.getLastMessageTime());
+            sessionData.put("last_message_preview", session.getLastMessagePreview());
+            sessionData.put("created_at", session.getCreatedAt());
+            sessionData.put("updated_at", session.getUpdatedAt());
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("messages", messageList);
+            data.put("session", sessionData);
+
+            response.put("success", true);
+            response.put("data", data);
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            log.error("Failed to get session by sessionKey: {}", e.getMessage(), e);
+            response.put("success", false);
+            response.put("message", "Failed to get session: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    @GetMapping("/sessions")
+    public ResponseEntity<Map<String, Object>> getSessions(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String keyword) {
+        
+        Map<String, Object> response = new HashMap<>();
+        
+        try {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication == null || !authentication.isAuthenticated() ||
+                    (authentication.getPrincipal() instanceof String && "anonymousUser".equals(authentication.getPrincipal()))) {
+                response.put("success", false);
+                response.put("message", "用户未登录");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+            }
+            
+            String username = authentication.getName();
+            Optional<User> userOpt = userRepository.findByUsername(username);
+            if (userOpt.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "用户不存在");
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+            }
+            
+            Long userId = userOpt.get().getId();
+            
+            int pageNum = page != null ? page : 0;
+            int pageSize = size != null ? size : 20;
+            if (pageSize > 100) pageSize = 100;
+            
+            LocalDateTime startDateTime = null;
+            LocalDateTime endDateTime = null;
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+            
+            if (startDate != null && !startDate.isEmpty()) {
+                try {
+                    if (startDate.length() == 10) {
+                        startDateTime = LocalDateTime.parse(startDate + " 00:00:00", formatter);
+                    } else {
+                        startDateTime = LocalDateTime.parse(startDate, formatter);
+                    }
+                } catch (Exception e) {
+                    log.warn("Invalid startDate format: {}", startDate);
+                }
+            }
+            
+            if (endDate != null && !endDate.isEmpty()) {
+                try {
+                    if (endDate.length() == 10) {
+                        endDateTime = LocalDateTime.parse(endDate + " 23:59:59", formatter);
+                    } else {
+                        endDateTime = LocalDateTime.parse(endDate, formatter);
+                    }
+                } catch (Exception e) {
+                    log.warn("Invalid endDate format: {}", endDate);
+                }
+            }
+            
+            String searchKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+            
+            Page<ChatSession> sessionPage = chatSessionService.getSessionsWithFilters(
+                    userId, startDateTime, endDateTime, searchKeyword, pageNum, pageSize);
+            
+            List<Map<String, Object>> sessions = sessionPage.getContent().stream()
+                    .map(session -> {
+                        Map<String, Object> sessionMap = new HashMap<>();
+                        sessionMap.put("id", session.getId());
+                        sessionMap.put("sessionKey", session.getSessionKey());
+                        sessionMap.put("title", session.getTitle());
+                        sessionMap.put("messageCount", session.getMessageCount());
+                        sessionMap.put("lastMessageTime", session.getLastMessageTime());
+                        sessionMap.put("lastMessagePreview", session.getLastMessagePreview());
+                        sessionMap.put("createdAt", session.getCreatedAt());
+                        sessionMap.put("sessionMode", session.getSessionMode());
+                        return sessionMap;
+                    })
+                    .collect(Collectors.toList());
+            
+            Map<String, Object> data = new HashMap<>();
+            data.put("sessions", sessions);
+            data.put("total", sessionPage.getTotalElements());
+            data.put("page", pageNum);
+            data.put("size", pageSize);
+            data.put("totalPages", sessionPage.getTotalPages());
+            
+            response.put("success", true);
+            response.put("data", data);
+            
+            return ResponseEntity.ok(response);
+            
+        } catch (Exception e) {
+            log.error("Failed to get sessions", e);
+            response.put("success", false);
+            response.put("message", "获取会话列表失败: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
     }
 
     /**

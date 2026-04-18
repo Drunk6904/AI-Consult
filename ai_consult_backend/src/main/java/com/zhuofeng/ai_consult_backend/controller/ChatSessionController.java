@@ -1,7 +1,9 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
+import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.model.ChatMessage;
 import com.zhuofeng.ai_consult_backend.model.ChatSession;
+import com.zhuofeng.ai_consult_backend.repository.UserRepository;
 import com.zhuofeng.ai_consult_backend.service.ChatMessageService;
 import com.zhuofeng.ai_consult_backend.service.ChatSessionService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/v1/chat/sessions")
@@ -24,6 +27,9 @@ public class ChatSessionController {
 
     @Autowired
     private ChatMessageService messageService;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> createSession(@RequestBody Map<String, Object> request) {
@@ -89,47 +95,6 @@ public class ChatSessionController {
                         response.put("message", "Session not found");
                         return ResponseEntity.notFound().build();
                     });
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.status(500).body(response);
-        }
-    }
-
-    @GetMapping
-    public ResponseEntity<Map<String, Object>> getSessions(
-            @RequestParam(required = false) Long userId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "30") int size) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<ChatSession> sessions;
-            if (userId != null) {
-                if (page >= 0 && size > 0) {
-                    Page<ChatSession> sessionPage = sessionService.getSessionsByUserId(userId, page, size);
-                    response.put("success", true);
-                    response.put("data", sessionPage.getContent());
-                    response.put("total", sessionPage.getTotalElements());
-                    response.put("page", sessionPage.getNumber());
-                    response.put("size", sessionPage.getSize());
-                } else {
-                    sessions = sessionService.getSessionsByUserId(userId);
-                    response.put("success", true);
-                    response.put("data", sessions);
-                }
-            } else {
-                Long currentUserId = getCurrentUserId();
-                if (currentUserId != null) {
-                    sessions = sessionService.getSessionsByUserId(currentUserId);
-                    response.put("success", true);
-                    response.put("data", sessions);
-                } else {
-                    response.put("success", false);
-                    response.put("message", "userId is required for anonymous users");
-                    return ResponseEntity.badRequest().body(response);
-                }
-            }
-            return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);
             response.put("message", e.getMessage());
@@ -286,11 +251,9 @@ public class ChatSessionController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated() &&
                 !(authentication.getPrincipal() instanceof String && "anonymousUser".equals(authentication.getPrincipal()))) {
-            try {
-                return Long.parseLong(authentication.getName());
-            } catch (NumberFormatException e) {
-                return null;
-            }
+            String username = authentication.getName();
+            Optional<User> userOpt = userRepository.findByUsername(username);
+            return userOpt.map(User::getId).orElse(null);
         }
         return null;
     }

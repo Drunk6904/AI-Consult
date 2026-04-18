@@ -181,4 +181,21 @@ public class ChatSessionService {
         }
         return null;
     }
+
+    public Page<ChatSession> getSessionsWithFilters(Long userId, LocalDateTime startDate, LocalDateTime endDate, 
+                                                      String keyword, int page, int size) {
+        Sort sort = Sort.by(Sort.Direction.DESC, "lastMessageTime").and(Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageRequest = PageRequest.of(page, size, sort);
+        
+        LocalDateTime effectiveStartDate = startDate != null ? startDate : LocalDateTime.of(1970, 1, 1, 0, 0, 0);
+        LocalDateTime effectiveEndDate = endDate != null ? endDate : LocalDateTime.of(2099, 12, 31, 23, 59, 59);
+        
+        return sessionRepository.findByUserIdWithFilters(userId, effectiveStartDate, effectiveEndDate, keyword, pageRequest);
+    }
+
+    public Long countSessionsWithFilters(Long userId, LocalDateTime startDate, LocalDateTime endDate, String keyword) {
+        LocalDateTime effectiveStartDate = startDate != null ? startDate : LocalDateTime.of(1970, 1, 1, 0, 0, 0);
+        LocalDateTime effectiveEndDate = endDate != null ? endDate : LocalDateTime.of(2099, 12, 31, 23, 59, 59);
+        return sessionRepository.countByUserIdWithFilters(userId, effectiveStartDate, effectiveEndDate, keyword);
+    }
 }

@@ -40,4 +40,25 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, Long> 
 
     @Query("SELECT COUNT(DISTINCT s.userId) FROM ChatSession s WHERE s.userId IS NOT NULL")
     Long countDistinctUserId();
+
+    @Query("SELECT s FROM ChatSession s WHERE s.userId = :userId " +
+           "AND s.createdAt >= :startDate " +
+           "AND s.createdAt <= :endDate " +
+           "AND (:keyword IS NULL OR :keyword = '' OR LOWER(s.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(s.lastMessagePreview) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<ChatSession> findByUserIdWithFilters(
+            @Param("userId") Long userId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(s) FROM ChatSession s WHERE s.userId = :userId " +
+           "AND s.createdAt >= :startDate " +
+           "AND s.createdAt <= :endDate " +
+           "AND (:keyword IS NULL OR :keyword = '' OR LOWER(s.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(s.lastMessagePreview) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Long countByUserIdWithFilters(
+            @Param("userId") Long userId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("keyword") String keyword);
 }

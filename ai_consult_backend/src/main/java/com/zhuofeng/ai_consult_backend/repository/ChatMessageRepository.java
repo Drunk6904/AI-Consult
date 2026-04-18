@@ -64,4 +64,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     @Query(value = "SELECT EXTRACT(HOUR FROM created_at) as hour, COUNT(*) as count FROM chat_messages GROUP BY EXTRACT(HOUR FROM created_at) ORDER BY hour", nativeQuery = true)
     List<Map<String, Object>> countByHour();
+
+    @Query("SELECT m FROM ChatMessage m WHERE m.session.userId = :userId ORDER BY m.createdAt DESC")
+    List<ChatMessage> findRecentMessagesByUserId(@Param("userId") Long userId, Pageable pageable);
 }
