@@ -113,23 +113,68 @@ public class ChatController {
                 log.info("Chat response received - conversation_id: {}, message_id: {}",
                         chatResponse.get("conversation_id"),
                         chatResponse.get("message_id"));
+                
+                // 调试：打印响应结构
+                log.info("[DEBUG] Response keys: {}", chatResponse.keySet());
+                if (chatResponse.containsKey("data")) {
+                    Object dataObj = chatResponse.get("data");
+                    if (dataObj instanceof Map) {
+                        Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                        log.info("[DEBUG] data.status: {}", dataMap.get("status"));
+                        log.info("[DEBUG] data.error: {}", dataMap.get("error"));
+                        log.info("[DEBUG] data keys: {}", dataMap.keySet());
+                        if (dataMap.containsKey("outputs")) {
+                            Object outputsObj = dataMap.get("outputs");
+                            log.info("[DEBUG] outputs: {}", outputsObj);
+                        }
+                    }
+                }
+                
                 // 从响应中提取信息
                 // Chatflow 返回格式：{answer: "...", conversation_id: "...", message_id: "..."}
-                // Workflow 返回格式：{message: "...", conversation_id: "...", ...}
+                // Workflow 返回格式：{data: {outputs: {text: "..."}}}
 
                 // 尝试获取 answer，如果不存在则尝试获取 message
                 String answer = (String) chatResponse.get("answer");
                 if (answer == null) {
                     answer = (String) chatResponse.get("message");
                 }
-                // 如果还是 null，尝试从 data 字段获取（某些 workflow 可能嵌套在 data 中）
+                // 如果还是 null，尝试从 data.outputs 获取（Workflow 格式）
                 if (answer == null && chatResponse.containsKey("data")) {
                     Object dataObj = chatResponse.get("data");
                     if (dataObj instanceof Map) {
                         Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                        // 先尝试直接获取 answer/message
                         answer = (String) dataMap.get("answer");
                         if (answer == null) {
                             answer = (String) dataMap.get("message");
+                        }
+                        // 再尝试从 outputs 获取（Workflow 标准格式）
+                        if (answer == null && dataMap.containsKey("outputs")) {
+                            Object outputsObj = dataMap.get("outputs");
+                            if (outputsObj instanceof Map) {
+                                Map<String, Object> outputs = (Map<String, Object>) outputsObj;
+                                // 尝试常见的输出变量名
+                                answer = (String) outputs.get("text");
+                                if (answer == null) {
+                                    answer = (String) outputs.get("output");
+                                }
+                                if (answer == null) {
+                                    answer = (String) outputs.get("result");
+                                }
+                                if (answer == null) {
+                                    answer = (String) outputs.get("answer");
+                                }
+                                // 如果还是null，尝试获取第一个字符串值
+                                if (answer == null) {
+                                    for (Object value : outputs.values()) {
+                                        if (value instanceof String && !((String) value).isEmpty()) {
+                                            answer = (String) value;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
