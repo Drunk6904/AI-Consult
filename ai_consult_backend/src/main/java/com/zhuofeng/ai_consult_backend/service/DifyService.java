@@ -293,7 +293,7 @@ public class DifyService {
         log.info("[Workflow] 调用 Workflow 阻塞模式");
         log.info("[Workflow] 用户状态: {}", isRegistered ? "已登录" : "未登录");
         log.info("[Workflow] Workflow ID: {}", targetWorkflowId);
-        log.info("[Workflow] URL: {}/workflows/{}/run", baseUrl, targetWorkflowId);
+        log.info("[Workflow] URL: {}/workflows/run", baseUrl);
         log.info("[Workflow] API Key: {}",
                 targetApiKey != null ? targetApiKey.substring(0, Math.min(10, targetApiKey.length())) + "***"
                         : "null");
@@ -306,7 +306,7 @@ public class DifyService {
                 .build();
 
         return targetWebClient.post()
-                .uri("/workflows/" + targetWorkflowId + "/run")
+                .uri("/workflows/run")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
