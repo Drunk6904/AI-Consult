@@ -3,6 +3,7 @@ package com.zhuofeng.ai_consult_backend.service.workflow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhuofeng.ai_consult_backend.model.DocumentProcessTask;
 import com.zhuofeng.ai_consult_backend.repository.DocumentProcessTaskRepository;
+import com.zhuofeng.ai_consult_backend.service.TaskStatusService;
 import com.zhuofeng.ai_consult_backend.service.DifyService;
 import com.zhuofeng.ai_consult_backend.service.chunker.JsonToTextChunkerService;
 import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
@@ -10,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -37,6 +37,7 @@ public class DocumentCleanupWorkflowService {
     private final ObjectMapper objectMapper;
     private final DifyService difyService;
     private final JsonToTextChunkerService jsonToTextChunkerService;
+    private final TaskStatusService taskStatusService;
 
     @Value("${document.cleanup.output.dir:./cleaned_documents}")
     private String outputDirectory;
@@ -65,7 +66,8 @@ public class DocumentCleanupWorkflowService {
             DocumentProcessTaskRepository taskRepository,
             ObjectMapper objectMapper,
             DifyService difyService,
-            JsonToTextChunkerService jsonToTextChunkerService) {
+            JsonToTextChunkerService jsonToTextChunkerService,
+            TaskStatusService taskStatusService) {
         this.documentConverterService = documentConverterService;
         this.outlineGeneratorService = outlineGeneratorService;
         this.contentCleanerService = contentCleanerService;
@@ -74,6 +76,7 @@ public class DocumentCleanupWorkflowService {
         this.objectMapper = objectMapper;
         this.difyService = difyService;
         this.jsonToTextChunkerService = jsonToTextChunkerService;
+        this.taskStatusService = taskStatusService;
     }
 
     public Mono<String> startCleanupWorkflow(String taskId, String filePath, String originalFileName) {
@@ -292,20 +295,8 @@ public class DocumentCleanupWorkflowService {
         }).subscribeOn(Schedulers.boundedElastic());
     }
 
-    @Transactional
     private void updateTaskStatus(String taskId, String status, int progress, String message) {
-        taskRepository.findByTaskId(taskId).ifPresent(task -> {
-            task.setStatus(status);
-            task.setProgress(progress);
-            task.setProgressMessage(message);
-            task.setUpdatedAt(LocalDateTime.now());
-            taskRepository.save(task);
-            if (message != null) {
-                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%, {}", taskId, status, progress, message);
-            } else {
-                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%", taskId, status, progress);
-            }
-        });
+        taskStatusService.updateTaskStatus(taskId, status, progress, message);
     }
 
     private void handleError(String taskId, Throwable e) {
