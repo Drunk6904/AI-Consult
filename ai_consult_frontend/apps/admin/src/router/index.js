@@ -19,7 +19,7 @@ const routes = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/Dashboard.vue'),
-        meta: { requiresAuth: true, requiresAdmin: true, title: '数据统计' }
+        meta: { requiresAuth: true, requiresAdmin: true, title: '数据洞察' }
       },
       {
         path: 'knowledge',
@@ -54,12 +54,6 @@ const routes = [
         name: 'CustomerService',
         component: () => import('@/views/CustomerService.vue'),
         meta: { requiresAuth: true, permission: 'chat:manage', title: '人工客服' }
-      },
-      {
-        path: 'analytics',
-        name: 'Analytics',
-        component: () => import('@/views/Analytics.vue'),
-        meta: { requiresAuth: true, requiresAdmin: true, title: '数据洞察' }
       }
     ]
   },
