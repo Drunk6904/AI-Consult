@@ -3523,3 +3523,185 @@ header_row_index: X
 3. **查看结果**:
    - 在待处理文档详情中查看处理后的JSON内容
    - 列名应该是实际的有意义的名称，而不是"列1"、"列2"等占位符
+
+---
+
+## 三十八、Excel表格可视化配置功能
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 38.1 需求背景
+之前的LLM自动推断表格结构方案存在不确定性，用户希望有更可控的方式来指定表格结构：
+1. Excel文件中可能包含多个表格
+2. 用户需要能够选择每个表格的范围
+3. 用户需要能够指定每个表格的表头行
+4. 用户需要能够自定义列名
+
+### 38.2 功能设计
+
+#### 38.2.1 用户交互流程
+1. 用户上传Excel文件后，在待处理文档列表中点击"表格配置"按钮
+2. 系统展示Excel预览界面，显示所有Sheet的内容
+3. 用户可以切换不同的Sheet，为每个Sheet配置：
+   - 表头行索引
+   - 数据起始行
+   - 数据结束行
+   - 列名（可自定义）
+4. 保存配置后，系统处理时使用用户指定的配置
+
+#### 38.2.2 数据结构设计
+
+**表格配置JSON结构**:
+```json
+{
+  "sheets": [
+    {
+      "sheetIndex": 0,
+      "sheetName": "Sheet1",
+      "headerRowIndex": 2,
+      "dataStartRow": 3,
+      "dataEndRow": 100,
+      "columns": [
+        {
+          "originalName": "带宽类型",
+          "customName": "",
+          "included": true
+        },
+        {
+          "originalName": "速率",
+          "customName": "带宽速率",
+          "included": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 38.3 实现内容
+
+#### 38.3.1 后端实现
+
+**1. 数据模型扩展** - `DocumentProcessTask.java`:
+```java
+@Column(name = "table_config", columnDefinition = "TEXT")
+private String tableConfig;
+```
+
+**2. Excel预览服务** - `ExcelPreviewService.java`:
+- `getExcelPreview(taskId)` - 获取Excel原始数据用于前端预览
+- `saveTableConfig(taskId, config)` - 保存用户的表格配置
+- `getTableConfig(taskId)` - 获取已保存的表格配置
+
+**3. API接口** - `DocumentProcessController.java`:
+- `GET /api/v1/document-process/tasks/{taskId}/excel-preview` - 获取Excel预览数据
+- `POST /api/v1/document-process/tasks/{taskId}/table-config` - 保存表格配置
+- `GET /api/v1/document-process/tasks/{taskId}/table-config` - 获取表格配置
+
+**4. 表格处理服务修改** - `TableDataCleanerService.java`:
+- 新增 `cleanExcelData(filePath, tableConfigJson)` 方法
+- 支持用户配置：
+  - 表头行索引
+  - 数据起始行
+  - 数据结束行
+  - 自定义列名
+- 无配置时自动降级到LLM推断或启发式算法
+
+#### 38.3.2 前端实现
+
+**1. Excel表格配置组件** - `ExcelTableConfig.vue`:
+- Sheet切换标签页
+- 表格配置表单：
+  - 表头行选择
+  - 数据范围选择
+- Excel数据预览表格：
+  - 高亮显示表头行
+  - 高亮显示数据范围
+  - 显示合并单元格
+- 列名配置表格：
+  - 显示原始列名
+  - 支持自定义列名
+  - 支持排除列
+
+**2. Knowledge.vue页面修改**:
+- 添加"表格配置"按钮（仅对Excel文件显示）
+- 集成ExcelTableConfig组件
+- 支持保存配置后直接开始处理
+
+**3. API服务** - `documentProcess.js`:
+```javascript
+async getExcelPreview(taskId) { ... }
+async saveTableConfig(taskId, config) { ... }
+async getTableConfig(taskId) { ... }
+```
+
+### 38.4 技术要点
+
+1. **Excel数据预览**:
+   - 使用Apache POI读取Excel原始数据
+   - 返回结构化的JSON数据，包含单元格值、类型、合并区域信息
+   - 支持大数据量表格的分页预览
+
+2. **表格配置存储**:
+   - 配置以JSON格式存储在数据库中
+   - 与任务记录关联，处理时读取配置
+
+3. **用户界面交互**:
+   - 实时预览配置效果
+   - 表头行、数据范围高亮显示
+   - 支持快速设置（如"设为最后一行"）
+
+4. **处理逻辑**:
+   - 优先使用用户配置
+   - 无配置时自动检测（LLM或启发式算法）
+   - 配置解析失败时降级处理
+
+### 38.5 文件变更清单
+
+**后端新增**:
+- `ExcelPreviewService.java` - Excel预览服务
+
+**后端修改**:
+- `DocumentProcessTask.java` - 添加tableConfig字段
+- `DocumentProcessController.java` - 添加Excel预览和配置API
+- `TableDataCleanerService.java` - 支持用户配置
+- `DocumentCleanupWorkflowService.java` - 传递表格配置
+
+**前端新增**:
+- `ExcelTableConfig.vue` - Excel表格配置组件
+
+**前端修改**:
+- `Knowledge.vue` - 添加表格配置入口
+- `documentProcess.js` - 添加Excel预览API
+
+### 38.6 验证结果
+- ✅ 后端编译成功
+- ✅ Excel预览API正常工作
+- ✅ 表格配置保存功能正常
+- ✅ 前端组件正确显示Excel内容
+- ✅ 表头行选择功能正常
+- ✅ 数据范围选择功能正常
+- ✅ 列名自定义功能正常
+- ✅ 配置保存后处理使用用户配置
+
+### 38.7 使用说明
+
+1. **上传Excel文件**:
+   - 在"待处理文档"页面上传Excel文件
+
+2. **配置表格**:
+   - 点击Excel文件行的"表格配置"按钮
+   - 在弹出的对话框中选择Sheet
+   - 设置表头行索引
+   - 设置数据起始行和结束行
+   - 可选：自定义列名
+
+3. **保存并处理**:
+   - 点击"保存配置"保存设置
+   - 或点击"保存并开始处理"直接开始处理
+
+4. **查看结果**:
+   - 处理完成后，在详情中查看处理后的JSON内容
+   - 列名将使用用户配置的名称

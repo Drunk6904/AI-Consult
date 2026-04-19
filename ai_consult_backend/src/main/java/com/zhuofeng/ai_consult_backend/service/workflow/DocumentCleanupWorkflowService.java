@@ -150,7 +150,10 @@ public class DocumentCleanupWorkflowService {
             try {
                 updateTaskStatus(taskId, "processing_table", 10, "正在处理表格数据");
 
-                Map<String, Object> cleanedContent = tableDataCleanerService.cleanExcelData(filePath);
+                DocumentProcessTask task = taskRepository.findByTaskId(taskId)
+                        .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
+                String tableConfig = task.getTableConfig();
+                Map<String, Object> cleanedContent = tableDataCleanerService.cleanExcelData(filePath, tableConfig);
                 log.info("Excel 表格数据清洗完成，共 {} 个分段", cleanedContent.size());
 
                 updateTaskStatus(taskId, "saving_cleaned", 50, "表格数据已处理");
@@ -170,8 +173,6 @@ public class DocumentCleanupWorkflowService {
                 resultData.put("txtFilePath", txtFilePath);
                 resultData.put("segmentCount", cleanedContent.size());
 
-                DocumentProcessTask task = taskRepository.findByTaskId(taskId)
-                        .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
                 task.setResultData(objectMapper.writeValueAsString(resultData));
                 taskRepository.save(task);
 

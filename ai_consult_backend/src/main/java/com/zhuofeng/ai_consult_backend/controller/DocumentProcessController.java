@@ -6,6 +6,7 @@ import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.service.AsyncTaskManagerService;
 import com.zhuofeng.ai_consult_backend.service.LLMConfigService;
 import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
+import com.zhuofeng.ai_consult_backend.service.workflow.ExcelPreviewService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ public class DocumentProcessController {
     private final AsyncTaskManagerService asyncTaskManagerService;
     private final LLMConfigService llmConfigService;
     private final DocumentConverterService documentConverterService;
+    private final ExcelPreviewService excelPreviewService;
 
     @Value("${document.cleanup.auto-upload-to-dify:false}")
     private boolean autoUploadToDify;
@@ -45,10 +47,12 @@ public class DocumentProcessController {
     public DocumentProcessController(
             AsyncTaskManagerService asyncTaskManagerService,
             LLMConfigService llmConfigService,
-            DocumentConverterService documentConverterService) {
+            DocumentConverterService documentConverterService,
+            ExcelPreviewService excelPreviewService) {
         this.asyncTaskManagerService = asyncTaskManagerService;
         this.llmConfigService = llmConfigService;
         this.documentConverterService = documentConverterService;
+        this.excelPreviewService = excelPreviewService;
         ensureUploadDirectoryExists();
     }
 
@@ -342,6 +346,47 @@ public class DocumentProcessController {
     public ResponseEntity<ApiResponse<Void>> resetLLMConfigToDefaults() {
         llmConfigService.resetToDefaults();
         return ResponseEntity.ok(ApiResponse.success("LLM config reset to defaults successfully", null));
+    }
+
+    @GetMapping("/tasks/{taskId}/excel-preview")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getExcelPreview(@PathVariable String taskId) {
+        try {
+            Map<String, Object> preview = excelPreviewService.getExcelPreview(taskId);
+            return ResponseEntity.ok(ApiResponse.success(preview));
+        } catch (IOException e) {
+            log.error("Failed to get Excel preview", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to get Excel preview: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/tasks/{taskId}/table-config")
+    public ResponseEntity<ApiResponse<Void>> saveTableConfig(
+            @PathVariable String taskId,
+            @RequestBody Map<String, Object> config) {
+        try {
+            excelPreviewService.saveTableConfig(taskId, config);
+            return ResponseEntity.ok(ApiResponse.success("Table config saved successfully", null));
+        } catch (IOException e) {
+            log.error("Failed to save table config", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to save table config: " + e.getMessage()));
+        }
+    }
+
+    @GetMapping("/tasks/{taskId}/table-config")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getTableConfig(@PathVariable String taskId) {
+        try {
+            Map<String, Object> config = excelPreviewService.getTableConfig(taskId);
+            if (config == null) {
+                return ResponseEntity.ok(ApiResponse.success(null));
+            }
+            return ResponseEntity.ok(ApiResponse.success(config));
+        } catch (IOException e) {
+            log.error("Failed to get table config", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to get table config: " + e.getMessage()));
+        }
     }
 
     private String getFileExtension(String fileName) {

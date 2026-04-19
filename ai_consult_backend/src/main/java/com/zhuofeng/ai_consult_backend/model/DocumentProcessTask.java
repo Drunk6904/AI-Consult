@@ -52,6 +52,9 @@ public class DocumentProcessTask {
     @Column(name = "dify_document_id", length = 64)
     private String difyDocumentId;
 
+    @Column(name = "table_config", columnDefinition = "TEXT")
+    private String tableConfig;
+
     @Column(name = "created_by")
     private Long createdBy;
 
@@ -125,4 +128,7 @@ public class DocumentProcessTask {
 
     public String getDifyDocumentId() { return difyDocumentId; }
     public void setDifyDocumentId(String difyDocumentId) { this.difyDocumentId = difyDocumentId; }
+
+    public String getTableConfig() { return tableConfig; }
+    public void setTableConfig(String tableConfig) { this.tableConfig = tableConfig; }
 }

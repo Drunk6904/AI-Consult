@@ -86,8 +86,17 @@
                 {{ formatDateTime(row.createdAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
+            <el-table-column label="操作" width="340" fixed="right">
               <template #default="{ row }">
+                <el-button 
+                  v-if="row.status === 'pending' && isExcelFile(row)" 
+                  link 
+                  type="warning" 
+                  @click="openExcelConfig(row)"
+                >
+                  <el-icon><Setting /></el-icon>
+                  表格配置
+                </el-button>
                 <el-button 
                   v-if="row.status === 'pending'" 
                   link 
@@ -628,15 +637,23 @@
         <el-button @click="showTaskDetailDialog = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <ExcelTableConfig
+      v-model="showExcelConfigDialog"
+      :task-id="currentExcelTaskId"
+      @saved="handleExcelConfigSaved"
+      @process="handleExcelConfigProcess"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 import { documentProcessApi } from '../services/documentProcess'
+import ExcelTableConfig from '../components/ExcelTableConfig.vue'
 
 const activeMainTab = ref('pending')
 const activeKnowledgeBase = ref('')
@@ -654,6 +671,9 @@ const taskDetailLoading = ref(false)
 const taskDetailTab = ref('raw')
 const taskRawContent = ref('')
 const taskCleanedContent = ref('')
+
+const showExcelConfigDialog = ref(false)
+const currentExcelTaskId = ref('')
 
 const searchForm = reactive({
   keyword: ''
@@ -1552,6 +1572,33 @@ const getIndexingStatusText = (status) => {
     'error': '错误'
   }
   return statusMap[status] || status
+}
+
+const isExcelFile = (task) => {
+  const fileType = task.fileType?.toLowerCase()
+  return fileType === 'xlsx' || fileType === 'xls'
+}
+
+const openExcelConfig = (task) => {
+  currentExcelTaskId.value = task.taskId
+  showExcelConfigDialog.value = true
+}
+
+const handleExcelConfigSaved = () => {
+  ElMessage.success('表格配置已保存')
+}
+
+const handleExcelConfigProcess = async (taskId) => {
+  try {
+    const response = await documentProcessApi.startProcessing(taskId)
+    if (response.code === 200) {
+      ElMessage.success('已开始处理文档')
+      await loadPendingTasks()
+    }
+  } catch (error) {
+    console.error('启动处理失败:', error)
+    ElMessage.error('启动处理失败')
+  }
 }
 
 onMounted(async () => {

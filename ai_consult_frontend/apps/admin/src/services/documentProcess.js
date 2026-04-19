@@ -120,5 +120,20 @@ export const documentProcessApi = {
   async resetLLMConfigToDefaults() {
     const response = await apiClient.post('/llm-config/reset')
     return response.data
+  },
+
+  async getExcelPreview(taskId) {
+    const response = await apiClient.get(`/tasks/${taskId}/excel-preview`)
+    return response.data
+  },
+
+  async saveTableConfig(taskId, config) {
+    const response = await apiClient.post(`/tasks/${taskId}/table-config`, config)
+    return response.data
+  },
+
+  async getTableConfig(taskId) {
+    const response = await apiClient.get(`/tasks/${taskId}/table-config`)
+    return response.data
   }
 }

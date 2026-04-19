@@ -37,7 +37,21 @@ public class TableDataCleanerService {
     }
 
     public Map<String, Object> cleanExcelData(String filePath) throws IOException {
-        log.info("开始清洗 Excel 表格数据: {}", filePath);
+        return cleanExcelData(filePath, null);
+    }
+
+    public Map<String, Object> cleanExcelData(String filePath, String tableConfigJson) throws IOException {
+        log.info("开始清洗 Excel 表格数据: {}, 配置: {}", filePath, tableConfigJson != null ? "有配置" : "无配置");
+
+        Map<String, Object> tableConfig = null;
+        if (tableConfigJson != null && !tableConfigJson.isEmpty()) {
+            try {
+                tableConfig = objectMapper.readValue(tableConfigJson, Map.class);
+                log.info("解析表格配置成功");
+            } catch (Exception e) {
+                log.warn("解析表格配置失败，使用默认逻辑: {}", e.getMessage());
+            }
+        }
 
         File file = new File(filePath);
         if (!file.exists()) {
@@ -76,23 +90,55 @@ public class TableDataCleanerService {
                     continue;
                 }
 
-                int headerRowIndex = detectHeaderRowIndex(allRows, sheetName);
-                log.info("检测到表头行索引: {}", headerRowIndex);
-
+                int headerRowIndex = 0;
+                int dataStartRow = 1;
+                int dataEndRow = allRows.size() - 1;
                 List<String> headers = new ArrayList<>();
-                if (headerRowIndex < allRows.size()) {
-                    headers = new ArrayList<>(allRows.get(headerRowIndex));
-                }
 
-                boolean hasPlaceholderHeaders = headers.stream()
-                        .anyMatch(h -> h != null && h.startsWith("列") && h.matches("列\\d+"));
+                Map<String, Object> sheetConfig = getSheetConfig(tableConfig, sheetIdx);
 
-                if (hasPlaceholderHeaders) {
-                    List<List<String>> dataRows = allRows.subList(
-                            Math.min(headerRowIndex + 1, allRows.size()),
-                            allRows.size());
-                    headers = inferColumnNamesWithLLM(headers, dataRows, sheetName);
-                    log.info("LLM推断后的表头: {}", headers);
+                if (sheetConfig != null) {
+                    log.info("使用用户配置处理 Sheet: {}", sheetName);
+                    headerRowIndex = getIntConfig(sheetConfig, "headerRowIndex", 0);
+                    dataStartRow = getIntConfig(sheetConfig, "dataStartRow", headerRowIndex + 1);
+                    dataEndRow = getIntConfig(sheetConfig, "dataEndRow", allRows.size() - 1);
+
+                    if (headerRowIndex < allRows.size()) {
+                        headers = new ArrayList<>(allRows.get(headerRowIndex));
+                    }
+
+                    List<Map<String, Object>> columnsConfig = getColumnsConfig(sheetConfig);
+                    if (columnsConfig != null && !columnsConfig.isEmpty()) {
+                        for (int i = 0; i < columnsConfig.size() && i < headers.size(); i++) {
+                            Map<String, Object> colConfig = columnsConfig.get(i);
+                            String customName = (String) colConfig.get("customName");
+                            if (customName != null && !customName.isEmpty()) {
+                                headers.set(i, customName);
+                            }
+                        }
+                    }
+                    log.info("用户配置 - 表头行: {}, 数据起始行: {}, 数据结束行: {}", headerRowIndex, dataStartRow, dataEndRow);
+                } else {
+                    headerRowIndex = detectHeaderRowIndex(allRows, sheetName);
+                    log.info("自动检测到表头行索引: {}", headerRowIndex);
+
+                    if (headerRowIndex < allRows.size()) {
+                        headers = new ArrayList<>(allRows.get(headerRowIndex));
+                    }
+
+                    boolean hasPlaceholderHeaders = headers.stream()
+                            .anyMatch(h -> h != null && h.startsWith("列") && h.matches("列\\d+"));
+
+                    if (hasPlaceholderHeaders) {
+                        List<List<String>> dataRows = allRows.subList(
+                                Math.min(headerRowIndex + 1, allRows.size()),
+                                allRows.size());
+                        headers = inferColumnNamesWithLLM(headers, dataRows, sheetName);
+                        log.info("LLM推断后的表头: {}", headers);
+                    }
+
+                    dataStartRow = headerRowIndex + 1;
+                    dataEndRow = allRows.size() - 1;
                 }
 
                 for (int i = 0; i < headers.size(); i++) {
@@ -102,7 +148,7 @@ public class TableDataCleanerService {
                     }
                 }
 
-                for (int rowIdx = headerRowIndex + 1; rowIdx < allRows.size(); rowIdx++) {
+                for (int rowIdx = dataStartRow; rowIdx <= dataEndRow && rowIdx < allRows.size(); rowIdx++) {
                     List<String> row = allRows.get(rowIdx);
 
                     List<String> textParts = new ArrayList<>();
@@ -477,5 +523,43 @@ public class TableDataCleanerService {
             log.warn("Failed to evaluate formula cell, returning formula text");
             return cell.getCellFormula();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getSheetConfig(Map<String, Object> tableConfig, int sheetIndex) {
+        if (tableConfig == null)
+            return null;
+
+        Object sheetsObj = tableConfig.get("sheets");
+        if (sheetsObj instanceof List) {
+            List<Map<String, Object>> sheets = (List<Map<String, Object>>) sheetsObj;
+            for (Map<String, Object> sheet : sheets) {
+                Object idx = sheet.get("sheetIndex");
+                if (idx instanceof Number && ((Number) idx).intValue() == sheetIndex) {
+                    return sheet;
+                }
+            }
+        }
+        return null;
+    }
+
+    private int getIntConfig(Map<String, Object> config, String key, int defaultValue) {
+        Object value = config.get(key);
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+        return defaultValue;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getColumnsConfig(Map<String, Object> sheetConfig) {
+        if (sheetConfig == null)
+            return null;
+
+        Object columnsObj = sheetConfig.get("columns");
+        if (columnsObj instanceof List) {
+            return (List<Map<String, Object>>) columnsObj;
+        }
+        return null;
     }
 }
