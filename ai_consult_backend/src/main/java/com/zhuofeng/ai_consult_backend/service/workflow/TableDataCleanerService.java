@@ -85,98 +85,22 @@ public class TableDataCleanerService {
                 }
 
                 List<List<String>> allRows = extractAllRows(sheet, mergedCellKeys, mergedCellValues, maxCols);
+                int[] originalRowIndices = getOriginalRowIndices(sheet);
 
                 if (allRows.isEmpty()) {
                     continue;
                 }
 
-                int headerRowIndex = 0;
-                int dataStartRow = 1;
-                int dataEndRow = allRows.size() - 1;
-                List<String> headers = new ArrayList<>();
+                log.info("提取到 {} 行数据，原始行号映射: {}", allRows.size(), Arrays.toString(originalRowIndices));
 
                 Map<String, Object> sheetConfig = getSheetConfig(tableConfig, sheetIdx);
 
-                if (sheetConfig != null) {
-                    log.info("使用用户配置处理 Sheet: {}", sheetName);
-                    headerRowIndex = getIntConfig(sheetConfig, "headerRowIndex", 0);
-                    dataStartRow = getIntConfig(sheetConfig, "dataStartRow", headerRowIndex + 1);
-                    dataEndRow = getIntConfig(sheetConfig, "dataEndRow", allRows.size() - 1);
-
-                    if (headerRowIndex < allRows.size()) {
-                        headers = new ArrayList<>(allRows.get(headerRowIndex));
-                    }
-
-                    List<Map<String, Object>> columnsConfig = getColumnsConfig(sheetConfig);
-                    if (columnsConfig != null && !columnsConfig.isEmpty()) {
-                        for (int i = 0; i < columnsConfig.size() && i < headers.size(); i++) {
-                            Map<String, Object> colConfig = columnsConfig.get(i);
-                            String customName = (String) colConfig.get("customName");
-                            if (customName != null && !customName.isEmpty()) {
-                                headers.set(i, customName);
-                            }
-                        }
-                    }
-                    log.info("用户配置 - 表头行: {}, 数据起始行: {}, 数据结束行: {}", headerRowIndex, dataStartRow, dataEndRow);
+                if (sheetConfig != null && hasSubTables(sheetConfig)) {
+                    log.info("使用子表格配置处理 Sheet: {}", sheetName);
+                    segmentIndex = processSubTables(allRows, originalRowIndices, sheetName, sheetConfig, result, segmentIndex, maxCols);
                 } else {
-                    headerRowIndex = detectHeaderRowIndex(allRows, sheetName);
-                    log.info("自动检测到表头行索引: {}", headerRowIndex);
-
-                    if (headerRowIndex < allRows.size()) {
-                        headers = new ArrayList<>(allRows.get(headerRowIndex));
-                    }
-
-                    boolean hasPlaceholderHeaders = headers.stream()
-                            .anyMatch(h -> h != null && h.startsWith("列") && h.matches("列\\d+"));
-
-                    if (hasPlaceholderHeaders) {
-                        List<List<String>> dataRows = allRows.subList(
-                                Math.min(headerRowIndex + 1, allRows.size()),
-                                allRows.size());
-                        headers = inferColumnNamesWithLLM(headers, dataRows, sheetName);
-                        log.info("LLM推断后的表头: {}", headers);
-                    }
-
-                    dataStartRow = headerRowIndex + 1;
-                    dataEndRow = allRows.size() - 1;
-                }
-
-                for (int i = 0; i < headers.size(); i++) {
-                    String header = headers.get(i);
-                    if (header == null || header.trim().isEmpty()) {
-                        headers.set(i, "列" + (i + 1));
-                    }
-                }
-
-                for (int rowIdx = dataStartRow; rowIdx <= dataEndRow && rowIdx < allRows.size(); rowIdx++) {
-                    List<String> row = allRows.get(rowIdx);
-
-                    List<String> textParts = new ArrayList<>();
-                    List<String> tags = new ArrayList<>();
-
-                    tags.add(sheetName);
-
-                    for (int col = 0; col < maxCols; col++) {
-                        String value = col < row.size() ? row.get(col) : "";
-                        String header = col < headers.size() ? headers.get(col) : "列" + (col + 1);
-                        String cleanValue = value != null ? value.trim() : "";
-
-                        if (!cleanValue.isEmpty()) {
-                            textParts.add(header + ": " + cleanValue);
-                            tags.add(header + ":" + cleanValue);
-                        }
-                    }
-
-                    if (!textParts.isEmpty()) {
-                        String text = String.join(", ", textParts);
-
-                        Map<String, Object> segment = new LinkedHashMap<>();
-                        segment.put("text", text);
-                        segment.put("tags", tags);
-
-                        String segmentKey = "segment_" + String.format("%02d", segmentIndex++);
-                        result.put(segmentKey, segment);
-                    }
+                    log.info("无子表格配置，使用自动检测处理 Sheet: {}", sheetName);
+                    segmentIndex = processAutoDetect(allRows, sheetName, result, segmentIndex, maxCols);
                 }
             }
 
@@ -187,6 +111,202 @@ public class TableDataCleanerService {
             log.error("Excel 表格数据清洗失败", e);
             throw new IOException("Failed to clean Excel data", e);
         }
+    }
+
+    private int processSubTables(List<List<String>> allRows, int[] originalRowIndices, String sheetName,
+            Map<String, Object> sheetConfig, Map<String, Object> result, int segmentIndex, int maxCols) {
+
+        List<Map<String, Object>> subTables = getSubTables(sheetConfig);
+        if (subTables == null || subTables.isEmpty()) {
+            return segmentIndex;
+        }
+
+        for (Map<String, Object> subTable : subTables) {
+            String subTableName = getStringConfig(subTable, "name", "未命名表格");
+            int configStartRow = getIntConfig(subTable, "startRow", 0);
+            int configEndRow = getIntConfig(subTable, "endRow", allRows.size() - 1);
+            int configHeaderRowIndex = getIntConfig(subTable, "headerRowIndex", configStartRow);
+            int configDataStartRow = getIntConfig(subTable, "dataStartRow", configHeaderRowIndex + 1);
+            Integer categoryColumn = getIntegerConfig(subTable, "categoryColumn");
+
+            int startRow = findRowIndex(originalRowIndices, configStartRow);
+            int endRow = (configEndRow == -1) ? allRows.size() - 1 : findRowIndex(originalRowIndices, configEndRow);
+            int headerRowIndex = findRowIndex(originalRowIndices, configHeaderRowIndex);
+            int dataStartRow = findRowIndex(originalRowIndices, configDataStartRow);
+
+            log.info("子表格配置 - 原始行号: startRow={}, endRow={}, headerRow={}, dataStartRow={}", 
+                    configStartRow, configEndRow, configHeaderRowIndex, configDataStartRow);
+            log.info("转换后索引 - startRow={}, endRow={}, headerRow={}, dataStartRow={}", 
+                    startRow, endRow, headerRowIndex, dataStartRow);
+
+            if (endRow == -1 || endRow >= allRows.size()) {
+                endRow = allRows.size() - 1;
+            }
+
+            log.info("处理子表格: {}, 行范围: {}-{}, 表头行: {}, 归属列: {}", 
+                    subTableName, startRow, endRow, headerRowIndex, categoryColumn);
+
+            List<String> headers = new ArrayList<>();
+            if (headerRowIndex < allRows.size()) {
+                headers = new ArrayList<>(allRows.get(headerRowIndex));
+            }
+            log.info("原始表头行数据: {}", headers);
+
+            List<Map<String, Object>> columnsConfig = getColumnsConfig(subTable);
+            log.info("列配置数量: {}", columnsConfig != null ? columnsConfig.size() : 0);
+            
+            if (columnsConfig != null && !columnsConfig.isEmpty()) {
+                for (Map<String, Object> colConfig : columnsConfig) {
+                    int colIndex = getIntConfig(colConfig, "index", -1);
+                    String customName = getStringConfig(colConfig, "customName", "");
+                    String originalName = getStringConfig(colConfig, "originalName", "");
+                    boolean included = getBooleanConfig(colConfig, "included", true);
+                    log.info("列配置 - index: {}, originalName: '{}', customName: '{}', included: {}", 
+                            colIndex, originalName, customName, included);
+                    
+                    if (colIndex >= 0 && colIndex < headers.size()) {
+                        if (!customName.isEmpty()) {
+                            log.info("将列 {} 的表头从 '{}' 改为 '{}'", colIndex, headers.get(colIndex), customName);
+                            headers.set(colIndex, customName);
+                        }
+                    } else {
+                        log.warn("列索引 {} 超出范围 (0-{})", colIndex, headers.size() - 1);
+                    }
+                }
+            }
+            log.info("最终表头: {}", headers);
+
+            for (int i = 0; i < headers.size(); i++) {
+                String header = headers.get(i);
+                if (header == null || header.trim().isEmpty()) {
+                    headers.set(i, "列" + (i + 1));
+                }
+            }
+
+            Set<Integer> excludedColumns = new HashSet<>();
+            if (columnsConfig != null) {
+                for (Map<String, Object> colConfig : columnsConfig) {
+                    int colIndex = getIntConfig(colConfig, "index", -1);
+                    boolean included = getBooleanConfig(colConfig, "included", true);
+                    if (colIndex >= 0 && !included) {
+                        excludedColumns.add(colIndex);
+                    }
+                }
+            }
+            log.debug("排除的列: {}", excludedColumns);
+
+            int processedRows = 0;
+            for (int rowIdx = dataStartRow; rowIdx <= endRow && rowIdx < allRows.size(); rowIdx++) {
+                List<String> row = allRows.get(rowIdx);
+
+                List<String> textParts = new ArrayList<>();
+                List<String> tags = new ArrayList<>();
+
+                tags.add(sheetName);
+                tags.add(subTableName);
+
+                String categoryValue = null;
+                if (categoryColumn != null && categoryColumn < row.size()) {
+                    categoryValue = row.get(categoryColumn);
+                    if (categoryValue != null && !categoryValue.trim().isEmpty()) {
+                        tags.add(categoryValue);
+                    }
+                }
+
+                for (int col = 0; col < maxCols; col++) {
+                    if (excludedColumns.contains(col)) {
+                        continue;
+                    }
+
+                    String value = col < row.size() ? row.get(col) : "";
+                    String header = col < headers.size() ? headers.get(col) : "列" + (col + 1);
+                    String cleanValue = value != null ? value.trim() : "";
+
+                    if (!cleanValue.isEmpty()) {
+                        textParts.add(header + ": " + cleanValue);
+                        tags.add(header + ":" + cleanValue);
+                    }
+                }
+
+                if (!textParts.isEmpty()) {
+                    String text = String.join(", ", textParts);
+
+                    Map<String, Object> segment = new LinkedHashMap<>();
+                    segment.put("text", text);
+                    segment.put("tags", tags);
+
+                    String segmentKey = "segment_" + String.format("%02d", segmentIndex++);
+                    result.put(segmentKey, segment);
+                    processedRows++;
+                }
+            }
+            log.info("子表格 {} 处理完成，共生成 {} 条数据", subTableName, processedRows);
+        }
+
+        return segmentIndex;
+    }
+
+    private int processAutoDetect(List<List<String>> allRows, String sheetName,
+            Map<String, Object> result, int segmentIndex, int maxCols) {
+
+        int headerRowIndex = detectHeaderRowIndex(allRows, sheetName);
+        log.info("自动检测到表头行索引: {}", headerRowIndex);
+
+        List<String> headers = new ArrayList<>();
+        if (headerRowIndex < allRows.size()) {
+            headers = new ArrayList<>(allRows.get(headerRowIndex));
+        }
+
+        boolean hasPlaceholderHeaders = headers.stream()
+                .anyMatch(h -> h != null && h.startsWith("列") && h.matches("列\\d+"));
+
+        if (hasPlaceholderHeaders) {
+            List<List<String>> dataRows = allRows.subList(
+                    Math.min(headerRowIndex + 1, allRows.size()),
+                    allRows.size());
+            headers = inferColumnNamesWithLLM(headers, dataRows, sheetName);
+            log.info("LLM推断后的表头: {}", headers);
+        }
+
+        for (int i = 0; i < headers.size(); i++) {
+            String header = headers.get(i);
+            if (header == null || header.trim().isEmpty()) {
+                headers.set(i, "列" + (i + 1));
+            }
+        }
+
+        for (int rowIdx = headerRowIndex + 1; rowIdx < allRows.size(); rowIdx++) {
+            List<String> row = allRows.get(rowIdx);
+
+            List<String> textParts = new ArrayList<>();
+            List<String> tags = new ArrayList<>();
+
+            tags.add(sheetName);
+
+            for (int col = 0; col < maxCols; col++) {
+                String value = col < row.size() ? row.get(col) : "";
+                String header = col < headers.size() ? headers.get(col) : "列" + (col + 1);
+                String cleanValue = value != null ? value.trim() : "";
+
+                if (!cleanValue.isEmpty()) {
+                    textParts.add(header + ": " + cleanValue);
+                    tags.add(header + ":" + cleanValue);
+                }
+            }
+
+            if (!textParts.isEmpty()) {
+                String text = String.join(", ", textParts);
+
+                Map<String, Object> segment = new LinkedHashMap<>();
+                segment.put("text", text);
+                segment.put("tags", tags);
+
+                String segmentKey = "segment_" + String.format("%02d", segmentIndex++);
+                result.put(segmentKey, segment);
+            }
+        }
+
+        return segmentIndex;
     }
 
     private List<List<String>> extractAllRows(Sheet sheet, Set<String> mergedCellKeys,
@@ -216,7 +336,19 @@ public class TableDataCleanerService {
             rows.add(rowData);
         }
 
+        log.info("提取到 {} 行非空数据", rows.size());
         return rows;
+    }
+
+    private int[] getOriginalRowIndices(Sheet sheet) {
+        List<Integer> indices = new ArrayList<>();
+        for (int rowIdx = sheet.getFirstRowNum(); rowIdx <= sheet.getLastRowNum(); rowIdx++) {
+            Row row = sheet.getRow(rowIdx);
+            if (row != null && !isRowEmpty(row)) {
+                indices.add(rowIdx);
+            }
+        }
+        return indices.stream().mapToInt(Integer::intValue).toArray();
     }
 
     private int detectHeaderRowIndex(List<List<String>> allRows, String sheetName) {
@@ -543,6 +675,34 @@ public class TableDataCleanerService {
         return null;
     }
 
+    @SuppressWarnings("unchecked")
+    private boolean hasSubTables(Map<String, Object> sheetConfig) {
+        Object subTablesObj = sheetConfig.get("subTables");
+        if (subTablesObj instanceof List) {
+            List<?> subTables = (List<?>) subTablesObj;
+            return !subTables.isEmpty();
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getSubTables(Map<String, Object> sheetConfig) {
+        Object subTablesObj = sheetConfig.get("subTables");
+        if (subTablesObj instanceof List) {
+            return (List<Map<String, Object>>) subTablesObj;
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getColumnsConfig(Map<String, Object> subTable) {
+        Object columnsObj = subTable.get("columns");
+        if (columnsObj instanceof List) {
+            return (List<Map<String, Object>>) columnsObj;
+        }
+        return null;
+    }
+
     private int getIntConfig(Map<String, Object> config, String key, int defaultValue) {
         Object value = config.get(key);
         if (value instanceof Number) {
@@ -551,15 +711,44 @@ public class TableDataCleanerService {
         return defaultValue;
     }
 
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> getColumnsConfig(Map<String, Object> sheetConfig) {
-        if (sheetConfig == null)
+    private Integer getIntegerConfig(Map<String, Object> config, String key) {
+        Object value = config.get(key);
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+        if (value == null) {
             return null;
-
-        Object columnsObj = sheetConfig.get("columns");
-        if (columnsObj instanceof List) {
-            return (List<Map<String, Object>>) columnsObj;
         }
         return null;
+    }
+
+    private String getStringConfig(Map<String, Object> config, String key, String defaultValue) {
+        Object value = config.get(key);
+        if (value instanceof String) {
+            return (String) value;
+        }
+        return defaultValue;
+    }
+
+    private boolean getBooleanConfig(Map<String, Object> config, String key, boolean defaultValue) {
+        Object value = config.get(key);
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        return defaultValue;
+    }
+
+    private int findRowIndex(int[] originalRowIndices, int originalRowNum) {
+        for (int i = 0; i < originalRowIndices.length; i++) {
+            if (originalRowIndices[i] == originalRowNum) {
+                return i;
+            }
+        }
+        for (int i = 0; i < originalRowIndices.length; i++) {
+            if (originalRowIndices[i] >= originalRowNum) {
+                return i;
+            }
+        }
+        return originalRowIndices.length > 0 ? originalRowIndices.length - 1 : 0;
     }
 }

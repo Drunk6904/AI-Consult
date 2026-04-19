@@ -2,8 +2,8 @@
   <el-dialog
     v-model="visible"
     title="Excel表格配置"
-    width="90%"
-    top="5vh"
+    width="95%"
+    top="3vh"
     :close-on-click-modal="false"
     @close="handleClose"
   >
@@ -23,47 +23,189 @@
 
         <div v-if="currentSheet" class="sheet-content">
           <div class="table-info">
-            <span>行数: {{ currentSheet.rowCount }}</span>
-            <span style="margin-left: 20px">列数: {{ currentSheet.columnCount }}</span>
+            <span>总行数: {{ currentSheet.rowCount }}</span>
+            <span style="margin-left: 20px">总列数: {{ currentSheet.columnCount }}</span>
           </div>
 
-          <div class="table-config-section">
-            <h4>表格配置</h4>
-            <el-form :model="tableConfig" label-width="100px" size="small">
-              <el-form-item label="表头行">
-                <el-input-number
-                  v-model="tableConfig.headerRowIndex"
-                  :min="0"
-                  :max="Math.max(0, currentSheet.rowCount - 1)"
-                  @change="updatePreview"
-                />
-                <span class="hint">（从0开始计数）</span>
-              </el-form-item>
-              <el-form-item label="数据起始行">
-                <el-input-number
-                  v-model="tableConfig.dataStartRow"
-                  :min="tableConfig.headerRowIndex + 1"
-                  :max="Math.max(tableConfig.headerRowIndex + 1, currentSheet.rowCount - 1)"
-                />
-              </el-form-item>
-              <el-form-item label="数据结束行">
-                <el-input-number
-                  v-model="tableConfig.dataEndRow"
-                  :min="tableConfig.dataStartRow"
-                  :max="currentSheet.rowCount - 1"
-                />
-                <el-button
-                  type="primary"
-                  link
-                  @click="tableConfig.dataEndRow = currentSheet.rowCount - 1"
-                >
-                  设为最后一行
+          <div class="sub-tables-section">
+            <div class="section-header">
+              <h4>子表格配置</h4>
+              <el-button type="primary" size="small" @click="addSubTable">
+                <el-icon><Plus /></el-icon>
+                添加子表格
+              </el-button>
+            </div>
+
+            <div v-if="subTables.length === 0" class="empty-hint">
+              请点击"添加子表格"按钮，划分Excel中的表格区域
+            </div>
+
+            <div v-for="(subTable, index) in subTables" :key="index" class="sub-table-item">
+              <div class="sub-table-header">
+                <span class="sub-table-title">子表格 {{ index + 1 }}</span>
+                <el-button type="danger" link size="small" @click="removeSubTable(index)">
+                  删除
                 </el-button>
-              </el-form-item>
-            </el-form>
+              </div>
+              
+              <el-form :model="subTable" label-width="100px" size="small" class="sub-table-form">
+                <el-row :gutter="20">
+                  <el-col :span="8">
+                    <el-form-item label="表格名称">
+                      <el-input v-model="subTable.name" placeholder="如：带宽规格表" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="起始行">
+                      <el-input-number
+                        v-model="subTable.startRow"
+                        :min="0"
+                        :max="Math.max(0, currentSheet.rowCount - 1)"
+                        style="width: 100%"
+                        @change="onStartRowChange(subTable)"
+                      />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="结束行">
+                      <el-input-number
+                        v-model="subTable.endRow"
+                        :min="Math.max(0, subTable.startRow)"
+                        :max="Math.max(0, currentSheet.rowCount - 1)"
+                        style="width: 100%"
+                      />
+                      <el-checkbox
+                        v-model="subTable.toEnd"
+                        style="margin-left: 10px"
+                        @change="handleToEndChange(subTable)"
+                      >
+                        到末尾
+                      </el-checkbox>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                
+                <el-row :gutter="20">
+                  <el-col :span="8">
+                    <el-form-item label="表头行">
+                      <el-input-number
+                        v-model="subTable.headerRowIndex"
+                        :min="Math.max(0, subTable.startRow)"
+                        :max="Math.max(subTable.startRow, subTable.endRow)"
+                        style="width: 100%"
+                        @change="onHeaderRowChange(subTable)"
+                      />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="归属列">
+                      <el-select v-model="subTable.categoryColumn" placeholder="选择归属列" style="width: 100%" clearable>
+                        <el-option
+                          v-for="col in currentSheet.columnCount"
+                          :key="col - 1"
+                          :label="getColumnLabel(col - 1, subTable.headerRowIndex)"
+                          :value="col - 1"
+                        />
+                      </el-select>
+                      <div class="form-hint">归属列的值将作为每条数据的分类标签</div>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="数据起始行">
+                      <el-input-number
+                        v-model="subTable.dataStartRow"
+                        :min="Math.max(0, subTable.headerRowIndex + 1)"
+                        :max="Math.max(subTable.headerRowIndex + 1, subTable.endRow)"
+                        style="width: 100%"
+                      />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </el-form>
+
+              <div class="column-config">
+                <div class="column-config-header">
+                  <span>列配置与预览</span>
+                  <el-button type="primary" link size="small" @click="toggleColumnConfig(index)">
+                    {{ subTable.showColumnConfig ? '收起' : '展开' }}
+                  </el-button>
+                </div>
+                
+                <div v-show="subTable.showColumnConfig" class="sub-table-preview-content">
+                  <el-table
+                    :data="getColumnConfigData(subTable)"
+                    size="small"
+                    border
+                    max-height="200"
+                  >
+                    <el-table-column prop="index" label="列序号" width="80" />
+                    <el-table-column prop="originalName" label="原始列名" />
+                    <el-table-column label="自定义列名">
+                      <template #default="{ row }">
+                        <el-input
+                          v-model="row.customName"
+                          placeholder="留空使用原始列名"
+                          size="small"
+                          @change="updateColumnConfig(subTable, row)"
+                        />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="是否包含" width="80">
+                      <template #default="{ row }">
+                        <el-checkbox
+                          v-model="row.included"
+                          @change="updateColumnConfig(subTable, row)"
+                        />
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                  
+                  <div class="sub-table-data-preview">
+                    <div class="preview-title">子表格数据预览（行 {{ subTable.startRow }} - {{ subTable.toEnd ? '末尾' : subTable.endRow }}）</div>
+                    <table class="excel-table sub-table-table">
+                      <thead>
+                        <tr>
+                          <th class="row-header">#</th>
+                          <th
+                            v-for="col in getSubTableColumns(subTable)"
+                            :key="col.index"
+                            class="col-header"
+                            :class="{ 'category-header': subTable.categoryColumn === col.index }"
+                          >
+                            {{ col.displayName }}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr
+                          v-for="(row, rowIdx) in getSubTableRows(subTable)"
+                          :key="rowIdx"
+                          :class="{ 'header-row': rowIdx === 0 }"
+                        >
+                          <td class="row-header">{{ subTable.headerRowIndex + rowIdx }}</td>
+                          <td
+                            v-for="col in getSubTableColumns(subTable)"
+                            :key="col.index"
+                            :class="{ 'category-cell': subTable.categoryColumn === col.index }"
+                          >
+                            <div class="cell-content" :title="row[col.index]">
+                              {{ row[col.index] || '&nbsp;' }}
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="excel-table-wrapper">
+            <div class="preview-header">
+              <span>完整表格预览</span>
+              <span class="preview-hint">（高亮区域为已配置的子表格，点击子表格的"展开"查看详细预览）</span>
+            </div>
             <table class="excel-table">
               <thead>
                 <tr>
@@ -72,40 +214,22 @@
                     v-for="col in currentSheet.columnCount"
                     :key="col"
                     class="col-header"
-                    :class="{
-                      'header-col': col - 1 === tableConfig.headerRowIndex,
-                      'selected-col': isColumnSelected(col - 1)
-                    }"
                   >
-                    <div class="header-content">
-                      <span>{{ getColumnHeader(col - 1) }}</span>
-                      <el-checkbox
-                        v-model="selectedColumns[col - 1]"
-                        size="small"
-                        @change="updateColumnConfig"
-                      />
-                    </div>
+                    列{{ col }}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="(row, rowIndex) in displayRows"
+                  v-for="(row, rowIndex) in allRows"
                   :key="rowIndex"
-                  :class="{
-                    'header-row': rowIndex === tableConfig.headerRowIndex,
-                    'data-row': rowIndex >= tableConfig.dataStartRow && rowIndex <= tableConfig.dataEndRow,
-                    'selected-row': rowIndex >= tableConfig.dataStartRow && rowIndex <= tableConfig.dataEndRow
-                  }"
+                  :class="getRowClass(rowIndex)"
                 >
                   <td class="row-header">{{ rowIndex }}</td>
                   <td
                     v-for="(cell, colIndex) in row"
                     :key="colIndex"
-                    :class="{
-                      'header-cell': rowIndex === tableConfig.headerRowIndex,
-                      'merged-cell': isMergedCell(rowIndex, colIndex)
-                    }"
+                    :class="getCellClass(rowIndex, colIndex)"
                     :rowspan="getMergeRowspan(rowIndex, colIndex)"
                     :colspan="getMergeColspan(rowIndex, colIndex)"
                     v-show="shouldShowCell(rowIndex, colIndex)"
@@ -117,28 +241,6 @@
                 </tr>
               </tbody>
             </table>
-          </div>
-
-          <div class="column-config-section">
-            <h4>列名配置</h4>
-            <el-table :data="columnConfigTable" size="small" border>
-              <el-table-column prop="index" label="列序号" width="80" />
-              <el-table-column prop="originalName" label="原始列名" />
-              <el-table-column label="自定义列名">
-                <template #default="{ row }">
-                  <el-input
-                    v-model="row.customName"
-                    placeholder="留空使用原始列名"
-                    size="small"
-                  />
-                </template>
-              </el-table-column>
-              <el-table-column label="是否包含" width="100">
-                <template #default="{ row }">
-                  <el-checkbox v-model="row.included" />
-                </template>
-              </el-table-column>
-            </el-table>
           </div>
         </div>
       </div>
@@ -161,8 +263,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import { documentProcessApi } from '@/services/documentProcess'
 
 const props = defineProps({
@@ -187,60 +290,16 @@ const loading = ref(false)
 const saving = ref(false)
 const excelData = ref(null)
 const currentSheetIndex = ref(0)
-const selectedColumns = ref({})
-
-const tableConfig = ref({
-  headerRowIndex: 0,
-  dataStartRow: 1,
-  dataEndRow: 0,
-  columns: []
-})
+const subTables = ref([])
 
 const currentSheet = computed(() => {
   if (!excelData.value || !excelData.value.sheets) return null
   return excelData.value.sheets[currentSheetIndex.value]
 })
 
-const displayRows = computed(() => {
+const allRows = computed(() => {
   if (!currentSheet.value || !currentSheet.value.rows) return []
-  const maxDisplayRows = 50
-  const rows = currentSheet.value.rows
-  
-  if (rows.length <= maxDisplayRows) {
-    return rows
-  }
-  
-  const headerRow = tableConfig.value.headerRowIndex
-  const dataStart = tableConfig.value.dataStartRow
-  const dataEnd = Math.min(tableConfig.value.dataEndRow, rows.length - 1)
-  
-  const displayRowsList = []
-  
-  if (headerRow < rows.length) {
-    displayRowsList.push(rows[headerRow])
-  }
-  
-  for (let i = Math.max(dataStart, headerRow + 1); i <= Math.min(dataEnd, dataStart + maxDisplayRows - 2); i++) {
-    if (i < rows.length) {
-      displayRowsList.push(rows[i])
-    }
-  }
-  
-  return displayRowsList
-})
-
-const columnConfigTable = computed(() => {
-  if (!currentSheet.value || !currentSheet.value.rows) return []
-  
-  const headerRow = currentSheet.value.rows[tableConfig.value.headerRowIndex]
-  if (!headerRow) return []
-  
-  return headerRow.map((cell, index) => ({
-    index: index + 1,
-    originalName: cell.value || `列${index + 1}`,
-    customName: tableConfig.value.columns[index]?.customName || '',
-    included: tableConfig.value.columns[index]?.included !== false
-  }))
+  return currentSheet.value.rows
 })
 
 watch(() => props.modelValue, async (val) => {
@@ -250,7 +309,7 @@ watch(() => props.modelValue, async (val) => {
 })
 
 watch(currentSheetIndex, () => {
-  initTableConfig()
+  loadSubTablesForSheet()
 })
 
 async function loadExcelPreview() {
@@ -261,12 +320,10 @@ async function loadExcelPreview() {
       excelData.value = response.data
       
       if (response.data.tableConfig) {
-        tableConfig.value = response.data.tableConfig
+        loadConfigFromData(response.data.tableConfig)
       } else {
-        initTableConfig()
+        subTables.value = []
       }
-      
-      initSelectedColumns()
     } else {
       ElMessage.error(response.message || '获取Excel预览失败')
     }
@@ -278,58 +335,216 @@ async function loadExcelPreview() {
   }
 }
 
-function initTableConfig() {
+function loadConfigFromData(config) {
+  if (!config || !config.sheets) {
+    subTables.value = []
+    return
+  }
+  
+  const sheetConfig = config.sheets.find(s => s.sheetIndex === currentSheetIndex.value)
+  if (sheetConfig && sheetConfig.subTables) {
+    const maxRow = (currentSheet.value?.rowCount || 1) - 1
+    subTables.value = sheetConfig.subTables.map(st => {
+      const startRow = Math.max(0, Math.min(st.startRow || 0, maxRow))
+      const endRow = st.endRow === -1 || st.endRow >= maxRow ? maxRow : Math.max(startRow, Math.min(st.endRow, maxRow))
+      const headerRowIndex = Math.max(startRow, Math.min(st.headerRowIndex || startRow, endRow))
+      const dataStartRow = Math.max(headerRowIndex + 1, Math.min(st.dataStartRow || headerRowIndex + 1, endRow))
+      
+      return {
+        ...st,
+        startRow,
+        endRow,
+        toEnd: st.endRow === -1 || st.endRow >= maxRow,
+        headerRowIndex,
+        dataStartRow,
+        showColumnConfig: false
+      }
+    })
+  } else {
+    subTables.value = []
+  }
+}
+
+function loadSubTablesForSheet() {
+  if (excelData.value?.tableConfig) {
+    loadConfigFromData(excelData.value.tableConfig)
+  } else {
+    subTables.value = []
+  }
+}
+
+function addSubTable() {
   if (!currentSheet.value) return
   
-  tableConfig.value = {
-    headerRowIndex: 0,
-    dataStartRow: 1,
-    dataEndRow: currentSheet.value.rowCount - 1,
-    columns: []
-  }
+  const startRow = subTables.value.length > 0
+    ? Math.max(...subTables.value.map(st => st.endRow === -1 ? currentSheet.value.rowCount - 1 : st.endRow)) + 1
+    : 0
   
-  const headerRow = currentSheet.value.rows[0]
-  if (headerRow) {
-    tableConfig.value.columns = headerRow.map((cell, index) => ({
-      originalName: cell.value || `列${index + 1}`,
-      customName: '',
-      included: true
-    }))
+  const endRow = currentSheet.value.rowCount - 1
+  const headerRowIndex = startRow
+  
+  subTables.value.push({
+    name: `子表格${subTables.value.length + 1}`,
+    startRow,
+    endRow,
+    toEnd: true,
+    headerRowIndex,
+    dataStartRow: headerRowIndex + 1,
+    categoryColumn: null,
+    columns: [],
+    showColumnConfig: false
+  })
+  
+  initColumnsForSubTable(subTables.value[subTables.value.length - 1])
+}
+
+function removeSubTable(index) {
+  subTables.value.splice(index, 1)
+}
+
+function handleToEndChange(subTable) {
+  if (subTable.toEnd && currentSheet.value) {
+    subTable.endRow = currentSheet.value.rowCount - 1
   }
 }
 
-function initSelectedColumns() {
-  selectedColumns.value = {}
-  if (tableConfig.value.columns) {
-    tableConfig.value.columns.forEach((col, index) => {
-      selectedColumns.value[index] = col.included !== false
-    })
+function onStartRowChange(subTable) {
+  if (subTable.endRow < subTable.startRow) {
+    subTable.endRow = subTable.startRow
+  }
+  if (subTable.headerRowIndex < subTable.startRow) {
+    subTable.headerRowIndex = subTable.startRow
+  }
+  if (subTable.headerRowIndex > subTable.endRow) {
+    subTable.headerRowIndex = subTable.endRow
+  }
+  if (subTable.dataStartRow <= subTable.headerRowIndex) {
+    subTable.dataStartRow = subTable.headerRowIndex + 1
   }
 }
 
-function updatePreview() {
-  if (tableConfig.value.headerRowIndex >= tableConfig.value.dataStartRow) {
-    tableConfig.value.dataStartRow = tableConfig.value.headerRowIndex + 1
+function onHeaderRowChange(subTable) {
+  if (subTable.dataStartRow <= subTable.headerRowIndex) {
+    subTable.dataStartRow = subTable.headerRowIndex + 1
   }
+  initColumnsForSubTable(subTable)
 }
 
-function updateColumnConfig() {
-  tableConfig.value.columns = tableConfig.value.columns.map((col, index) => ({
-    ...col,
-    included: selectedColumns.value[index] !== false
+function initColumnsForSubTable(subTable) {
+  if (!currentSheet.value || !currentSheet.value.rows) return
+  
+  const headerRow = currentSheet.value.rows[subTable.headerRowIndex]
+  if (!headerRow) return
+  
+  subTable.columns = headerRow.map((cell, index) => ({
+    index,
+    originalName: cell.value || `列${index + 1}`,
+    customName: '',
+    included: true
   }))
 }
 
-function getColumnHeader(colIndex) {
-  if (!tableConfig.value.columns[colIndex]) {
-    return `列${colIndex + 1}`
+function getColumnLabel(colIndex, headerRowIndex) {
+  if (headerRowIndex >= 0 && currentSheet.value?.rows?.[headerRowIndex]) {
+    const cell = currentSheet.value.rows[headerRowIndex][colIndex]
+    return cell?.value || `列${colIndex + 1}`
   }
-  const col = tableConfig.value.columns[colIndex]
-  return col.customName || col.originalName || `列${colIndex + 1}`
+  return `列${colIndex + 1}`
 }
 
-function isColumnSelected(colIndex) {
-  return selectedColumns.value[colIndex] !== false
+function getColumnConfigData(subTable) {
+  if (!subTable.columns || subTable.columns.length === 0) {
+    initColumnsForSubTable(subTable)
+  }
+  return subTable.columns.map(col => ({
+    index: col.index + 1,
+    originalName: col.originalName,
+    customName: col.customName || '',
+    included: col.included
+  }))
+}
+
+function updateColumnConfig(subTable, row) {
+  const col = subTable.columns.find(c => c.index === row.index - 1)
+  if (col) {
+    col.customName = row.customName
+    col.included = row.included
+  }
+}
+
+function toggleColumnConfig(index) {
+  subTables.value[index].showColumnConfig = !subTables.value[index].showColumnConfig
+}
+
+function getRowClass(rowIndex) {
+  const classes = []
+  
+  subTables.value.forEach((st, idx) => {
+    const endRow = st.toEnd ? (currentSheet.value?.rowCount || 0) - 1 : st.endRow
+    if (rowIndex >= st.startRow && rowIndex <= endRow) {
+      classes.push(`sub-table-${idx % 4}`)
+      
+      if (rowIndex === st.headerRowIndex) {
+        classes.push('header-row')
+      }
+    }
+  })
+  
+  return classes
+}
+
+function getCellClass(rowIndex, colIndex) {
+  const classes = []
+  
+  subTables.value.forEach((st, idx) => {
+    const endRow = st.toEnd ? (currentSheet.value?.rowCount || 0) - 1 : st.endRow
+    if (rowIndex >= st.startRow && rowIndex <= endRow) {
+      classes.push(`sub-table-${idx % 4}`)
+      
+      if (rowIndex === st.headerRowIndex) {
+        classes.push('header-cell')
+      }
+      if (st.categoryColumn === colIndex) {
+        classes.push('category-cell')
+      }
+    }
+  })
+  
+  if (isMergedCell(rowIndex, colIndex)) {
+    classes.push('merged-cell')
+  }
+  
+  return classes
+}
+
+function getSubTableColumns(subTable) {
+  if (!subTable.columns || subTable.columns.length === 0) {
+    initColumnsForSubTable(subTable)
+  }
+  
+  return subTable.columns
+    .filter(col => col.included !== false)
+    .map(col => ({
+      index: col.index,
+      displayName: col.customName || col.originalName || `列${col.index + 1}`
+    }))
+}
+
+function getSubTableRows(subTable) {
+  if (!currentSheet.value || !currentSheet.value.rows) return []
+  
+  const rows = currentSheet.value.rows
+  const startRow = subTable.headerRowIndex
+  const endRow = subTable.toEnd ? rows.length - 1 : Math.min(subTable.endRow, rows.length - 1)
+  
+  const result = []
+  for (let i = startRow; i <= endRow; i++) {
+    if (rows[i]) {
+      result.push(rows[i].map(cell => cell.value || ''))
+    }
+  }
+  
+  return result
 }
 
 function isMergedCell(rowIndex, colIndex) {
@@ -380,23 +595,21 @@ async function handleSave() {
           return {
             sheetIndex: index,
             sheetName: sheet.sheetName,
-            headerRowIndex: tableConfig.value.headerRowIndex,
-            dataStartRow: tableConfig.value.dataStartRow,
-            dataEndRow: tableConfig.value.dataEndRow,
-            columns: columnConfigTable.value.map(col => ({
-              originalName: col.originalName,
-              customName: col.customName,
-              included: col.included
+            subTables: subTables.value.map(st => ({
+              name: st.name,
+              startRow: st.startRow,
+              endRow: st.toEnd ? -1 : st.endRow,
+              headerRowIndex: st.headerRowIndex,
+              dataStartRow: st.dataStartRow,
+              categoryColumn: st.categoryColumn,
+              columns: st.columns
             }))
           }
         }
         return {
           sheetIndex: index,
           sheetName: sheet.sheetName,
-          headerRowIndex: 0,
-          dataStartRow: 1,
-          dataEndRow: sheet.rowCount - 1,
-          columns: []
+          subTables: []
         }
       })
     }
@@ -442,30 +655,128 @@ function handleClose() {
   font-size: 14px;
 }
 
-.table-config-section {
+.sub-tables-section {
   background: #f5f7fa;
   padding: 15px;
   border-radius: 4px;
   margin-bottom: 15px;
 }
 
-.table-config-section h4 {
-  margin: 0 0 15px 0;
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.section-header h4 {
+  margin: 0;
   font-size: 14px;
   color: #333;
 }
 
-.hint {
+.empty-hint {
   color: #999;
+  text-align: center;
+  padding: 20px;
+  font-size: 14px;
+}
+
+.sub-table-item {
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+
+.sub-table-item:last-child {
+  margin-bottom: 0;
+}
+
+.sub-table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.sub-table-title {
+  font-weight: bold;
+  color: #409eff;
+}
+
+.sub-table-form {
+  margin-bottom: 10px;
+}
+
+.form-hint {
   font-size: 12px;
-  margin-left: 10px;
+  color: #999;
+  margin-top: 5px;
+}
+
+.column-config {
+  margin-top: 10px;
+}
+
+.column-config-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #666;
+}
+
+.sub-table-preview-content {
+  background: #fafafa;
+  padding: 15px;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+
+.sub-table-data-preview {
+  margin-top: 15px;
+}
+
+.preview-title {
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+
+.sub-table-table {
+  background: #fff;
+}
+
+.sub-table-table .category-header {
+  background: #fef0f0;
+  border-left: 3px solid #f56c6c;
 }
 
 .excel-table-wrapper {
-  overflow: auto;
-  max-height: 400px;
   border: 1px solid #ebeef5;
   border-radius: 4px;
+  overflow: auto;
+  max-height: 400px;
+}
+
+.preview-header {
+  padding: 10px;
+  background: #f5f7fa;
+  border-bottom: 1px solid #ebeef5;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.preview-hint {
+  font-weight: normal;
+  color: #999;
+  font-size: 12px;
 }
 
 .excel-table {
@@ -489,17 +800,17 @@ function handleClose() {
   text-align: center;
   min-width: 40px;
   max-width: 40px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
 }
 
 .excel-table .col-header {
   background: #f5f7fa;
   font-weight: bold;
-}
-
-.excel-table .col-header .header-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .excel-table .header-row {
@@ -507,24 +818,13 @@ function handleClose() {
 }
 
 .excel-table .header-cell {
-  background: #ecf5ff;
+  background: #c6e2ff;
   font-weight: bold;
 }
 
-.excel-table .data-row {
-  background: #fff;
-}
-
-.excel-table .selected-row {
-  background: #f0f9eb;
-}
-
-.excel-table .header-col {
-  background: #c6e2ff !important;
-}
-
-.excel-table .selected-col {
-  background: #e1f3d8 !important;
+.excel-table .category-cell {
+  background: #fef0f0;
+  border-left: 3px solid #f56c6c;
 }
 
 .excel-table .merged-cell {
@@ -537,14 +837,20 @@ function handleClose() {
   white-space: nowrap;
 }
 
-.column-config-section {
-  margin-top: 20px;
+.excel-table .sub-table-0 {
+  background: rgba(64, 158, 255, 0.05);
 }
 
-.column-config-section h4 {
-  margin: 0 0 15px 0;
-  font-size: 14px;
-  color: #333;
+.excel-table .sub-table-1 {
+  background: rgba(103, 194, 58, 0.05);
+}
+
+.excel-table .sub-table-2 {
+  background: rgba(230, 162, 60, 0.05);
+}
+
+.excel-table .sub-table-3 {
+  background: rgba(245, 108, 108, 0.05);
 }
 
 .dialog-footer {
