@@ -486,11 +486,12 @@ public class DifyService {
 
             Map<String, Object> rules = new HashMap<>();
 
-            Map<String, Object> parentMode = new HashMap<>();
-            parentMode.put("parent_chunks", new HashMap<String, Object>() {{
-                put("separator", "###");
-            }});
-            rules.put("parent_mode", parentMode);
+            Map<String, Object> segmentation = new HashMap<>();
+            segmentation.put("separator", "###");
+            segmentation.put("max_tokens", 1000);
+            rules.put("segmentation", segmentation);
+
+            rules.put("parent_mode", "paragraph");
 
             Map<String, Object> subchunkSegmentation = new HashMap<>();
             subchunkSegmentation.put("separator", "&&&&");
