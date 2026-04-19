@@ -86,7 +86,7 @@
                 {{ formatDateTime(row.createdAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="340" fixed="right">
+            <el-table-column label="操作" width="300" fixed="right">
               <template #default="{ row }">
                 <el-button 
                   v-if="row.status === 'pending' && isExcelFile(row)" 
@@ -107,15 +107,6 @@
                   处理
                 </el-button>
                 <el-button 
-                  v-if="row.status === 'processed'" 
-                  link 
-                  type="success" 
-                  @click="showUploadToDifyDialog(row)"
-                >
-                  <el-icon><Upload /></el-icon>
-                  上传到知识库
-                </el-button>
-                <el-button 
                   v-if="row.status === 'processing'" 
                   link 
                   type="info" 
@@ -129,6 +120,87 @@
                 </el-button>
                 <el-button 
                   v-if="row.status === 'pending' || row.status === 'failed'" 
+                  link 
+                  type="danger" 
+                  @click="deleteTask(row)"
+                >
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-tab-pane>
+      
+      <el-tab-pane label="已处理文档" name="processed">
+        <template #label>
+          <span>
+            <el-icon><Check /></el-icon>
+            已处理文档
+            <el-badge v-if="processedTasks.length > 0" :value="processedTasks.length" class="tab-badge" type="success" />
+          </span>
+        </template>
+        
+        <el-card class="table-card">
+          <div class="table-toolbar">
+            <span class="toolbar-info">共 {{ processedTasks.length }} 个已处理文档</span>
+            <div class="toolbar-actions">
+              <el-button @click="loadProcessedTasks">
+                <el-icon><Refresh /></el-icon>
+                刷新
+              </el-button>
+            </div>
+          </div>
+
+          <el-table 
+            :data="processedTasks" 
+            v-loading="processedLoading" 
+            style="width: 100%"
+          >
+            <el-table-column prop="fileName" label="文件名称" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="fileType" label="类型" width="80">
+              <template #default="{ row }">
+                <el-tag size="small">{{ row.fileType?.toUpperCase() }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="status" label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag type="success">已处理</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="targetKnowledgeBaseName" label="目标知识库" width="150">
+              <template #default="{ row }">
+                <span v-if="row.targetKnowledgeBaseName">{{ row.targetKnowledgeBaseName }}</span>
+                <span v-else class="text-muted">未选择</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="difyDocumentId" label="Dify文档ID" width="150">
+              <template #default="{ row }">
+                <span v-if="row.difyDocumentId" class="text-success">已上传</span>
+                <span v-else class="text-muted">未上传</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createdAt" label="上传时间" width="180">
+              <template #default="{ row }">
+                {{ formatDateTime(row.createdAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="280" fixed="right">
+              <template #default="{ row }">
+                <el-button 
+                  link 
+                  type="success" 
+                  @click="showUploadToDifyDialog(row)"
+                >
+                  <el-icon><Upload /></el-icon>
+                  上传到知识库
+                </el-button>
+                <el-button link type="primary" @click="viewTaskDetail(row)">
+                  <el-icon><Document /></el-icon>
+                  详情
+                </el-button>
+                <el-button 
                   link 
                   type="danger" 
                   @click="deleteTask(row)"
@@ -650,7 +722,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting, Check } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 import { documentProcessApi } from '../services/documentProcess'
 import ExcelTableConfig from '../components/ExcelTableConfig.vue'
@@ -664,6 +736,9 @@ const PRIVATE_KNOWLEDGE_BASE_ID = '192e405b-2ddc-417c-8988-9d5b7149a2b9'
 const pendingTasks = ref([])
 const pendingLoading = ref(false)
 const selectedTaskIds = ref([])
+
+const processedTasks = ref([])
+const processedLoading = ref(false)
 
 const showTaskDetailDialog = ref(false)
 const currentTaskDetail = ref(null)
@@ -838,7 +913,7 @@ const loadPendingTasks = async () => {
   pendingLoading.value = true
   try {
     console.log('开始加载待处理任务...')
-    const response = await documentProcessApi.getTasks('pending,processing,processed,failed')
+    const response = await documentProcessApi.getTasks('pending,processing,failed')
     console.log('待处理任务响应:', response)
     if (response.code === 200) {
       pendingTasks.value = response.data || []
@@ -849,6 +924,24 @@ const loadPendingTasks = async () => {
     ElMessage.error('加载待处理任务失败')
   } finally {
     pendingLoading.value = false
+  }
+}
+
+const loadProcessedTasks = async () => {
+  processedLoading.value = true
+  try {
+    console.log('开始加载已处理任务...')
+    const response = await documentProcessApi.getTasks('processed')
+    console.log('已处理任务响应:', response)
+    if (response.code === 200) {
+      processedTasks.value = response.data || []
+      console.log('已处理任务数量:', processedTasks.value.length)
+    }
+  } catch (error) {
+    console.error('加载已处理任务失败:', error)
+    ElMessage.error('加载已处理任务失败')
+  } finally {
+    processedLoading.value = false
   }
 }
 
@@ -880,8 +973,11 @@ const pollTaskStatus = async (taskId) => {
           setTimeout(poll, 3000)
         } else if (task.status === 'processed') {
           ElMessage.success('文档处理完成')
+          await loadPendingTasks()
+          await loadProcessedTasks()
         } else if (task.status === 'failed') {
           ElMessage.error('文档处理失败: ' + task.errorMessage)
+          await loadPendingTasks()
         }
       }
     } catch (error) {
@@ -915,6 +1011,7 @@ const uploadToDify = async () => {
       ElMessage.success('已开始上传到知识库')
       showDifyUploadDialog.value = false
       await loadPendingTasks()
+      await loadProcessedTasks()
     }
   } catch (error) {
     console.error('上传到知识库失败:', error)
@@ -995,6 +1092,7 @@ const deleteTask = async (task) => {
     if (response.code === 200) {
       ElMessage.success('删除成功')
       await loadPendingTasks()
+      await loadProcessedTasks()
     }
   } catch (error) {
     if (error !== 'cancel') {
@@ -1604,6 +1702,7 @@ const handleExcelConfigProcess = async (taskId) => {
 onMounted(async () => {
   await loadKnowledgeBases()
   await loadPendingTasks()
+  await loadProcessedTasks()
   if (knowledgeBases.value.length > 0) {
     await loadDocuments()
   }
@@ -1978,6 +2077,10 @@ onMounted(async () => {
 
 .text-muted {
   color: #909399;
+}
+
+.text-success {
+  color: #67c23a;
 }
 
 .upload-options {

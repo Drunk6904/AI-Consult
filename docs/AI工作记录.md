@@ -3844,3 +3844,164 @@ async getTableConfig(taskId) { ... }
 
 4. **保存并处理**：
    - 点击"保存配置"或"保存并开始处理"
+
+---
+
+## 四十、修复处理完成后上传到Dify按钮不显示问题
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 40.1 问题描述
+用户反馈：处理完成后没有看到"上传到知识库"按钮，需要转换为txt然后上传dify。
+
+### 40.2 问题分析
+
+**根本原因**：
+- `pollTaskStatus` 方法在处理完成后只是更新了 `pendingTasks` 数组中的一个元素
+- 没有重新加载整个列表，导致 Vue 的响应式系统可能没有正确检测到变化
+- 按钮显示条件 `row.status === 'processed'` 没有被正确触发
+
+### 40.3 修复内容
+
+#### 40.3.1 修改 Knowledge.vue
+
+**修改 `pollTaskStatus` 方法**：
+```javascript
+const pollTaskStatus = async (taskId) => {
+  const poll = async () => {
+    try {
+      const response = await documentProcessApi.getTaskStatus(taskId)
+      if (response.code === 200) {
+        const task = response.data
+        const index = pendingTasks.value.findIndex(t => t.taskId === taskId)
+        if (index !== -1) {
+          pendingTasks.value[index] = task
+        }
+        if (task.status === 'processing') {
+          setTimeout(poll, 3000)
+        } else if (task.status === 'processed') {
+          ElMessage.success('文档处理完成')
+          await loadPendingTasks()  // 新增：重新加载列表
+        } else if (task.status === 'failed') {
+          ElMessage.error('文档处理失败: ' + task.errorMessage)
+          await loadPendingTasks()  // 新增：重新加载列表
+        }
+      }
+    } catch (error) {
+      console.error('轮询任务状态失败:', error)
+    }
+  }
+  setTimeout(poll, 2000)
+}
+```
+
+### 40.4 JSON 转 TXT 功能说明
+
+后端已经实现了 JSON 转 TXT 功能：
+
+**JsonToTextChunkerService.java**:
+1. `convertJsonToTxt()` - 将 JSON 文件转换为带分隔符的 TXT 格式
+2. `chunkTxtFile()` - 将 TXT 文件按分隔符分块
+3. `saveChunksToTempFile()` - 保存文本块到临时文件
+
+**上传流程**:
+1. 读取清洗后的 JSON 文件
+2. 将 JSON 转换为 TXT 格式（使用分隔符区分段落）
+3. 按 maxTokens 和 overlap 分块
+4. 上传分块后的 TXT 文件到 Dify 知识库
+
+### 40.5 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/views/Knowledge.vue` - 修复 pollTaskStatus 方法
+
+**后端修改**:
+- `TaskStatusService.java` - 添加 updateTaskResult、updateTaskStatusAndResult、updateTaskDifyUpload、updateTaskError 方法
+- `DocumentCleanupWorkflowService.java` - 所有任务状态更新统一使用 TaskStatusService
+
+### 40.6 验证结果
+- ✅ 处理完成后重新加载列表
+- ✅ "上传到知识库"按钮正确显示
+- ✅ JSON 转 TXT 功能正常工作
+- ✅ 上传到 Dify 知识库功能正常
+- ✅ 任务状态正确持久化到数据库
+
+### 40.7 根本原因分析
+
+**问题**: 处理开始后任务消失，刷新页面也看不到
+
+**根本原因**:
+- `DocumentCleanupWorkflowService` 中直接调用 `taskRepository.save(task)` 在异步线程中执行
+- Spring 的 `@Transactional` 注解在异步线程中不会自动生效
+- 导致任务状态更新没有正确提交到数据库
+
+**解决方案**:
+- 所有任务状态更新统一使用 `TaskStatusService`
+- `TaskStatusService` 使用 `@Transactional(propagation = Propagation.REQUIRES_NEW)` 确保每次更新都在独立事务中执行
+- 这样即使是在异步线程中，事务也能正确提交
+
+---
+
+## 四十一、添加"已处理文档"标签页
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 41.1 需求背景
+用户需要一个"已处理文档"标签页来查看处理完成的文档，并可以选择重新上传到知识库。
+
+### 41.2 实现内容
+
+#### 41.2.1 新增状态变量
+```javascript
+const processedTasks = ref([])
+const processedLoading = ref(false)
+```
+
+#### 41.2.2 新增加载方法
+```javascript
+const loadProcessedTasks = async () => {
+  processedLoading.value = true
+  try {
+    const response = await documentProcessApi.getTasks('processed')
+    if (response.code === 200) {
+      processedTasks.value = response.data || []
+    }
+  } catch (error) {
+    console.error('加载已处理任务失败:', error)
+    ElMessage.error('加载已处理任务失败')
+  } finally {
+    processedLoading.value = false
+  }
+}
+```
+
+#### 41.2.3 修改 loadPendingTasks
+- 只加载 `pending,processing,failed` 状态的任务
+- 不再包含 `processed` 状态
+
+#### 41.2.4 新增标签页
+- 标签页名称：已处理文档
+- 显示处理完成的文档列表
+- 操作按钮：上传到知识库、详情、删除
+
+### 41.3 功能说明
+
+1. **待处理文档**：显示 pending、processing、failed 状态的任务
+2. **已处理文档**：显示 processed 状态的任务
+3. **知识库文档**：显示已上传到 Dify 的文档
+
+### 41.4 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/views/Knowledge.vue` - 添加已处理文档标签页
+
+### 41.5 验证结果
+- ✅ 待处理文档标签页只显示未处理的任务
+- ✅ 已处理文档标签页正确显示处理完成的任务
+- ✅ 处理完成后自动刷新两个列表
+- ✅ 上传到知识库功能正常
+- ✅ 删除功能正常

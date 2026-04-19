@@ -170,21 +170,20 @@ public class DocumentCleanupWorkflowService {
                 String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
                 log.info("JSON 已转换为 TXT: {}", txtFilePath);
 
-                updateTaskStatus(taskId, "processed", 100, "处理完成");
-
                 Map<String, Object> resultData = new HashMap<>();
                 resultData.put("cleanedContentPath", cleanedPath);
                 resultData.put("txtFilePath", txtFilePath);
                 resultData.put("segmentCount", cleanedContent.size());
 
-                task.setResultData(objectMapper.writeValueAsString(resultData));
-                taskRepository.save(task);
+                String resultDataJson = objectMapper.writeValueAsString(resultData);
+                taskStatusService.updateTaskStatusAndResult(taskId, "processed", 100, "处理完成", resultDataJson);
 
                 log.info("Excel 清洗任务完成，任务 ID: {}, TXT 文件路径：{}", taskId, txtFilePath);
                 return Mono.just(taskId);
 
             } catch (Exception e) {
                 log.error("Excel 清洗工作流执行失败，任务ID: {}", taskId, e);
+                handleError(taskId, e);
                 return Mono.error(e);
             }
         });
@@ -222,8 +221,6 @@ public class DocumentCleanupWorkflowService {
                         task.getFileName() + "_chunked.txt",
                         knowledgeBaseId).block();
 
-                task.setDifyDocumentId(documentId);
-
                 Map<String, Object> resultData = new HashMap<>();
                 resultData.put("difyDocumentId", documentId);
                 resultData.put("difyUploadStatus", "success");
@@ -232,8 +229,8 @@ public class DocumentCleanupWorkflowService {
                 resultData.put("txtFilePath", txtFilePath);
                 resultData.put("chunkedFilePath", chunkedFilePath);
 
-                task.setResultData(objectMapper.writeValueAsString(resultData));
-                taskRepository.save(task);
+                String resultDataJson = objectMapper.writeValueAsString(resultData);
+                taskStatusService.updateTaskDifyUpload(taskId, documentId, resultDataJson);
 
                 log.info("文档已上传到 Dify，文档 ID: {}, 任务 ID: {}, 分块数：{}", documentId, taskId, chunks.size());
                 return Mono.just(documentId);
@@ -285,11 +282,8 @@ public class DocumentCleanupWorkflowService {
             resultData.put("cleanedContentPath", cleanedPath);
             resultData.put("txtFilePath", txtPath);
 
-            DocumentProcessTask task = taskRepository.findByTaskId(taskId)
-                    .orElseThrow(() -> new RuntimeException("Task not found: " + taskId));
-
-            task.setResultData(objectMapper.writeValueAsString(resultData));
-            taskRepository.save(task);
+            String resultDataJson = objectMapper.writeValueAsString(resultData);
+            taskStatusService.updateTaskResult(taskId, resultDataJson);
             log.info("任务结果已保存，任务 ID: {}, TXT 文件路径：{}", taskId, txtPath);
             return taskId;
         }).subscribeOn(Schedulers.boundedElastic());
@@ -301,12 +295,7 @@ public class DocumentCleanupWorkflowService {
 
     private void handleError(String taskId, Throwable e) {
         log.error("工作流执行失败，任务ID: {}", taskId, e);
-        taskRepository.findByTaskId(taskId).ifPresent(task -> {
-            task.setStatus("failed");
-            task.setErrorMessage(e.getMessage());
-            task.setUpdatedAt(LocalDateTime.now());
-            taskRepository.save(task);
-        });
+        taskStatusService.updateTaskError(taskId, e.getMessage());
     }
 
     private void ensureOutputDirectoryExists() throws IOException {

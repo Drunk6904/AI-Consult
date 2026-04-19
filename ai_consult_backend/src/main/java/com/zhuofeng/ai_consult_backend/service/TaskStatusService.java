@@ -36,4 +36,53 @@ public class TaskStatusService {
             }
         });
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateTaskResult(String taskId, String resultData) {
+        taskRepository.findByTaskId(taskId).ifPresent(task -> {
+            task.setResultData(resultData);
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+            log.info("任务结果更新: 任务ID={}", taskId);
+        });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateTaskStatusAndResult(String taskId, String status, int progress, String message, String resultData) {
+        taskRepository.findByTaskId(taskId).ifPresent(task -> {
+            task.setStatus(status);
+            task.setProgress(progress);
+            task.setProgressMessage(message);
+            task.setResultData(resultData);
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+            if (message != null) {
+                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%, {}", taskId, status, progress, message);
+            } else {
+                log.info("任务状态更新: 任务ID={}, 状态={}, 进度={}%", taskId, status, progress);
+            }
+        });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateTaskDifyUpload(String taskId, String difyDocumentId, String resultData) {
+        taskRepository.findByTaskId(taskId).ifPresent(task -> {
+            task.setDifyDocumentId(difyDocumentId);
+            task.setResultData(resultData);
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+            log.info("任务Dify上传更新: 任务ID={}, 文档ID={}", taskId, difyDocumentId);
+        });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateTaskError(String taskId, String errorMessage) {
+        taskRepository.findByTaskId(taskId).ifPresent(task -> {
+            task.setStatus("failed");
+            task.setErrorMessage(errorMessage);
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+            log.info("任务错误更新: 任务ID={}, 错误信息={}", taskId, errorMessage);
+        });
+    }
 }
