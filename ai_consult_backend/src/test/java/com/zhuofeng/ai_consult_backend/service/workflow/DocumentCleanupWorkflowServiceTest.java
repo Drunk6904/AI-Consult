@@ -31,6 +31,9 @@ public class DocumentCleanupWorkflowServiceTest {
     private ContentCleanerService contentCleanerService;
 
     @Mock
+    private TableDataCleanerService tableDataCleanerService;
+
+    @Mock
     private DocumentProcessTaskRepository taskRepository;
 
     @Mock
@@ -50,6 +53,7 @@ public class DocumentCleanupWorkflowServiceTest {
             documentConverterService,
             outlineGeneratorService,
             contentCleanerService,
+            tableDataCleanerService,
             taskRepository,
             objectMapper,
             difyService,

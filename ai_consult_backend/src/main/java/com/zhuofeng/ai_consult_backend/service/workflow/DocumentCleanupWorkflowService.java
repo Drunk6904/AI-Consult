@@ -129,7 +129,7 @@ public class DocumentCleanupWorkflowService {
                                                     .flatMap(paths -> {
                                                         String cleanedPath = paths[0];
                                                         String txtPath = paths[1];
-                                                        updateTaskStatus(taskId, "completed", 100, "处理完成");
+                                                        updateTaskStatus(taskId, "processed", 100, "处理完成");
                                                         return saveTaskResult(taskId, rawMarkdownPath, outlinePath,
                                                                 cleanedPath, txtPath, originalFileName);
                                                     }));
@@ -160,7 +160,7 @@ public class DocumentCleanupWorkflowService {
                 String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
                 log.info("JSON 已转换为 TXT: {}", txtFilePath);
 
-                updateTaskStatus(taskId, "completed", 100, "处理完成");
+                updateTaskStatus(taskId, "processed", 100, "处理完成");
 
                 Map<String, Object> resultData = new HashMap<>();
                 resultData.put("cleanedContentPath", cleanedPath);
@@ -182,8 +182,8 @@ public class DocumentCleanupWorkflowService {
         });
     }
 
-    public Mono<String> uploadToDify(String taskId) {
-        log.info("上传文档到 Dify，任务 ID: {}", taskId);
+    public Mono<String> uploadToDify(String taskId, String knowledgeBaseId) {
+        log.info("上传文档到 Dify，任务 ID: {}, 知识库 ID: {}", taskId, knowledgeBaseId);
 
         return Mono.defer(() -> {
             DocumentProcessTask task = taskRepository.findByTaskId(taskId)
@@ -197,31 +197,29 @@ public class DocumentCleanupWorkflowService {
             }
 
             try {
-                // 将 JSON 转换为 TXT 格式（带分隔符）
                 log.info("将 JSON 转换为 TXT 格式，使用分隔符区分段落");
                 String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
                 File txtFile = new File(txtFilePath);
 
-                // 按分隔符分块
                 log.info("按分隔符分块，maxTokens={}, overlap={}", maxTokens, overlap);
                 List<String> chunks = jsonToTextChunkerService.chunkTxtFile(txtFilePath, maxTokens, overlap);
                 log.info("文本被分为 {} 个块", chunks.size());
 
-                // 保存分块后的文本到临时文件
                 String chunkedFilePath = jsonToTextChunkerService.saveChunksToTempFile(chunks);
                 File chunkedFile = new File(chunkedFilePath);
 
-                // 上传到 Dify
-                log.info("上传 TXT 文件到 Dify");
-                String documentId = difyService.uploadDocument(
+                log.info("上传 TXT 文件到 Dify 知识库: {}", knowledgeBaseId);
+                String documentId = difyService.uploadDocumentToKnowledgeBase(
                         chunkedFile,
                         task.getFileName() + "_chunked.txt",
-                        uploadToPublicKnowledge).block();
+                        knowledgeBaseId).block();
+
+                task.setDifyDocumentId(documentId);
 
                 Map<String, Object> resultData = new HashMap<>();
                 resultData.put("difyDocumentId", documentId);
                 resultData.put("difyUploadStatus", "success");
-                resultData.put("knowledgeBase", uploadToPublicKnowledge ? "public" : "private");
+                resultData.put("knowledgeBaseId", knowledgeBaseId);
                 resultData.put("chunkCount", chunks.size());
                 resultData.put("txtFilePath", txtFilePath);
                 resultData.put("chunkedFilePath", chunkedFilePath);
@@ -236,6 +234,10 @@ public class DocumentCleanupWorkflowService {
                 return Mono.error(e);
             }
         });
+    }
+
+    public Mono<String> uploadToDify(String taskId) {
+        return uploadToDify(taskId, publicKnowledgeBaseId);
     }
 
     private String saveRawMarkdown(String taskId, String markdown) throws IOException {

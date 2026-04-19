@@ -8,118 +8,253 @@
       </el-button>
     </div>
     
-    <el-tabs v-model="activeKnowledgeBase" @tab-change="loadDocuments" class="knowledge-tabs">
-      <el-tab-pane 
-        v-for="kb in knowledgeBases" 
-        :key="kb.id" 
-        :label="kb.name" 
-        :name="kb.id"
-      >
+    <el-tabs v-model="activeMainTab" class="main-tabs">
+      <el-tab-pane label="待处理文档" name="pending">
+        <template #label>
+          <span>
+            <el-icon><Clock /></el-icon>
+            待处理文档
+            <el-badge v-if="pendingTasks.length > 0" :value="pendingTasks.length" class="tab-badge" />
+          </span>
+        </template>
+        
+        <el-card class="table-card">
+          <div class="table-toolbar">
+            <span class="toolbar-info">共 {{ pendingTasks.length }} 个待处理文档</span>
+            <div class="toolbar-actions">
+              <el-button 
+                type="primary" 
+                :disabled="selectedTaskIds.length === 0"
+                @click="batchProcessTasks"
+              >
+                <el-icon><VideoPlay /></el-icon>
+                批量处理 ({{ selectedTaskIds.length }})
+              </el-button>
+              <el-button 
+                type="danger" 
+                :disabled="selectedTaskIds.length === 0"
+                @click="batchDeleteTasks"
+              >
+                <el-icon><Delete /></el-icon>
+                批量删除 ({{ selectedTaskIds.length }})
+              </el-button>
+              <el-button @click="loadPendingTasks">
+                <el-icon><Refresh /></el-icon>
+                刷新
+              </el-button>
+            </div>
+          </div>
+
+          <el-table 
+            :data="pendingTasks" 
+            v-loading="pendingLoading" 
+            style="width: 100%"
+            @selection-change="handleTaskSelectionChange"
+          >
+            <el-table-column type="selection" width="55" />
+            <el-table-column prop="fileName" label="文件名称" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="fileType" label="类型" width="80">
+              <template #default="{ row }">
+                <el-tag size="small">{{ row.fileType?.toUpperCase() }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="status" label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag :type="getTaskStatusTag(row.status)">
+                  {{ getTaskStatusText(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="progress" label="进度" width="150">
+              <template #default="{ row }">
+                <el-progress 
+                  :percentage="row.progress || 0" 
+                  :status="row.status === 'processed' ? 'success' : (row.status === 'failed' ? 'exception' : '')"
+                  :stroke-width="10"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column prop="progressMessage" label="进度信息" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="targetKnowledgeBaseName" label="目标知识库" width="150">
+              <template #default="{ row }">
+                <span v-if="row.targetKnowledgeBaseName">{{ row.targetKnowledgeBaseName }}</span>
+                <span v-else class="text-muted">未选择</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createdAt" label="上传时间" width="180">
+              <template #default="{ row }">
+                {{ formatDateTime(row.createdAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="280" fixed="right">
+              <template #default="{ row }">
+                <el-button 
+                  v-if="row.status === 'pending'" 
+                  link 
+                  type="primary" 
+                  @click="startProcessTask(row)"
+                >
+                  <el-icon><VideoPlay /></el-icon>
+                  处理
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'processed'" 
+                  link 
+                  type="success" 
+                  @click="showUploadToDifyDialog(row)"
+                >
+                  <el-icon><Upload /></el-icon>
+                  上传到知识库
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'processing'" 
+                  link 
+                  type="info" 
+                  disabled
+                >
+                  处理中...
+                </el-button>
+                <el-button link type="primary" @click="viewTaskDetail(row)">
+                  <el-icon><Document /></el-icon>
+                  详情
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'pending' || row.status === 'failed'" 
+                  link 
+                  type="danger" 
+                  @click="deleteTask(row)"
+                >
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-tab-pane>
+      
+      <el-tab-pane label="知识库文档" name="knowledge">
         <template #label>
           <span>
             <el-icon><Folder /></el-icon>
-            {{ kb.name }} ({{ kb.document_count || 0 }})
+            知识库文档
           </span>
         </template>
+        
+        <el-tabs v-model="activeKnowledgeBase" @tab-change="loadDocuments" class="knowledge-tabs">
+          <el-tab-pane 
+            v-for="kb in knowledgeBases" 
+            :key="kb.id" 
+            :label="kb.name" 
+            :name="kb.id"
+          >
+            <template #label>
+              <span>
+                <el-icon><Folder /></el-icon>
+                {{ kb.name }} ({{ kb.document_count || 0 }})
+              </span>
+            </template>
+          </el-tab-pane>
+        </el-tabs>
+
+        <el-card class="search-card">
+          <el-form :inline="true">
+            <el-form-item label="关键词">
+              <el-input 
+                v-model="searchForm.keyword" 
+                placeholder="搜索文档标题" 
+                clearable 
+                @keyup.enter="handleSearch"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="handleSearch">
+                <el-icon><Search /></el-icon>
+                查询
+              </el-button>
+              <el-button @click="handleReset">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </el-card>
+        
+        <el-card class="table-card">
+          <div class="table-toolbar">
+            <span class="toolbar-info">共 {{ documents.length }} 个文档</span>
+            <el-button 
+              type="danger" 
+              :disabled="selectedDocuments.length === 0"
+              @click="handleBatchDelete"
+            >
+              <el-icon><Delete /></el-icon>
+              批量删除 ({{ selectedDocuments.length }})
+            </el-button>
+          </div>
+
+          <el-table 
+            :data="filteredDocuments" 
+            v-loading="loading" 
+            style="width: 100%"
+            @selection-change="handleSelectionChange"
+          >
+            <el-table-column type="selection" width="55" />
+            <el-table-column prop="id" label="ID" width="280" show-overflow-tooltip />
+            <el-table-column prop="name" label="文档名称" min-width="250" show-overflow-tooltip />
+            <el-table-column prop="word_count" label="字数" width="100" />
+            <el-table-column prop="indexing_status" label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag :type="getIndexingStatusTag(row.indexing_status)">
+                  {{ getIndexingStatusText(row.indexing_status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="created_at" label="创建时间" width="180">
+              <template #default="{ row }">
+                {{ formatTimestamp(row.created_at) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="本地文件" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.hasLocalFile ? 'success' : 'info'">
+                  {{ row.hasLocalFile ? '存在' : '不存在' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="240" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="viewDocumentDetail(row)">
+                  <el-icon><Document /></el-icon>
+                  详情
+                </el-button>
+                <el-button 
+                  v-if="row.hasLocalFile" 
+                  link 
+                  type="primary" 
+                  @click="viewLocalFile(row)"
+                >
+                  <el-icon><Folder /></el-icon>
+                  本地文件
+                </el-button>
+                <el-button link type="danger" @click="handleDelete(row)">
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          
+          <el-pagination
+            v-model:current-page="pagination.page"
+            v-model:page-size="pagination.size"
+            :total="filteredDocuments.length"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @size-change="handleSizeChange"
+            @current-change="handlePageChange"
+            class="pagination"
+          />
+        </el-card>
       </el-tab-pane>
     </el-tabs>
-
-    <el-card class="search-card">
-      <el-form :inline="true">
-        <el-form-item label="关键词">
-          <el-input 
-            v-model="searchForm.keyword" 
-            placeholder="搜索文档标题" 
-            clearable 
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch">
-            <el-icon><Search /></el-icon>
-            查询
-          </el-button>
-          <el-button @click="handleReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-    
-    <el-card class="table-card">
-      <div class="table-toolbar">
-        <span class="toolbar-info">共 {{ documents.length }} 个文档</span>
-        <el-button 
-          type="danger" 
-          :disabled="selectedDocuments.length === 0"
-          @click="handleBatchDelete"
-        >
-          <el-icon><Delete /></el-icon>
-          批量删除 ({{ selectedDocuments.length }})
-        </el-button>
-      </div>
-
-      <el-table 
-        :data="filteredDocuments" 
-        v-loading="loading" 
-        style="width: 100%"
-        @selection-change="handleSelectionChange"
-      >
-        <el-table-column type="selection" width="55" />
-        <el-table-column prop="id" label="ID" width="280" show-overflow-tooltip />
-        <el-table-column prop="name" label="文档名称" min-width="250" show-overflow-tooltip />
-        <el-table-column prop="word_count" label="字数" width="100" />
-        <el-table-column prop="indexing_status" label="状态" width="120">
-          <template #default="{ row }">
-            <el-tag :type="getIndexingStatusTag(row.indexing_status)">
-              {{ getIndexingStatusText(row.indexing_status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="180">
-          <template #default="{ row }">
-            {{ formatTimestamp(row.created_at) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="本地文件" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.hasLocalFile ? 'success' : 'info'">
-              {{ row.hasLocalFile ? '存在' : '不存在' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="viewDocumentDetail(row)">
-              <el-icon><Document /></el-icon>
-              详情
-            </el-button>
-            <el-button 
-              v-if="row.hasLocalFile" 
-              link 
-              type="primary" 
-              @click="viewLocalFile(row)"
-            >
-              <el-icon><Folder /></el-icon>
-              本地文件
-            </el-button>
-            <el-button link type="danger" @click="handleDelete(row)">
-              <el-icon><Delete /></el-icon>
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      
-      <el-pagination
-        v-model:current-page="pagination.page"
-        v-model:page-size="pagination.size"
-        :total="filteredDocuments.length"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="handleSizeChange"
-        @current-change="handlePageChange"
-        class="pagination"
-      />
-    </el-card>
 
     <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
       <el-upload
@@ -143,17 +278,23 @@
 
       <el-divider />
       
-      <div class="knowledge-base-selector">
-        <p class="selector-label">选择目标知识库：</p>
-        <el-checkbox-group v-model="selectedKnowledgeBases">
-          <el-checkbox 
-            v-for="kb in knowledgeBases" 
-            :key="kb.id" 
-            :label="kb.id"
-          >
-            {{ kb.name }}
-          </el-checkbox>
-        </el-checkbox-group>
+      <div class="upload-options">
+        <el-form-item label="目标知识库">
+          <el-select v-model="uploadKnowledgeBaseId" placeholder="选择目标知识库（可选）" clearable style="width: 100%">
+            <el-option 
+              v-for="kb in knowledgeBases" 
+              :key="kb.id" 
+              :label="kb.name" 
+              :value="kb.id"
+            />
+          </el-select>
+          <div class="option-hint">处理完成后可修改</div>
+        </el-form-item>
+        
+        <el-form-item>
+          <el-checkbox v-model="autoProcess">自动开始处理</el-checkbox>
+          <div class="option-hint">勾选后上传完成自动开始清洗处理</div>
+        </el-form-item>
       </div>
 
       <template #footer>
@@ -161,10 +302,39 @@
         <el-button 
           type="primary" 
           :loading="uploading" 
-          :disabled="!selectedFile || selectedKnowledgeBases.length === 0"
+          :disabled="!selectedFile"
           @click="handleUpload"
         >
           上传
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showDifyUploadDialog" title="上传到知识库" width="500px">
+      <el-form label-width="100px">
+        <el-form-item label="文档名称">
+          <span>{{ currentUploadTask?.fileName }}</span>
+        </el-form-item>
+        <el-form-item label="选择知识库">
+          <el-select v-model="difyUploadKnowledgeBaseId" placeholder="请选择知识库" style="width: 100%">
+            <el-option 
+              v-for="kb in knowledgeBases" 
+              :key="kb.id" 
+              :label="kb.name" 
+              :value="kb.id"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showDifyUploadDialog = false">取消</el-button>
+        <el-button 
+          type="primary" 
+          :loading="difyUploading" 
+          :disabled="!difyUploadKnowledgeBaseId"
+          @click="uploadToDify"
+        >
+          确认上传
         </el-button>
       </template>
     </el-dialog>
@@ -388,13 +558,19 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
+import { documentProcessApi } from '../services/documentProcess'
 
+const activeMainTab = ref('pending')
 const activeKnowledgeBase = ref('')
 const knowledgeBases = ref([])
 const PUBLIC_KNOWLEDGE_BASE_ID = '9dea1ed9-6878-4c41-8d19-e8c323267dff'
 const PRIVATE_KNOWLEDGE_BASE_ID = '192e405b-2ddc-417c-8988-9d5b7149a2b9'
+
+const pendingTasks = ref([])
+const pendingLoading = ref(false)
+const selectedTaskIds = ref([])
 
 const searchForm = reactive({
   keyword: ''
@@ -411,7 +587,13 @@ const pagination = reactive({
 const showUploadDialog = ref(false)
 const selectedFile = ref(null)
 const uploading = ref(false)
-const selectedKnowledgeBases = ref([])
+const uploadKnowledgeBaseId = ref('')
+const autoProcess = ref(false)
+
+const showDifyUploadDialog = ref(false)
+const currentUploadTask = ref(null)
+const difyUploadKnowledgeBaseId = ref('')
+const difyUploading = ref(false)
 
 const selectedDocuments = ref([])
 
@@ -540,7 +722,6 @@ const loadKnowledgeBases = async () => {
       
       if (knowledgeBases.value.length > 0) {
         activeKnowledgeBase.value = knowledgeBases.value[0].id
-        selectedKnowledgeBases.value = [knowledgeBases.value[0].id]
         console.log('默认选中知识库:', activeKnowledgeBase.value)
       }
     }
@@ -548,6 +729,230 @@ const loadKnowledgeBases = async () => {
     console.error('加载知识库列表失败:', error)
     ElMessage.error('加载知识库列表失败')
   }
+}
+
+const loadPendingTasks = async () => {
+  pendingLoading.value = true
+  try {
+    console.log('开始加载待处理任务...')
+    const response = await documentProcessApi.getTasks('pending,processing,processed,failed')
+    console.log('待处理任务响应:', response)
+    if (response.code === 200) {
+      pendingTasks.value = response.data || []
+      console.log('待处理任务数量:', pendingTasks.value.length)
+    }
+  } catch (error) {
+    console.error('加载待处理任务失败:', error)
+    ElMessage.error('加载待处理任务失败')
+  } finally {
+    pendingLoading.value = false
+  }
+}
+
+const startProcessTask = async (task) => {
+  try {
+    const response = await documentProcessApi.startProcessing(task.taskId)
+    if (response.code === 200) {
+      ElMessage.success('开始处理文档')
+      await loadPendingTasks()
+      pollTaskStatus(task.taskId)
+    }
+  } catch (error) {
+    console.error('启动处理失败:', error)
+    ElMessage.error('启动处理失败')
+  }
+}
+
+const pollTaskStatus = async (taskId) => {
+  const poll = async () => {
+    try {
+      const response = await documentProcessApi.getTaskStatus(taskId)
+      if (response.code === 200) {
+        const task = response.data
+        const index = pendingTasks.value.findIndex(t => t.taskId === taskId)
+        if (index !== -1) {
+          pendingTasks.value[index] = task
+        }
+        if (task.status === 'processing') {
+          setTimeout(poll, 3000)
+        } else if (task.status === 'processed') {
+          ElMessage.success('文档处理完成')
+        } else if (task.status === 'failed') {
+          ElMessage.error('文档处理失败: ' + task.errorMessage)
+        }
+      }
+    } catch (error) {
+      console.error('轮询任务状态失败:', error)
+    }
+  }
+  setTimeout(poll, 2000)
+}
+
+const showUploadToDifyDialog = (task) => {
+  currentUploadTask.value = task
+  difyUploadKnowledgeBaseId.value = task.targetKnowledgeBaseId || ''
+  showDifyUploadDialog.value = true
+}
+
+const uploadToDify = async () => {
+  if (!difyUploadKnowledgeBaseId.value) {
+    ElMessage.warning('请选择知识库')
+    return
+  }
+  
+  difyUploading.value = true
+  try {
+    const kb = knowledgeBases.value.find(k => k.id === difyUploadKnowledgeBaseId.value)
+    const response = await documentProcessApi.uploadToDify(
+      currentUploadTask.value.taskId,
+      difyUploadKnowledgeBaseId.value,
+      kb?.name || ''
+    )
+    if (response.code === 200) {
+      ElMessage.success('已开始上传到知识库')
+      showDifyUploadDialog.value = false
+      await loadPendingTasks()
+    }
+  } catch (error) {
+    console.error('上传到知识库失败:', error)
+    ElMessage.error('上传到知识库失败')
+  } finally {
+    difyUploading.value = false
+  }
+}
+
+const viewTaskDetail = (task) => {
+  ElMessage.info('任务详情功能开发中')
+}
+
+const deleteTask = async (task) => {
+  try {
+    await ElMessageBox.confirm('确认删除该任务吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    const response = await documentProcessApi.deleteTask(task.taskId)
+    if (response.code === 200) {
+      ElMessage.success('删除成功')
+      await loadPendingTasks()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除任务失败:', error)
+      ElMessage.error('删除任务失败')
+    }
+  }
+}
+
+const handleTaskSelectionChange = (selection) => {
+  selectedTaskIds.value = selection.map(item => item.taskId)
+}
+
+const batchProcessTasks = async () => {
+  if (selectedTaskIds.value.length === 0) {
+    ElMessage.warning('请选择要处理的任务')
+    return
+  }
+  
+  const pendingTasksToProcess = pendingTasks.value.filter(
+    t => selectedTaskIds.value.includes(t.taskId) && (t.status === 'pending' || t.status === 'failed')
+  )
+  
+  if (pendingTasksToProcess.length === 0) {
+    ElMessage.warning('所选任务中没有可处理的任务（仅待处理或失败状态可处理）')
+    return
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      `确认批量处理 ${pendingTasksToProcess.length} 个任务吗？任务将按顺序逐个处理。`,
+      '批量处理确认',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+    )
+    
+    const taskIdsToProcess = pendingTasksToProcess.map(t => t.taskId)
+    const response = await documentProcessApi.startBatchProcessing(taskIdsToProcess)
+    
+    if (response.code === 200) {
+      ElMessage.success(`已开始批量处理 ${pendingTasksToProcess.length} 个任务`)
+      selectedTaskIds.value = []
+      await loadPendingTasks()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量处理失败:', error)
+      ElMessage.error('批量处理失败')
+    }
+  }
+}
+
+const batchDeleteTasks = async () => {
+  if (selectedTaskIds.value.length === 0) {
+    ElMessage.warning('请选择要删除的任务')
+    return
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      `确认批量删除 ${selectedTaskIds.value.length} 个任务吗？此操作不可恢复。`,
+      '批量删除确认',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const response = await documentProcessApi.deleteTasks(selectedTaskIds.value)
+    
+    if (response.code === 200) {
+      const result = response.data
+      if (result.failCount > 0) {
+        ElMessage.warning(`删除完成：成功 ${result.successCount} 个，失败 ${result.failCount} 个`)
+      } else {
+        ElMessage.success(`成功删除 ${result.successCount} 个任务`)
+      }
+      selectedTaskIds.value = []
+      await loadPendingTasks()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量删除失败:', error)
+      ElMessage.error('批量删除失败')
+    }
+  }
+}
+
+const getTaskStatusTag = (status) => {
+  const statusMap = {
+    'pending': 'info',
+    'processing': 'warning',
+    'processed': 'success',
+    'uploaded': 'success',
+    'failed': 'danger'
+  }
+  return statusMap[status] || 'info'
+}
+
+const getTaskStatusText = (status) => {
+  const statusMap = {
+    'pending': '待处理',
+    'processing': '处理中',
+    'processed': '已处理',
+    'uploaded': '已上传',
+    'failed': '失败'
+  }
+  return statusMap[status] || status
+}
+
+const formatDateTime = (dateTime) => {
+  if (!dateTime) return '-'
+  return new Date(dateTime).toLocaleString('zh-CN')
 }
 
 const loadDocuments = async () => {
@@ -644,39 +1049,32 @@ const handleUpload = async () => {
     return
   }
 
-  if (selectedKnowledgeBases.value.length === 0) {
-    ElMessage.warning('请至少选择一个知识库')
-    return
-  }
-
   uploading.value = true
   try {
-    const uploadPromises = selectedKnowledgeBases.value.map(async (kbId) => {
-      const kb = knowledgeBases.value.find(k => k.id === kbId)
-      const isPublic = kb ? kb.isPublic : true
-      const result = await knowledgeApi.uploadDocument(selectedFile.value.raw, isPublic)
-      return { kbId, result }
-    })
+    const kb = knowledgeBases.value.find(k => k.id === uploadKnowledgeBaseId.value)
+    const response = await documentProcessApi.uploadDocument(
+      selectedFile.value.raw,
+      autoProcess.value,
+      uploadKnowledgeBaseId.value || null,
+      kb?.name || null
+    )
 
-    const results = await Promise.all(uploadPromises)
-    const successCount = results.filter(r => r.result.success).length
-    const failCount = results.length - successCount
-
-    if (successCount > 0) {
-      ElMessage.success(`成功上传到 ${successCount} 个知识库`)
-      if (failCount > 0) {
-        ElMessage.warning(`${failCount} 个知识库上传失败`)
-      }
+    if (response.code === 200) {
+      ElMessage.success('上传成功')
       showUploadDialog.value = false
       selectedFile.value = null
-      selectedKnowledgeBases.value = [activeKnowledgeBase.value]
-      await loadDocuments()
+      uploadKnowledgeBaseId.value = ''
+      autoProcess.value = false
+      await loadPendingTasks()
+      if (autoProcess.value && response.data?.taskId) {
+        pollTaskStatus(response.data.taskId)
+      }
     } else {
-      ElMessage.error('上传失败')
+      ElMessage.error(response.message || '上传失败')
     }
   } catch (error) {
     console.error('上传失败:', error)
-    ElMessage.error(error.response?.data?.message || '上传失败')
+    ElMessage.error(error.message || '上传失败')
   } finally {
     uploading.value = false
   }
@@ -1019,6 +1417,7 @@ const getIndexingStatusText = (status) => {
 
 onMounted(async () => {
   await loadKnowledgeBases()
+  await loadPendingTasks()
   if (knowledgeBases.value.length > 0) {
     await loadDocuments()
   }
@@ -1068,6 +1467,11 @@ onMounted(async () => {
 .toolbar-info {
   font-size: 14px;
   color: #606266;
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .pagination {
@@ -1376,5 +1780,27 @@ onMounted(async () => {
 
 .parent-segment {
   border-left: 3px solid #409eff;
+}
+
+.main-tabs {
+  margin-bottom: 20px;
+}
+
+.tab-badge {
+  margin-left: 8px;
+}
+
+.text-muted {
+  color: #909399;
+}
+
+.upload-options {
+  margin-top: 20px;
+}
+
+.option-hint {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
 }
 </style>

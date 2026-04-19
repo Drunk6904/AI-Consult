@@ -3015,3 +3015,273 @@ python generate_test_data.py
 - ✅ 后端项目整体编译成功（mvn compile）
 - ✅ PDF 文件路由到 PdfTableExtractor 而非 Tika
 - ✅ 提取失败时自动降级到 Tika
+
+---
+
+## 三十三、待处理文档列表响应格式修复
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 33.1 问题描述
+前端"待处理文档"标签页显示 0 条记录，但后端实际返回了 18 条数据。
+
+**根本原因**：
+- 前端检查 `response.success` 判断请求是否成功
+- 但后端返回的是 `{code: 200, message: 'success', data: [...]}` 格式
+- `response.success` 为 `undefined`，导致条件判断失败
+
+**日志证据**：
+```
+待处理任务响应: {code: 200, message: 'success', data: Array(18), timestamp: 1776567490292}
+```
+
+### 33.2 修复内容
+
+#### 33.2.1 修改 Knowledge.vue
+
+**修改位置**：6处 `response.success` 检查
+
+**修改内容**：
+```javascript
+// 修改前
+if (response.success) {
+
+// 修改后
+if (response.code === 200) {
+```
+
+**涉及方法**：
+1. `loadPendingTasks()` - 加载待处理任务列表
+2. `startProcessTask()` - 启动文档处理
+3. `pollTaskStatus()` - 轮询任务状态
+4. `uploadToDify()` - 上传到知识库
+5. `deleteTask()` - 删除任务
+6. `handleUploadConfirm()` - 上传确认
+
+### 33.3 技术要点
+
+1. **响应格式统一**：
+   - 后端使用 `ApiResponse<T>` 返回 `{code: 200, message: 'success', data: ...}`
+   - 前端应检查 `response.code === 200` 而非 `response.success`
+
+2. **兼容性考虑**：
+   - 部分旧接口可能仍使用 `success` 字段
+   - 建议后续统一响应格式或添加适配层
+
+### 33.4 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/views/Knowledge.vue` - 修复 6 处响应格式检查
+
+### 33.5 验证结果
+- ✅ 前端编译成功
+- ✅ 待处理文档列表正确显示（18条记录）
+- ✅ 启动处理功能正常
+- ✅ 上传到知识库功能正常
+- ✅ 删除任务功能正常
+
+---
+
+## 三十四、删除任务接口实现
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 34.1 问题描述
+前端删除任务时返回 500 错误：
+```
+DELETE http://localhost:3000/api/v1/document-process/tasks/{taskId} 500 (Internal Server Error)
+Request method 'DELETE' is not supported
+```
+
+**根本原因**：
+- 后端 `DocumentProcessController` 没有实现删除任务的 DELETE 接口
+
+### 34.2 实现内容
+
+#### 34.2.1 AsyncTaskManagerService 添加删除方法
+
+```java
+public boolean deleteTask(String taskId) {
+    log.info("删除任务，任务ID: {}", taskId);
+    return taskRepository.findByTaskId(taskId).map(task -> {
+        try {
+            // 删除上传的原始文件
+            if (task.getFilePath() != null) {
+                File file = new File(task.getFilePath());
+                if (file.exists()) {
+                    Files.delete(file.toPath());
+                }
+            }
+            // 删除处理生成的文件（原始Markdown、清洗后的JSON）
+            Path outputDir = Paths.get(outputDirectory);
+            String rawMarkdownPath = outputDir.resolve(taskId + "_raw.md").toString();
+            String cleanedJsonPath = outputDir.resolve(taskId + "_cleaned.json").toString();
+            // ... 删除文件逻辑
+            // 删除数据库记录
+            taskRepository.delete(task);
+            return true;
+        } catch (IOException e) {
+            // 文件删除失败仍删除数据库记录
+            taskRepository.delete(task);
+            return true;
+        }
+    }).orElse(false);
+}
+```
+
+#### 34.2.2 DocumentProcessController 添加删除接口
+
+```java
+@DeleteMapping("/tasks/{taskId}")
+public ResponseEntity<ApiResponse<Void>> deleteTask(@PathVariable String taskId) {
+    boolean deleted = asyncTaskManagerService.deleteTask(taskId);
+    if (deleted) {
+        return ResponseEntity.ok(ApiResponse.success("Task deleted successfully", null));
+    } else {
+        return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+    }
+}
+```
+
+### 34.3 技术要点
+
+1. **级联删除**：
+   - 删除上传的原始文件
+   - 删除处理生成的 Markdown 和 JSON 文件
+   - 删除数据库记录
+
+2. **错误处理**：
+   - 文件删除失败不影响数据库记录删除
+   - 任务不存在时返回 404
+
+### 34.4 文件变更清单
+
+**后端修改**:
+- `AsyncTaskManagerService.java` - 添加 `deleteTask()` 方法
+- `DocumentProcessController.java` - 添加 `DELETE /tasks/{taskId}` 接口
+
+### 34.5 验证结果
+- ✅ 后端编译成功
+- ✅ 后端服务重启成功
+- ✅ 删除任务接口正常工作
+
+---
+
+## 三十五、批量删除和批量处理功能实现
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 35.1 需求背景
+用户需要批量删除和批量处理待处理文档，批量处理时需要按队列模式逐个处理。
+
+### 35.2 实现内容
+
+#### 35.2.1 后端实现
+
+**AsyncTaskManagerService.java**:
+- `deleteTasks(List<String> taskIds)` - 批量删除任务
+  - 遍历删除每个任务及其关联文件
+  - 返回成功/失败统计
+  
+- `startBatchProcessing(List<String> taskIds)` - 批量处理任务（队列模式）
+  - 先将所有任务状态设为 `queued`（排队中）
+  - 按顺序逐个处理，处理完一个再处理下一个
+  - 支持异步执行，不阻塞主线程
+
+**DocumentProcessController.java**:
+- `DELETE /tasks/batch` - 批量删除接口
+- `POST /tasks/batch-process` - 批量处理接口
+
+#### 35.2.2 前端实现
+
+**documentProcess.js**:
+- `deleteTasks(taskIds)` - 批量删除 API
+- `startBatchProcessing(taskIds)` - 批量处理 API
+
+**Knowledge.vue**:
+- 添加多选列 `<el-table-column type="selection" />`
+- 添加选中任务状态 `selectedTaskIds`
+- 添加批量操作按钮：
+  - "批量处理" - 仅处理 pending/failed 状态的任务
+  - "批量删除" - 删除选中的任务
+- 添加批量操作方法：
+  - `handleTaskSelectionChange()` - 处理选择变化
+  - `batchProcessTasks()` - 批量处理
+  - `batchDeleteTasks()` - 批量删除
+
+### 35.3 技术要点
+
+1. **队列模式处理**：
+   - 先将所有任务标记为 `queued` 状态
+   - 然后按顺序逐个处理
+   - 处理完一个再处理下一个，避免资源竞争
+
+2. **状态过滤**：
+   - 批量处理只处理 `pending` 或 `failed` 状态的任务
+   - 其他状态的任务自动跳过
+
+3. **用户确认**：
+   - 批量操作前弹出确认对话框
+   - 显示操作的任务数量
+
+### 35.4 接口说明
+
+#### 批量删除
+```yaml
+DELETE /api/v1/document-process/tasks/batch
+Request:
+{
+  "taskIds": ["task-id-1", "task-id-2", ...]
+}
+Response:
+{
+  "code": 200,
+  "data": {
+    "total": 5,
+    "successCount": 5,
+    "failCount": 0,
+    "failedTaskIds": []
+  }
+}
+```
+
+#### 批量处理
+```yaml
+POST /api/v1/document-process/tasks/batch-process
+Request:
+{
+  "taskIds": ["task-id-1", "task-id-2", ...]
+}
+Response:
+{
+  "code": 200,
+  "data": {
+    "total": 5,
+    "message": "Batch processing started"
+  }
+}
+```
+
+### 35.5 文件变更清单
+
+**后端修改**:
+- `AsyncTaskManagerService.java` - 添加 `deleteTasks()` 和 `startBatchProcessing()` 方法
+- `DocumentProcessController.java` - 添加批量删除和批量处理接口
+
+**前端修改**:
+- `apps/admin/src/services/documentProcess.js` - 添加批量操作 API
+- `apps/admin/src/views/Knowledge.vue` - 添加多选列和批量操作按钮
+
+### 35.6 验证结果
+- ✅ 后端编译成功
+- ✅ 后端服务重启成功
+- ✅ 批量删除功能正常
+- ✅ 批量处理功能正常（队列模式）
+- ✅ 前端多选功能正常
+- ✅ 批量操作按钮正确显示选中数量

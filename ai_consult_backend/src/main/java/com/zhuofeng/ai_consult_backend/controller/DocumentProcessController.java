@@ -66,6 +66,9 @@ public class DocumentProcessController {
     @PostMapping("/upload")
     public ResponseEntity<ApiResponse<Map<String, Object>>> uploadAndProcessDocument(
             @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "autoProcess", required = false, defaultValue = "false") boolean autoProcess,
+            @RequestParam(value = "knowledgeBaseId", required = false) String knowledgeBaseId,
+            @RequestParam(value = "knowledgeBaseName", required = false) String knowledgeBaseName,
             Authentication authentication) {
 
         Map<String, Object> response = new HashMap<>();
@@ -96,12 +99,19 @@ public class DocumentProcessController {
                 createdBy = ((User) authentication.getPrincipal()).getId();
             }
 
-            asyncTaskManagerService.createPendingTask(filePath.toString(), fileName, createdBy);
+            DocumentProcessTask task = asyncTaskManagerService.createPendingTask(
+                    filePath.toString(), fileName, createdBy, knowledgeBaseId, knowledgeBaseName);
 
+            if (autoProcess) {
+                asyncTaskManagerService.startProcessing(task.getTaskId());
+            }
+
+            response.put("taskId", task.getTaskId());
             response.put("fileName", fileName);
             response.put("savedFileName", savedFileName);
             response.put("fileSize", file.getSize());
             response.put("filePath", filePath.toString());
+            response.put("autoProcess", autoProcess);
 
             return ResponseEntity.ok(ApiResponse.success("Document uploaded successfully", response));
 
@@ -141,19 +151,22 @@ public class DocumentProcessController {
     }
 
     @PostMapping("/tasks/{taskId}/upload-to-dify")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadToDify(@PathVariable String taskId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadToDify(
+            @PathVariable String taskId,
+            @RequestParam(value = "knowledgeBaseId", required = false) String knowledgeBaseId,
+            @RequestParam(value = "knowledgeBaseName", required = false) String knowledgeBaseName) {
         try {
             DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
             if (task == null) {
                 return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
             }
 
-            if (!"completed".equals(task.getStatus())) {
+            if (!"processed".equals(task.getStatus()) && !"completed".equals(task.getStatus())) {
                 return ResponseEntity.badRequest()
-                        .body(ApiResponse.badRequest("Task must be completed before uploading to Dify"));
+                        .body(ApiResponse.badRequest("Task must be processed before uploading to Dify. Current status: " + task.getStatus()));
             }
 
-            asyncTaskManagerService.uploadToDify(taskId);
+            asyncTaskManagerService.uploadToDify(taskId, knowledgeBaseId, knowledgeBaseName);
 
             Map<String, Object> response = new HashMap<>();
             response.put("taskId", taskId);
@@ -259,6 +272,46 @@ public class DocumentProcessController {
         }
 
         return ResponseEntity.ok(ApiResponse.success(tasks));
+    }
+
+    @DeleteMapping("/tasks/{taskId}")
+    public ResponseEntity<ApiResponse<Void>> deleteTask(@PathVariable String taskId) {
+        boolean deleted = asyncTaskManagerService.deleteTask(taskId);
+        if (deleted) {
+            return ResponseEntity.ok(ApiResponse.success("Task deleted successfully", null));
+        } else {
+            return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+        }
+    }
+
+    @DeleteMapping("/tasks/batch")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> deleteTasks(@RequestBody Map<String, Object> request) {
+        @SuppressWarnings("unchecked")
+        List<String> taskIds = (List<String>) request.get("taskIds");
+        if (taskIds == null || taskIds.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.badRequest("taskIds is required"));
+        }
+        Map<String, Object> result = asyncTaskManagerService.deleteTasks(taskIds);
+        return ResponseEntity.ok(ApiResponse.success("Batch delete completed", result));
+    }
+
+    @PostMapping("/tasks/batch-process")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> startBatchProcessing(@RequestBody Map<String, Object> request) {
+        @SuppressWarnings("unchecked")
+        List<String> taskIds = (List<String>) request.get("taskIds");
+        if (taskIds == null || taskIds.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.badRequest("taskIds is required"));
+        }
+        
+        asyncTaskManagerService.startBatchProcessing(taskIds);
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", taskIds.size());
+        result.put("message", "Batch processing started");
+        
+        return ResponseEntity.ok(ApiResponse.success("Batch processing started", result));
     }
 
     @GetMapping("/llm-config")

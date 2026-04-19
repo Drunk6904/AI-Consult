@@ -444,6 +444,32 @@ public class DifyService {
         return uploadDocument(file, fileName, true);
     }
 
+    public Mono<String> uploadDocumentToKnowledgeBase(File file, String fileName, String knowledgeBaseId) {
+        log.info("上传文档到指定知识库: {}, 文件名: {}", knowledgeBaseId, fileName);
+
+        String data = buildDataConfig();
+
+        LinkedMultiValueMap<String, Object> multipartData = new LinkedMultiValueMap<>();
+        multipartData.add("data", data);
+        multipartData.add("file", new FileSystemResource(file));
+
+        return datasetWebClient.post()
+                .uri("/datasets/" + knowledgeBaseId + "/document/create-by-file")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(multipartData))
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> response.bodyToMono(String.class)
+                        .flatMap(body -> Mono.error(new RuntimeException("Dify upload failed: " + body))))
+                .bodyToMono(Map.class)
+                .map(response -> {
+                    if (response == null || response.get("document") == null) {
+                        return null;
+                    }
+                    Map<String, Object> document = (Map<String, Object>) response.get("document");
+                    return (String) document.get("id");
+                });
+    }
+
     /**
      * 构建与 Dify 界面配置匹配的 data JSON
      */
@@ -533,7 +559,8 @@ public class DifyService {
                             });
                 })
                 .bodyToMono(Void.class)
-                .map(response -> true);
+                .thenReturn(true)
+                .onErrorReturn(false);
     }
 
     /**

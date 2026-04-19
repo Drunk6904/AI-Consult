@@ -43,6 +43,15 @@ public class DocumentProcessTask {
     @Column(name = "progress_message", length = 500)
     private String progressMessage;
 
+    @Column(name = "target_knowledge_base_id", length = 64)
+    private String targetKnowledgeBaseId;
+
+    @Column(name = "target_knowledge_base_name", length = 255)
+    private String targetKnowledgeBaseName;
+
+    @Column(name = "dify_document_id", length = 64)
+    private String difyDocumentId;
+
     @Column(name = "created_by")
     private Long createdBy;
 
@@ -107,4 +116,13 @@ public class DocumentProcessTask {
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getTargetKnowledgeBaseId() { return targetKnowledgeBaseId; }
+    public void setTargetKnowledgeBaseId(String targetKnowledgeBaseId) { this.targetKnowledgeBaseId = targetKnowledgeBaseId; }
+
+    public String getTargetKnowledgeBaseName() { return targetKnowledgeBaseName; }
+    public void setTargetKnowledgeBaseName(String targetKnowledgeBaseName) { this.targetKnowledgeBaseName = targetKnowledgeBaseName; }
+
+    public String getDifyDocumentId() { return difyDocumentId; }
+    public void setDifyDocumentId(String difyDocumentId) { this.difyDocumentId = difyDocumentId; }
 }
