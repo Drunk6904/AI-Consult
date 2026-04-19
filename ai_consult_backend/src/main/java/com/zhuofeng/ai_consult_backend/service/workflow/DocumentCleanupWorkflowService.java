@@ -46,6 +46,9 @@ public class DocumentCleanupWorkflowService {
     @Value("${document.cleanup.upload-to-public-knowledge:true}")
     private boolean uploadToPublicKnowledge;
 
+    @Value("${dify.public-knowledge-base-id:9dea1ed9-6878-4c41-8d19-e8c323267dff}")
+    private String publicKnowledgeBaseId;
+
     @Value("${dify.chunking.max_tokens:1024}")
     private int maxTokens;
 
