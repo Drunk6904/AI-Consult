@@ -552,6 +552,82 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog 
+      v-model="showTaskDetailDialog" 
+      :title="`任务详情 - ${currentTaskDetail?.fileName || ''}`" 
+      width="90%"
+      top="5vh"
+      destroy-on-close
+    >
+      <div v-if="currentTaskDetail" v-loading="taskDetailLoading" class="task-detail">
+        <el-descriptions :column="4" border size="small" class="task-info">
+          <el-descriptions-item label="文件名">{{ currentTaskDetail.fileName }}</el-descriptions-item>
+          <el-descriptions-item label="文件类型">
+            <el-tag size="small">{{ currentTaskDetail.fileType?.toUpperCase() }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="getTaskStatusTag(currentTaskDetail.status)">
+              {{ getTaskStatusText(currentTaskDetail.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="进度">
+            <el-progress 
+              :percentage="currentTaskDetail.progress || 0" 
+              :status="currentTaskDetail.status === 'processed' ? 'success' : (currentTaskDetail.status === 'failed' ? 'exception' : '')"
+              :stroke-width="10"
+              style="width: 150px;"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="目标知识库">{{ currentTaskDetail.targetKnowledgeBaseName || '未选择' }}</el-descriptions-item>
+          <el-descriptions-item label="上传时间">{{ formatDateTime(currentTaskDetail.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ formatDateTime(currentTaskDetail.updatedAt) }}</el-descriptions-item>
+          <el-descriptions-item label="错误信息" v-if="currentTaskDetail.errorMessage">
+            <el-text type="danger">{{ currentTaskDetail.errorMessage }}</el-text>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <el-divider content-position="left">文档内容</el-divider>
+
+        <el-tabs v-model="taskDetailTab" class="content-tabs">
+          <el-tab-pane label="原始内容 (Markdown)" name="raw">
+            <div class="content-viewer">
+              <div v-if="taskRawContent" class="markdown-content">
+                <pre>{{ taskRawContent }}</pre>
+              </div>
+              <el-empty v-else description="暂无原始内容" />
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="处理后内容 (JSON)" name="cleaned">
+            <div class="content-viewer">
+              <div v-if="taskCleanedContent" class="json-content">
+                <pre>{{ formatJson(taskCleanedContent) }}</pre>
+              </div>
+              <el-empty v-else description="暂无处理后内容，请先处理文档" />
+            </div>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+      <template #footer>
+        <el-button 
+          v-if="currentTaskDetail?.status === 'pending'" 
+          type="primary" 
+          @click="startProcessFromDetail"
+        >
+          <el-icon><VideoPlay /></el-icon>
+          开始处理
+        </el-button>
+        <el-button 
+          v-if="currentTaskDetail?.status === 'processed'" 
+          type="success" 
+          @click="uploadToDifyFromDetail"
+        >
+          <el-icon><Upload /></el-icon>
+          上传到知识库
+        </el-button>
+        <el-button @click="showTaskDetailDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -571,6 +647,13 @@ const PRIVATE_KNOWLEDGE_BASE_ID = '192e405b-2ddc-417c-8988-9d5b7149a2b9'
 const pendingTasks = ref([])
 const pendingLoading = ref(false)
 const selectedTaskIds = ref([])
+
+const showTaskDetailDialog = ref(false)
+const currentTaskDetail = ref(null)
+const taskDetailLoading = ref(false)
+const taskDetailTab = ref('raw')
+const taskRawContent = ref('')
+const taskCleanedContent = ref('')
 
 const searchForm = reactive({
   keyword: ''
@@ -821,8 +904,64 @@ const uploadToDify = async () => {
   }
 }
 
-const viewTaskDetail = (task) => {
-  ElMessage.info('任务详情功能开发中')
+const viewTaskDetail = async (task) => {
+  currentTaskDetail.value = task
+  showTaskDetailDialog.value = true
+  taskDetailLoading.value = true
+  taskRawContent.value = ''
+  taskCleanedContent.value = ''
+  taskDetailTab.value = 'raw'
+  
+  try {
+    const response = await documentProcessApi.getTaskContent(task.taskId)
+    if (response.code === 200) {
+      const data = response.data
+      taskRawContent.value = data.rawMarkdown || ''
+      taskCleanedContent.value = data.cleanedContent || ''
+      
+      if (taskCleanedContent.value && !taskRawContent.value) {
+        taskDetailTab.value = 'cleaned'
+      }
+    }
+  } catch (error) {
+    console.error('获取任务内容失败:', error)
+    ElMessage.error('获取任务内容失败')
+  } finally {
+    taskDetailLoading.value = false
+  }
+}
+
+const formatJson = (jsonStr) => {
+  if (!jsonStr) return ''
+  try {
+    const obj = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr
+    return JSON.stringify(obj, null, 2)
+  } catch (e) {
+    return jsonStr
+  }
+}
+
+const startProcessFromDetail = async () => {
+  if (!currentTaskDetail.value) return
+  
+  try {
+    const response = await documentProcessApi.startProcessing(currentTaskDetail.value.taskId)
+    if (response.code === 200) {
+      ElMessage.success('开始处理文档')
+      showTaskDetailDialog.value = false
+      await loadPendingTasks()
+      pollTaskStatus(currentTaskDetail.value.taskId)
+    }
+  } catch (error) {
+    console.error('启动处理失败:', error)
+    ElMessage.error('启动处理失败')
+  }
+}
+
+const uploadToDifyFromDetail = () => {
+  if (!currentTaskDetail.value) return
+  showTaskDetailDialog.value = false
+  showUploadToDifyDialog(currentTaskDetail.value)
 }
 
 const deleteTask = async (task) => {
@@ -1802,5 +1941,41 @@ onMounted(async () => {
   font-size: 12px;
   color: #909399;
   margin-top: 4px;
+}
+
+.task-detail {
+  min-height: 400px;
+}
+
+.task-info {
+  margin-bottom: 20px;
+}
+
+.content-tabs {
+  margin-top: 16px;
+}
+
+.content-viewer {
+  min-height: 400px;
+  max-height: 60vh;
+  overflow: auto;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.markdown-content pre,
+.json-content pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #303133;
+}
+
+.json-content pre {
+  color: #606266;
 }
 </style>

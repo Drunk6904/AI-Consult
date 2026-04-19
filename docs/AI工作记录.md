@@ -3285,3 +3285,79 @@ Response:
 - ✅ 批量处理功能正常（队列模式）
 - ✅ 前端多选功能正常
 - ✅ 批量操作按钮正确显示选中数量
+
+---
+
+## 三十六、待处理文档详情查看功能
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 36.1 需求背景
+用户需要在待处理文档详情中查看原始内容和处理后的内容。
+
+### 36.2 实现内容
+
+#### 36.2.1 前端实现
+
+**Knowledge.vue**:
+- 添加任务详情对话框 `showTaskDetailDialog`
+- 添加状态变量：
+  - `currentTaskDetail` - 当前任务详情
+  - `taskDetailLoading` - 加载状态
+  - `taskDetailTab` - 当前标签页
+  - `taskRawContent` - 原始 Markdown 内容
+  - `taskCleanedContent` - 处理后 JSON 内容
+
+- 实现 `viewTaskDetail()` 方法：
+  - 打开详情对话框
+  - 调用 `getTaskContent` API 获取内容
+  - 显示原始 Markdown 和处理后 JSON
+
+- 添加辅助方法：
+  - `formatJson()` - 格式化 JSON 显示
+  - `startProcessFromDetail()` - 从详情页开始处理
+  - `uploadToDifyFromDetail()` - 从详情页上传到知识库
+
+#### 36.2.2 详情对话框功能
+
+1. **任务信息展示**：
+   - 文件名、文件类型、状态、进度
+   - 目标知识库、上传时间、更新时间
+   - 错误信息（如有）
+
+2. **内容展示**：
+   - 原始内容 (Markdown) 标签页
+   - 处理后内容 (JSON) 标签页
+   - JSON 自动格式化显示
+
+3. **操作按钮**：
+   - 待处理状态：显示"开始处理"按钮
+   - 已处理状态：显示"上传到知识库"按钮
+
+### 36.3 技术要点
+
+1. **内容获取**：
+   - 使用 `documentProcessApi.getTaskContent(taskId)` 获取内容
+   - 后端返回 `rawMarkdown` 和 `cleanedContent`
+
+2. **JSON 格式化**：
+   - 使用 `JSON.stringify(obj, null, 2)` 美化显示
+   - 支持字符串和对象两种输入格式
+
+3. **智能标签页切换**：
+   - 如果只有处理后内容，自动切换到处理后标签页
+
+### 36.4 文件变更清单
+
+**前端修改**:
+- `apps/admin/src/views/Knowledge.vue` - 添加任务详情对话框和相关方法
+
+### 36.5 验证结果
+- ✅ 点击详情按钮打开对话框
+- ✅ 任务信息正确显示
+- ✅ 原始 Markdown 内容正确显示
+- ✅ 处理后 JSON 内容正确格式化显示
+- ✅ 开始处理按钮功能正常
+- ✅ 上传到知识库按钮功能正常
