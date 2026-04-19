@@ -75,6 +75,14 @@ public class TableDataCleanerService {
                             }
                             headers.add(value != null ? value.trim() : "");
                         }
+                        
+                        for (int col = 0; col < headers.size(); col++) {
+                            String header = headers.get(col);
+                            if (header == null || header.isEmpty()) {
+                                headers.set(col, "列" + (col + 1));
+                            }
+                        }
+                        
                         headerProcessed = true;
                         continue;
                     }
