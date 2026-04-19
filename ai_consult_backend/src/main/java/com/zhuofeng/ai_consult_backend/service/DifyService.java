@@ -471,30 +471,33 @@ public class DifyService {
     }
 
     /**
-     * 构建与 Dify 界面配置匹配的 data JSON
+     * 构建与 Dify 界面配置匹配的 data JSON - 父子分段模式
      */
     private String buildDataConfig() {
         try {
-            // 使用 Jackson 或手动构建 JSON
+            ObjectMapper mapper = new ObjectMapper();
             Map<String, Object> config = new HashMap<>();
 
-            // 1. 索引技术：高质量
             config.put("indexing_technique", "high_quality");
+            config.put("doc_form", "hierarchical_model");
 
-            // 2. 处理规则（匹配界面配置）
             Map<String, Object> processRule = new HashMap<>();
-            processRule.put("mode", "custom"); // 使用 custom 才能指定详细规则
+            processRule.put("mode", "hierarchical");
 
             Map<String, Object> rules = new HashMap<>();
 
-            // 分段设置 - 使用自定义分隔符
-            Map<String, Object> segmentation = new HashMap<>();
-            segmentation.put("separator", "&&&&"); // 父块分段标识符
-            segmentation.put("max_tokens", 1024); // 分段最大长度：1024
-            segmentation.put("overlap", 50); // 分段重叠长度：50
-            rules.put("segmentation", segmentation);
+            Map<String, Object> parentMode = new HashMap<>();
+            parentMode.put("parent_chunks", new HashMap<String, Object>() {{
+                put("separator", "###");
+            }});
+            rules.put("parent_mode", parentMode);
 
-            // 文本预处理规则（替换连续空格、换行、制表符）
+            Map<String, Object> subchunkSegmentation = new HashMap<>();
+            subchunkSegmentation.put("separator", "&&&&");
+            subchunkSegmentation.put("max_tokens", 512);
+            subchunkSegmentation.put("overlap", 50);
+            rules.put("subchunk_segmentation", subchunkSegmentation);
+
             java.util.List<Map<String, Object>> preProcessingRules = new java.util.ArrayList<>();
 
             Map<String, Object> removeExtraSpaces = new HashMap<>();
@@ -504,7 +507,7 @@ public class DifyService {
 
             Map<String, Object> removeUrlsEmails = new HashMap<>();
             removeUrlsEmails.put("id", "remove_urls_emails");
-            removeUrlsEmails.put("enabled", false); // 界面未勾选
+            removeUrlsEmails.put("enabled", false);
             preProcessingRules.add(removeUrlsEmails);
 
             rules.put("pre_processing_rules", preProcessingRules);
@@ -512,18 +515,15 @@ public class DifyService {
             processRule.put("rules", rules);
             config.put("process_rule", processRule);
 
-            // 3. 摘要设置（可选，如不需要可移除）
             Map<String, Object> summarySetting = new HashMap<>();
-            summarySetting.put("enable", false); // 如果界面没开，设为 false
+            summarySetting.put("enable", false);
             config.put("summary_index_setting", summarySetting);
 
-            // 转换为 JSON 字符串
-            ObjectMapper mapper = new ObjectMapper();
             return mapper.writeValueAsString(config);
 
         } catch (Exception e) {
-            // 降级为简单配置
-            return "{\"indexing_technique\":\"high_quality\",\"process_rule\":{\"mode\":\"automatic\"}}";
+            log.error("构建父子分段配置失败", e);
+            return "{\"indexing_technique\":\"high_quality\",\"doc_form\":\"hierarchical_model\",\"process_rule\":{\"mode\":\"hierarchical\"}}";
         }
     }
 

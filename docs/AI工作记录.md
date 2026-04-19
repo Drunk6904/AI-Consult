@@ -4005,3 +4005,85 @@ const loadProcessedTasks = async () => {
 - ✅ 处理完成后自动刷新两个列表
 - ✅ 上传到知识库功能正常
 - ✅ 删除功能正常
+
+---
+
+## 四十二、修改上传到Dify为父子分段模式
+
+**完成日期**: 2026-04-19
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 42.1 需求背景
+用户要求上传文档到Dify时使用父子分段模式（hierarchical），而不是普通的分段模式。
+
+### 42.2 实现内容
+
+#### 42.2.1 修改 DifyService.buildDataConfig()
+
+**父子分段模式配置**：
+```java
+config.put("indexing_technique", "high_quality");
+config.put("doc_form", "hierarchical_model");
+
+Map<String, Object> processRule = new HashMap<>();
+processRule.put("mode", "hierarchical");
+
+// 父分段配置
+Map<String, Object> parentMode = new HashMap<>();
+parentMode.put("parent_chunks", new HashMap<String, Object>() {{
+    put("separator", "###");
+}});
+rules.put("parent_mode", parentMode);
+
+// 子分段配置
+Map<String, Object> subchunkSegmentation = new HashMap<>();
+subchunkSegmentation.put("separator", "&&&&");
+subchunkSegmentation.put("max_tokens", 512);
+subchunkSegmentation.put("overlap", 50);
+rules.put("subchunk_segmentation", subchunkSegmentation);
+```
+
+#### 42.2.2 修改配置文件 application.properties
+
+**分隔符配置**：
+```properties
+# 父分段标识符 - 对应 Dify 的 parent_chunks.separator
+dify.chunking.parent_delimiter=${DIFY_CHUNKING_PARENT_DELIMITER:###}
+
+# 子分段标识符 - 对应 Dify 的 subchunk_segmentation.separator
+dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
+```
+
+### 42.3 父子分段模式说明
+
+**TXT 文件格式**：
+```
+[文本内容]&&&&
+[tag1]&&&& [tag2]&&&&
+###
+
+[下一个文本内容]&&&&
+[tag3]&&&&
+###
+```
+
+**分隔符说明**：
+- `###` - 父分段标识符，用于分隔不同的文档段落
+- `&&&&` - 子分段标识符，用于分隔段落内的不同内容块
+
+**Dify 处理流程**：
+1. 首先按 `###` 分割为父块
+2. 每个父块内按 `&&&&` 分割为子块
+3. 检索时先匹配父块，再返回相关子块
+
+### 42.4 文件变更清单
+
+**后端修改**:
+- `DifyService.java` - 修改 buildDataConfig() 为父子分段模式
+- `application.properties` - 修改分隔符配置
+
+### 42.5 验证结果
+- ✅ 上传配置正确设置为父子分段模式
+- ✅ 分隔符配置正确
+- ✅ 后端服务正常启动
