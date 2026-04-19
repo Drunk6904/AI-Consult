@@ -277,7 +277,6 @@ public class JsonToTextChunkerService {
 
         StringBuilder content = new StringBuilder();
         for (int i = 0; i < chunks.size(); i++) {
-            content.append("=== Chunk ").append(i + 1).append(" ===\n");
             content.append(chunks.get(i));
             content.append("\n").append(parentDelimiter).append("\n\n");
         }
