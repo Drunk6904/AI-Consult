@@ -45,9 +45,9 @@ export const analyticsApi = {
     return response.data
   },
 
-  async getLowConfidenceQuestions(limit = 20) {
-    const response = await apiClient.get('/low-confidence-questions', {
-      params: { limit }
+  async getLowConfidenceQuestions(threshold = 0.7) {
+    const response = await apiClient.get('/low-confidence', {
+      params: { threshold }
     })
     return response.data
   },

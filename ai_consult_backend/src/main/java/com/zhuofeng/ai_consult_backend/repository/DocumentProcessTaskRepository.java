@@ -17,4 +17,6 @@ public interface DocumentProcessTaskRepository extends JpaRepository<DocumentPro
     List<DocumentProcessTask> findByCreatedBy(Long createdBy);
     
     boolean existsByTaskId(String taskId);
+
+    List<DocumentProcessTask> findTop5ByOrderByCreatedAtDesc();
 }

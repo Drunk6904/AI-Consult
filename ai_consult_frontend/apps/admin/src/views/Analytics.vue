@@ -10,7 +10,7 @@
               <el-icon :size="32"><ChatDotRound /></el-icon>
             </div>
             <div class="stat-info">
-              <div class="stat-value">{{ overview.totalConsultations }}</div>
+              <div class="stat-value">{{ overview.totalQueries }}</div>
               <div class="stat-label">总咨询量</div>
             </div>
           </div>
@@ -52,7 +52,7 @@
               <el-icon :size="32"><Service /></el-icon>
             </div>
             <div class="stat-info">
-              <div class="stat-value">{{ overview.transferRate }}%</div>
+              <div class="stat-value">{{ overview.humanTransferRate }}%</div>
               <div class="stat-label">转人工率</div>
             </div>
           </div>
@@ -171,10 +171,10 @@ const loading = ref(false)
 const error = ref('')
 
 const overview = reactive({
-  totalConsultations: 0,
+  totalQueries: 0,
   uniqueUsers: 0,
   avgConfidence: 0,
-  transferRate: 0
+  humanTransferRate: 0
 })
 
 const topQuestions = ref([])

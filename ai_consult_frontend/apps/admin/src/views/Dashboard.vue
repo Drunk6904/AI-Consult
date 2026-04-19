@@ -111,17 +111,21 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { dashboardApi } from '@/services/dashboard'
+import { ElMessage } from 'element-plus'
 
-// 统计数据
+const loading = ref(false)
+
 const stats = reactive({
-  userCount: 156,
-  apiCallCount: 1234,
-  documentCount: 89,
-  totalWordCount: 256000
+  userCount: 0,
+  apiCallCount: 0,
+  documentCount: 0,
+  totalWordCount: 0
 })
 
-// 格式化字数
+const recentActivities = ref([])
+
 const formatWordCount = (count) => {
   if (count >= 10000) {
     return (count / 10000).toFixed(1) + '万'
@@ -129,26 +133,74 @@ const formatWordCount = (count) => {
   return count.toString()
 }
 
-// 最近活动
-const recentActivities = ref([
-  { time: '2026-04-03 22:30:00', type: '文档上传', description: '用户上传了产品手册.pdf' },
-  { time: '2026-04-03 21:15:00', type: '用户注册', description: '新用户 zhangsan 注册' },
-  { time: '2026-04-03 20:45:00', type: 'API 调用', description: '知识库检索 API 调用' },
-  { time: '2026-04-03 19:30:00', type: '系统配置', description: '管理员更新了系统配置' },
-  { time: '2026-04-03 18:20:00', type: '文档删除', description: '删除了过期的文档' }
-])
+const formatTime = (time) => {
+  if (!time) return ''
+  const date = new Date(time)
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
 
-// 获取活动类型标签颜色
+const loadStats = async () => {
+  try {
+    const response = await dashboardApi.getStats()
+    if (response.success && response.data) {
+      Object.assign(stats, response.data)
+    }
+  } catch (err) {
+    console.error('加载统计数据失败:', err)
+  }
+}
+
+const loadRecentActivities = async () => {
+  try {
+    const response = await dashboardApi.getRecentActivities(10)
+    if (response.success && response.data) {
+      recentActivities.value = response.data.map(item => ({
+        time: formatTime(item.time),
+        type: item.type,
+        description: item.description
+      }))
+    }
+  } catch (err) {
+    console.error('加载最近活动失败:', err)
+  }
+}
+
+const loadAllData = async () => {
+  loading.value = true
+  try {
+    await Promise.all([
+      loadStats(),
+      loadRecentActivities()
+    ])
+  } catch (err) {
+    ElMessage.error('加载数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
 const getActivityType = (type) => {
   const typeMap = {
     '文档上传': 'success',
-    '用户注册': 'primary',
-    'API 调用': 'warning',
+    '文档处理': 'primary',
+    '用户提问': 'warning',
+    'AI 回答': 'info',
     '系统配置': 'info',
     '文档删除': 'danger'
   }
   return typeMap[type] || 'info'
 }
+
+onMounted(() => {
+  loadAllData()
+})
 </script>
 
 <style scoped>
