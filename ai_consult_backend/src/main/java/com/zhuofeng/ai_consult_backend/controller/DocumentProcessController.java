@@ -288,6 +288,35 @@ public class DocumentProcessController {
         }
     }
 
+    @PutMapping("/tasks/{taskId}")
+    public ResponseEntity<ApiResponse<DocumentProcessTask>> updateTask(
+            @PathVariable String taskId,
+            @RequestBody Map<String, Object> request) {
+        try {
+            String fileName = (String) request.get("fileName");
+            String knowledgeBaseId = (String) request.get("targetKnowledgeBaseId");
+            String knowledgeBaseName = (String) request.get("targetKnowledgeBaseName");
+            
+            DocumentProcessTask updatedTask = asyncTaskManagerService.updateTask(
+                    taskId, fileName, knowledgeBaseId, knowledgeBaseName);
+            
+            if (updatedTask == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            return ResponseEntity.ok(ApiResponse.success("Task updated successfully", updatedTask));
+        } catch (RuntimeException e) {
+            log.error("Failed to update task", e);
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.badRequest(e.getMessage()));
+        }
+    }
+
+    @GetMapping("/tasks/stats")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getTaskStats() {
+        Map<String, Long> stats = asyncTaskManagerService.getTaskStats();
+        return ResponseEntity.ok(ApiResponse.success(stats));
+    }
+
     @DeleteMapping("/tasks/batch")
     public ResponseEntity<ApiResponse<Map<String, Object>>> deleteTasks(@RequestBody Map<String, Object> request) {
         @SuppressWarnings("unchecked")

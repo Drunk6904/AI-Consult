@@ -60,6 +60,12 @@ const routes = [
         name: 'OrderManagement',
         component: () => import('@/views/OrderManagement.vue'),
         meta: { requiresAuth: true, requiresAdmin: true, title: '订单管理' }
+      },
+      {
+        path: 'service-records',
+        name: 'ServiceRecordManagement',
+        component: () => import('@/views/ServiceRecordManagement.vue'),
+        meta: { requiresAuth: true, requiresAdmin: true, title: '服务记录' }
       }
     ]
   },

@@ -21,6 +21,10 @@
           <el-icon><ShoppingCart /></el-icon>
           <span>订单管理</span>
         </el-menu-item>
+        <el-menu-item index="/service-records">
+          <el-icon><Tickets /></el-icon>
+          <span>服务记录</span>
+        </el-menu-item>
         <el-menu-item index="/customer-service">
           <el-icon><Service /></el-icon>
           <span>人工客服</span>
@@ -71,7 +75,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { ShoppingCart } from '@element-plus/icons-vue'
+import { ShoppingCart, Tickets } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()

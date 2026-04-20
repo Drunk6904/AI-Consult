@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+const API_BASE_URL = '/api/v1'
+
 const apiClient = axios.create({
-  baseURL: '/api/v1/document-process',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -43,7 +45,7 @@ export const documentProcessApi = {
     if (knowledgeBaseName) {
       formData.append('knowledgeBaseName', knowledgeBaseName)
     }
-    const response = await apiClient.post('/upload', formData, {
+    const response = await apiClient.post('/document-process/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
       }
@@ -52,7 +54,7 @@ export const documentProcessApi = {
   },
 
   async startProcessing(taskId) {
-    const response = await apiClient.post(`/tasks/${taskId}/process`)
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/process`)
     return response.data
   },
 
@@ -60,80 +62,90 @@ export const documentProcessApi = {
     const params = {}
     if (knowledgeBaseId) params.knowledgeBaseId = knowledgeBaseId
     if (knowledgeBaseName) params.knowledgeBaseName = knowledgeBaseName
-    const response = await apiClient.post(`/tasks/${taskId}/upload-to-dify`, null, { params })
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/upload-to-dify`, null, { params })
     return response.data
   },
 
   async getTaskContent(taskId) {
-    const response = await apiClient.get(`/tasks/${taskId}/content`)
+    const response = await apiClient.get(`/document-process/tasks/${taskId}/content`)
     return response.data
   },
 
   async downloadOriginalFile(taskId) {
-    const response = await apiClient.get(`/tasks/${taskId}/download`, {
+    const response = await apiClient.get(`/document-process/tasks/${taskId}/download`, {
       responseType: 'blob'
     })
     return response
   },
 
   async getTaskStatus(taskId) {
-    const response = await apiClient.get(`/tasks/${taskId}`)
+    const response = await apiClient.get(`/document-process/tasks/${taskId}`)
     return response.data
   },
 
   async getTasks(status) {
     const params = status ? { status } : {}
-    const response = await apiClient.get('/tasks', { params })
+    const response = await apiClient.get('/document-process/tasks', { params })
     return response.data
   },
 
   async deleteTask(taskId) {
-    const response = await apiClient.delete(`/tasks/${taskId}`)
+    const response = await apiClient.delete(`/document-process/tasks/${taskId}`)
     return response.data
   },
 
   async deleteTasks(taskIds) {
-    const response = await apiClient.delete('/tasks/batch', { data: { taskIds } })
+    const response = await apiClient.delete('/document-process/tasks/batch', { data: { taskIds } })
     return response.data
   },
 
   async startBatchProcessing(taskIds) {
-    const response = await apiClient.post('/tasks/batch-process', { taskIds })
+    const response = await apiClient.post('/document-process/tasks/batch-process', { taskIds })
     return response.data
   },
 
   async getLLMConfig() {
-    const response = await apiClient.get('/llm-config')
+    const response = await apiClient.get('/document-process/llm-config')
     return response.data
   },
 
   async updateLLMConfig(config) {
-    const response = await apiClient.put('/llm-config', config)
+    const response = await apiClient.put('/document-process/llm-config', config)
     return response.data
   },
 
   async getDefaultLLMConfig() {
-    const response = await apiClient.get('/llm-config/defaults')
+    const response = await apiClient.get('/document-process/llm-config/defaults')
     return response.data
   },
 
   async resetLLMConfigToDefaults() {
-    const response = await apiClient.post('/llm-config/reset')
+    const response = await apiClient.post('/document-process/llm-config/reset')
     return response.data
   },
 
   async getExcelPreview(taskId) {
-    const response = await apiClient.get(`/tasks/${taskId}/excel-preview`)
+    const response = await apiClient.get(`/document-process/tasks/${taskId}/excel-preview`)
     return response.data
   },
 
   async saveTableConfig(taskId, config) {
-    const response = await apiClient.post(`/tasks/${taskId}/table-config`, config)
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/table-config`, config)
     return response.data
   },
 
   async getTableConfig(taskId) {
-    const response = await apiClient.get(`/tasks/${taskId}/table-config`)
+    const response = await apiClient.get(`/document-process/tasks/${taskId}/table-config`)
+    return response.data
+  },
+
+  async updateTask(taskId, data) {
+    const response = await apiClient.put(`/document-process/tasks/${taskId}`, data)
+    return response.data
+  },
+
+  async getTaskStats() {
+    const response = await apiClient.get('/document-process/tasks/stats')
     return response.data
   }
 }

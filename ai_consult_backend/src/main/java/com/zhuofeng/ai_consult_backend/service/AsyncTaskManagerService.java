@@ -335,4 +335,34 @@ public class AsyncTaskManagerService {
         }
         return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
     }
+
+    public DocumentProcessTask updateTask(String taskId, String fileName, String knowledgeBaseId, String knowledgeBaseName) {
+        log.info("更新任务，任务ID: {}, 文件名: {}, 目标知识库: {}", taskId, fileName, knowledgeBaseName);
+        return taskRepository.findByTaskId(taskId).map(task -> {
+            if (!"pending".equals(task.getStatus())) {
+                throw new RuntimeException("只能更新待处理状态的任务");
+            }
+            if (fileName != null && !fileName.isEmpty()) {
+                task.setFileName(fileName);
+            }
+            if (knowledgeBaseId != null && !knowledgeBaseId.isEmpty()) {
+                task.setTargetKnowledgeBaseId(knowledgeBaseId);
+            }
+            if (knowledgeBaseName != null && !knowledgeBaseName.isEmpty()) {
+                task.setTargetKnowledgeBaseName(knowledgeBaseName);
+            }
+            task.setUpdatedAt(LocalDateTime.now());
+            return taskRepository.save(task);
+        }).orElse(null);
+    }
+
+    public Map<String, Long> getTaskStats() {
+        Map<String, Long> stats = new HashMap<>();
+        stats.put("total", taskRepository.count());
+        stats.put("pending", (long) taskRepository.findByStatus("pending").size());
+        stats.put("processing", (long) taskRepository.findByStatus("processing").size());
+        stats.put("processed", (long) taskRepository.findByStatus("processed").size());
+        stats.put("failed", (long) taskRepository.findByStatus("failed").size());
+        return stats;
+    }
 }

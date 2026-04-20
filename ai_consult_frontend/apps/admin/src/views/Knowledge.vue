@@ -9,211 +9,6 @@
     </div>
     
     <el-tabs v-model="activeMainTab" class="main-tabs">
-      <el-tab-pane label="待处理文档" name="pending">
-        <template #label>
-          <span>
-            <el-icon><Clock /></el-icon>
-            待处理文档
-            <el-badge v-if="pendingTasks.length > 0" :value="pendingTasks.length" class="tab-badge" />
-          </span>
-        </template>
-        
-        <el-card class="table-card">
-          <div class="table-toolbar">
-            <span class="toolbar-info">共 {{ pendingTasks.length }} 个待处理文档</span>
-            <div class="toolbar-actions">
-              <el-button 
-                type="primary" 
-                :disabled="selectedTaskIds.length === 0"
-                @click="batchProcessTasks"
-              >
-                <el-icon><VideoPlay /></el-icon>
-                批量处理 ({{ selectedTaskIds.length }})
-              </el-button>
-              <el-button 
-                type="danger" 
-                :disabled="selectedTaskIds.length === 0"
-                @click="batchDeleteTasks"
-              >
-                <el-icon><Delete /></el-icon>
-                批量删除 ({{ selectedTaskIds.length }})
-              </el-button>
-              <el-button @click="loadPendingTasks">
-                <el-icon><Refresh /></el-icon>
-                刷新
-              </el-button>
-            </div>
-          </div>
-
-          <el-table 
-            :data="pendingTasks" 
-            v-loading="pendingLoading" 
-            style="width: 100%"
-            @selection-change="handleTaskSelectionChange"
-          >
-            <el-table-column type="selection" width="55" />
-            <el-table-column prop="fileName" label="文件名称" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="fileType" label="类型" width="80">
-              <template #default="{ row }">
-                <el-tag size="small">{{ row.fileType?.toUpperCase() }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="status" label="状态" width="120">
-              <template #default="{ row }">
-                <el-tag :type="getTaskStatusTag(row.status)">
-                  {{ getTaskStatusText(row.status) }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="progress" label="进度" width="150">
-              <template #default="{ row }">
-                <el-progress 
-                  :percentage="row.progress || 0" 
-                  :status="row.status === 'processed' ? 'success' : (row.status === 'failed' ? 'exception' : '')"
-                  :stroke-width="10"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column prop="progressMessage" label="进度信息" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="targetKnowledgeBaseName" label="目标知识库" width="150">
-              <template #default="{ row }">
-                <span v-if="row.targetKnowledgeBaseName">{{ row.targetKnowledgeBaseName }}</span>
-                <span v-else class="text-muted">未选择</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="createdAt" label="上传时间" width="180">
-              <template #default="{ row }">
-                {{ formatDateTime(row.createdAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="300" fixed="right">
-              <template #default="{ row }">
-                <el-button 
-                  v-if="row.status === 'pending' && isExcelFile(row)" 
-                  link 
-                  type="warning" 
-                  @click="openExcelConfig(row)"
-                >
-                  <el-icon><Setting /></el-icon>
-                  表格配置
-                </el-button>
-                <el-button 
-                  v-if="row.status === 'pending'" 
-                  link 
-                  type="primary" 
-                  @click="startProcessTask(row)"
-                >
-                  <el-icon><VideoPlay /></el-icon>
-                  处理
-                </el-button>
-                <el-button 
-                  v-if="row.status === 'processing'" 
-                  link 
-                  type="info" 
-                  disabled
-                >
-                  处理中...
-                </el-button>
-                <el-button link type="primary" @click="viewTaskDetail(row)">
-                  <el-icon><Document /></el-icon>
-                  详情
-                </el-button>
-                <el-button 
-                  v-if="row.status === 'pending' || row.status === 'failed'" 
-                  link 
-                  type="danger" 
-                  @click="deleteTask(row)"
-                >
-                  <el-icon><Delete /></el-icon>
-                  删除
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-tab-pane>
-      
-      <el-tab-pane label="已处理文档" name="processed">
-        <template #label>
-          <span>
-            <el-icon><Check /></el-icon>
-            已处理文档
-            <el-badge v-if="processedTasks.length > 0" :value="processedTasks.length" class="tab-badge" type="success" />
-          </span>
-        </template>
-        
-        <el-card class="table-card">
-          <div class="table-toolbar">
-            <span class="toolbar-info">共 {{ processedTasks.length }} 个已处理文档</span>
-            <div class="toolbar-actions">
-              <el-button @click="loadProcessedTasks">
-                <el-icon><Refresh /></el-icon>
-                刷新
-              </el-button>
-            </div>
-          </div>
-
-          <el-table 
-            :data="processedTasks" 
-            v-loading="processedLoading" 
-            style="width: 100%"
-          >
-            <el-table-column prop="fileName" label="文件名称" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="fileType" label="类型" width="80">
-              <template #default="{ row }">
-                <el-tag size="small">{{ row.fileType?.toUpperCase() }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="status" label="状态" width="120">
-              <template #default="{ row }">
-                <el-tag type="success">已处理</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="targetKnowledgeBaseName" label="目标知识库" width="150">
-              <template #default="{ row }">
-                <span v-if="row.targetKnowledgeBaseName">{{ row.targetKnowledgeBaseName }}</span>
-                <span v-else class="text-muted">未选择</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="difyDocumentId" label="Dify文档ID" width="150">
-              <template #default="{ row }">
-                <span v-if="row.difyDocumentId" class="text-success">已上传</span>
-                <span v-else class="text-muted">未上传</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="createdAt" label="上传时间" width="180">
-              <template #default="{ row }">
-                {{ formatDateTime(row.createdAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
-              <template #default="{ row }">
-                <el-button 
-                  link 
-                  type="success" 
-                  @click="showUploadToDifyDialog(row)"
-                >
-                  <el-icon><Upload /></el-icon>
-                  上传到知识库
-                </el-button>
-                <el-button link type="primary" @click="viewTaskDetail(row)">
-                  <el-icon><Document /></el-icon>
-                  详情
-                </el-button>
-                <el-button 
-                  link 
-                  type="danger" 
-                  @click="deleteTask(row)"
-                >
-                  <el-icon><Delete /></el-icon>
-                  删除
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-tab-pane>
-      
       <el-tab-pane label="知识库文档" name="knowledge">
         <template #label>
           <span>
@@ -335,7 +130,215 @@
           />
         </el-card>
       </el-tab-pane>
+      
+      <el-tab-pane label="本地文档" name="local">
+        <template #label>
+          <span>
+            <el-icon><Document /></el-icon>
+            本地文档
+            <el-badge v-if="allTasks.length > 0" :value="allTasks.length" class="tab-badge" />
+          </span>
+        </template>
+        
+        <el-card class="table-card">
+          <div class="table-toolbar">
+            <div class="toolbar-left">
+              <el-select v-model="taskStatusFilter" placeholder="筛选状态" style="width: 150px" @change="handleTaskFilterChange">
+                <el-option label="全部" value="all" />
+                <el-option label="待处理" value="pending" />
+                <el-option label="处理中" value="processing" />
+                <el-option label="已处理" value="processed" />
+                <el-option label="失败" value="failed" />
+              </el-select>
+              <el-input 
+                v-model="localSearchKeyword" 
+                placeholder="搜索文件名" 
+                clearable 
+                style="width: 200px; margin-left: 16px"
+              >
+                <template #prefix>
+                  <el-icon><Search /></el-icon>
+                </template>
+              </el-input>
+              <span class="toolbar-info" style="margin-left: 16px">共 {{ filteredLocalTasks.length }} 个文档</span>
+            </div>
+            <div class="toolbar-actions">
+              <el-button 
+                type="primary" 
+                :disabled="selectedTaskIds.length === 0"
+                @click="batchProcessTasks"
+              >
+                <el-icon><VideoPlay /></el-icon>
+                批量处理 ({{ selectedTaskIds.length }})
+              </el-button>
+              <el-button 
+                type="danger" 
+                :disabled="selectedTaskIds.length === 0"
+                @click="batchDeleteTasks"
+              >
+                <el-icon><Delete /></el-icon>
+                批量删除 ({{ selectedTaskIds.length }})
+              </el-button>
+              <el-button @click="loadAllTasks">
+                <el-icon><Refresh /></el-icon>
+                刷新
+              </el-button>
+            </div>
+          </div>
+
+          <el-table 
+            :data="paginatedLocalTasks" 
+            v-loading="localLoading" 
+            style="width: 100%"
+            @selection-change="handleTaskSelectionChange"
+          >
+            <el-table-column type="selection" width="55" />
+            <el-table-column prop="fileName" label="文件名称" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="fileType" label="类型" width="80">
+              <template #default="{ row }">
+                <el-tag size="small">{{ row.fileType?.toUpperCase() }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="fileSize" label="大小" width="100">
+              <template #default="{ row }">
+                {{ formatFileSize(row.fileSize) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="status" label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="getTaskStatusTag(row.status)">
+                  {{ getTaskStatusText(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="progress" label="进度" width="130">
+              <template #default="{ row }">
+                <el-progress 
+                  :percentage="row.progress || 0" 
+                  :status="row.status === 'processed' ? 'success' : (row.status === 'failed' ? 'exception' : '')"
+                  :stroke-width="10"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column prop="targetKnowledgeBaseName" label="目标知识库" width="120">
+              <template #default="{ row }">
+                <span v-if="row.targetKnowledgeBaseName">{{ row.targetKnowledgeBaseName }}</span>
+                <span v-else class="text-muted">未选择</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="difyDocumentId" label="Dify" width="80">
+              <template #default="{ row }">
+                <el-tag v-if="row.difyDocumentId" type="success" size="small">已上传</el-tag>
+                <el-tag v-else type="info" size="small">未上传</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createdAt" label="上传时间" width="160">
+              <template #default="{ row }">
+                {{ formatDateTime(row.createdAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="280" fixed="right">
+              <template #default="{ row }">
+                <el-button 
+                  v-if="row.status === 'pending' && isExcelFile(row)" 
+                  link 
+                  type="warning" 
+                  @click="openExcelConfig(row)"
+                >
+                  <el-icon><Setting /></el-icon>
+                  配置
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'pending'" 
+                  link 
+                  type="primary" 
+                  @click="startProcessTask(row)"
+                >
+                  <el-icon><VideoPlay /></el-icon>
+                  处理
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'processing'" 
+                  link 
+                  type="info" 
+                  disabled
+                >
+                  处理中...
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'processed' && !row.difyDocumentId" 
+                  link 
+                  type="success" 
+                  @click="showUploadToDifyDialog(row)"
+                >
+                  <el-icon><Upload /></el-icon>
+                  上传
+                </el-button>
+                <el-button link type="primary" @click="viewTaskDetail(row)">
+                  <el-icon><Document /></el-icon>
+                  详情
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'pending'" 
+                  link 
+                  type="warning" 
+                  @click="openEditTaskDialog(row)"
+                >
+                  <el-icon><Edit /></el-icon>
+                  编辑
+                </el-button>
+                <el-button link type="primary" @click="downloadTaskFile(row)">
+                  <el-icon><Download /></el-icon>
+                  下载
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'pending' || row.status === 'failed' || row.status === 'processed'" 
+                  link 
+                  type="danger" 
+                  @click="deleteTask(row)"
+                >
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          
+          <el-pagination
+            v-model:current-page="localPagination.page"
+            v-model:page-size="localPagination.size"
+            :total="filteredLocalTasks.length"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @size-change="handleLocalSizeChange"
+            @current-change="handleLocalPageChange"
+            class="pagination"
+          />
+        </el-card>
+      </el-tab-pane>
     </el-tabs>
+
+    <el-dialog v-model="showEditTaskDialog" title="编辑任务" width="500px">
+      <el-form label-width="100px">
+        <el-form-item label="文件名">
+          <el-input v-model="editTaskForm.fileName" placeholder="请输入文件名" />
+        </el-form-item>
+        <el-form-item label="目标知识库">
+          <el-select v-model="editTaskForm.targetKnowledgeBaseId" placeholder="选择目标知识库" clearable style="width: 100%" @change="handleEditKnowledgeBaseChange">
+            <el-option 
+              v-for="kb in knowledgeBases" 
+              :key="kb.id" 
+              :label="kb.name" 
+              :value="kb.id"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showEditTaskDialog = false">取消</el-button>
+        <el-button type="primary" :loading="editTaskLoading" @click="saveEditTask">保存</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
       <el-upload
@@ -722,12 +725,12 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting, Check } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting, Check, Download } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 import { documentProcessApi } from '../services/documentProcess'
 import ExcelTableConfig from '../components/ExcelTableConfig.vue'
 
-const activeMainTab = ref('pending')
+const activeMainTab = ref('knowledge')
 const activeKnowledgeBase = ref('')
 const knowledgeBases = ref([])
 const PUBLIC_KNOWLEDGE_BASE_ID = '9dea1ed9-6878-4c41-8d19-e8c323267dff'
@@ -739,6 +742,10 @@ const selectedTaskIds = ref([])
 
 const processedTasks = ref([])
 const processedLoading = ref(false)
+
+const allTasks = ref([])
+const localLoading = ref(false)
+const taskStatusFilter = ref('all')
 
 const showTaskDetailDialog = ref(false)
 const currentTaskDetail = ref(null)
@@ -822,6 +829,13 @@ const filteredDocuments = computed(() => {
   }
   
   return result
+})
+
+const filteredTasks = computed(() => {
+  if (taskStatusFilter.value === 'all') {
+    return allTasks.value
+  }
+  return allTasks.value.filter(t => t.status === taskStatusFilter.value)
 })
 
 const filteredSegments = computed(() => {
@@ -943,6 +957,129 @@ const loadProcessedTasks = async () => {
   } finally {
     processedLoading.value = false
   }
+}
+
+const loadAllTasks = async () => {
+  localLoading.value = true
+  try {
+    console.log('开始加载所有任务...')
+    const response = await documentProcessApi.getTasks()
+    console.log('所有任务响应:', response)
+    if (response.code === 200) {
+      allTasks.value = response.data || []
+      console.log('所有任务数量:', allTasks.value.length)
+    }
+  } catch (error) {
+    console.error('加载任务失败:', error)
+    ElMessage.error('加载任务失败')
+  } finally {
+    localLoading.value = false
+  }
+}
+
+const localSearchKeyword = ref('')
+
+const filteredLocalTasks = computed(() => {
+  let result = filteredTasks.value
+  
+  if (localSearchKeyword.value) {
+    const keyword = localSearchKeyword.value.toLowerCase()
+    result = result.filter(t => 
+      t.fileName && t.fileName.toLowerCase().includes(keyword)
+    )
+  }
+  
+  return result
+})
+
+const localPagination = reactive({
+  page: 1,
+  size: 10
+})
+
+const paginatedLocalTasks = computed(() => {
+  const start = (localPagination.page - 1) * localPagination.size
+  const end = start + localPagination.size
+  return filteredLocalTasks.value.slice(start, end)
+})
+
+const handleLocalPageChange = (page) => {
+  localPagination.page = page
+}
+
+const handleLocalSizeChange = (size) => {
+  localPagination.size = size
+  localPagination.page = 1
+}
+
+const formatFileSize = (bytes) => {
+  if (!bytes || bytes === 0) return '0 B'
+  const k = 1024
+  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
+  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+}
+
+const downloadTaskFile = async (task) => {
+  try {
+    const response = await documentProcessApi.downloadOriginalFile(task.taskId)
+    const blob = new Blob([response.data])
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = task.fileName || 'download'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    ElMessage.success('下载成功')
+  } catch (error) {
+    console.error('下载文件失败:', error)
+    ElMessage.error('下载文件失败')
+  }
+}
+
+const showEditTaskDialog = ref(false)
+const editTaskForm = reactive({
+  taskId: '',
+  fileName: '',
+  targetKnowledgeBaseId: '',
+  targetKnowledgeBaseName: ''
+})
+const editTaskLoading = ref(false)
+
+const openEditTaskDialog = (task) => {
+  editTaskForm.taskId = task.taskId
+  editTaskForm.fileName = task.fileName
+  editTaskForm.targetKnowledgeBaseId = task.targetKnowledgeBaseId || ''
+  editTaskForm.targetKnowledgeBaseName = task.targetKnowledgeBaseName || ''
+  showEditTaskDialog.value = true
+}
+
+const saveEditTask = async () => {
+  editTaskLoading.value = true
+  try {
+    const response = await documentProcessApi.updateTask(editTaskForm.taskId, {
+      fileName: editTaskForm.fileName,
+      targetKnowledgeBaseId: editTaskForm.targetKnowledgeBaseId,
+      targetKnowledgeBaseName: editTaskForm.targetKnowledgeBaseName
+    })
+    if (response.code === 200) {
+      ElMessage.success('更新成功')
+      showEditTaskDialog.value = false
+      await loadAllTasks()
+    }
+  } catch (error) {
+    console.error('更新任务失败:', error)
+    ElMessage.error('更新任务失败')
+  } finally {
+    editTaskLoading.value = false
+  }
+}
+
+const handleEditKnowledgeBaseChange = (value) => {
+  const kb = knowledgeBases.value.find(k => k.id === value)
+  editTaskForm.targetKnowledgeBaseName = kb ? kb.name : ''
 }
 
 const startProcessTask = async (task) => {
@@ -1701,8 +1838,7 @@ const handleExcelConfigProcess = async (taskId) => {
 
 onMounted(async () => {
   await loadKnowledgeBases()
-  await loadPendingTasks()
-  await loadProcessedTasks()
+  await loadAllTasks()
   if (knowledgeBases.value.length > 0) {
     await loadDocuments()
   }
