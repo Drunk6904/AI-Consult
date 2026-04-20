@@ -48,6 +48,18 @@ const routes = [
     name: 'HistoryDetail',
     component: () => import('@/views/HistoryDetail.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/my-orders',
+    name: 'MyOrders',
+    component: () => import('@/views/MyOrders.vue'),
+    meta: { requiresAuth: true, title: '我的订单' }
+  },
+  {
+    path: '/my-service-records',
+    name: 'MyServiceRecords',
+    component: () => import('@/views/MyServiceRecords.vue'),
+    meta: { requiresAuth: true, title: '服务记录' }
   }
 ]
 

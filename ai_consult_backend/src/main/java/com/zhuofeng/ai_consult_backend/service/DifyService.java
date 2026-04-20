@@ -2,8 +2,12 @@ package com.zhuofeng.ai_consult_backend.service;
 
 import com.zhuofeng.ai_consult_backend.config.StreamingConfig;
 import com.zhuofeng.ai_consult_backend.model.ChatMessage;
+import com.zhuofeng.ai_consult_backend.model.Order;
+import com.zhuofeng.ai_consult_backend.model.ServiceRecord;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.repository.ChatMessageRepository;
+import com.zhuofeng.ai_consult_backend.repository.OrderRepository;
+import com.zhuofeng.ai_consult_backend.repository.ServiceRecordRepository;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +74,12 @@ public class DifyService {
     private UserRepository userRepository;
     @Autowired
     private ChatMessageRepository chatMessageRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Autowired
+    private ServiceRecordRepository serviceRecordRepository;
 
     public DifyService(
             SystemConfigService systemConfigService,
@@ -204,6 +214,56 @@ public class DifyService {
                 background.append(user.getProfile());
             } else {
                 background.append("暂无画像信息");
+            }
+
+            background.append("\n\n历史订单：");
+            try {
+                List<Order> orders = orderRepository.findByUserIdOrderByOrderDateDesc(user.getId());
+                if (orders == null || orders.isEmpty()) {
+                    background.append("暂无订单记录");
+                } else {
+                    background.append("\n");
+                    int count = 1;
+                    for (Order order : orders) {
+                        if (count > 5) break;
+                        background.append(String.format("%d. %s | %s | 金额: %s | 状态: %s | 日期: %s\n",
+                            count++,
+                            order.getProductName(),
+                            order.getProductType() != null ? order.getProductType() : "",
+                            order.getAmount() != null ? order.getAmount().toString() : "未知",
+                            order.getStatus() != null ? order.getStatus() : "未知",
+                            order.getOrderDate() != null ? order.getOrderDate().toString() : "未知"
+                        ));
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[buildUserBackground] Failed to load orders for user: {}, error: {}", userId, e.getMessage());
+                background.append("订单记录加载失败");
+            }
+
+            background.append("\n服务记录：");
+            try {
+                List<ServiceRecord> records = serviceRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+                if (records == null || records.isEmpty()) {
+                    background.append("暂无服务记录");
+                } else {
+                    background.append("\n");
+                    int count = 1;
+                    for (ServiceRecord record : records) {
+                        if (count > 5) break;
+                        String desc = record.getDescription() != null ? record.getDescription() : "";
+                        if (desc.length() > 80) desc = desc.substring(0, 80) + "...";
+                        background.append(String.format("%d. [%s] %s | 状态: %s\n",
+                            count++,
+                            record.getServiceType() != null ? record.getServiceType() : "咨询",
+                            desc,
+                            record.getStatus() != null ? record.getStatus() : "未知"
+                        ));
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[buildUserBackground] Failed to load service records for user: {}, error: {}", userId, e.getMessage());
+                background.append("服务记录加载失败");
             }
 
             background.append("\n\n历史咨询记录：");
@@ -342,18 +402,43 @@ public class DifyService {
         request.put("user", userId);
         request.put("response_mode", "blocking");
 
-        // 如果提供了会话 ID，则传递给 Dify
         if (conversationId != null && !conversationId.isEmpty()) {
             request.put("conversation_id", conversationId);
         }
 
-        // 设置 inputs
         Map<String, Object> inputs = (Map<String, Object>) request.get("inputs");
         inputs.put("is_registered", isRegistered);
         inputs.put("public_knowledge_base_id", publicKnowledgeBaseId);
         inputs.put("private_knowledge_base_id", privateKnowledgeBaseId);
         if (sessionId != null && !sessionId.isEmpty()) {
             inputs.put("session_id", sessionId);
+        }
+
+        String bg = buildUserBackground(userId, isRegistered);
+        inputs.put("bg", bg);
+        log.info("[Chatflow] Background knowledge: {}", bg);
+
+        if (isRegistered) {
+            try {
+                User user = userRepository.findByUsername(userId).orElse(null);
+                if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
+                    inputs.put("user_profile", user.getProfile());
+                    ObjectMapper mapper = new ObjectMapper();
+                    Map<String, Object> profileMap = mapper.readValue(user.getProfile(), Map.class);
+                    inputs.put("user_level", profileMap.getOrDefault("level", "standard"));
+                    inputs.put("recent_products", profileMap.getOrDefault("recent_products", List.of()));
+                } else {
+                    inputs.put("user_profile", "注册用户（暂无画像）");
+                    inputs.put("user_level", "standard");
+                }
+            } catch (Exception e) {
+                log.warn("[Chatflow] Failed to load user profile for user: {}, error: {}", userId, e.getMessage());
+                inputs.put("user_profile", "注册用户（画像加载失败）");
+                inputs.put("user_level", "standard");
+            }
+        } else {
+            inputs.put("user_profile", "游客用户");
+            inputs.put("user_level", "guest");
         }
 
         log.info("=======================================");
@@ -1015,18 +1100,43 @@ public class DifyService {
         request.put("user", userId);
         request.put("response_mode", "streaming");
 
-        // 如果提供了会话 ID，则传递给 Dify
         if (conversationId != null && !conversationId.isEmpty()) {
             request.put("conversation_id", conversationId);
         }
 
-        // 设置 inputs
         Map<String, Object> inputs = (Map<String, Object>) request.get("inputs");
         inputs.put("is_registered", isRegistered);
         inputs.put("public_knowledge_base_id", publicKnowledgeBaseId);
         inputs.put("private_knowledge_base_id", privateKnowledgeBaseId);
         if (sessionId != null && !sessionId.isEmpty()) {
             inputs.put("session_id", sessionId);
+        }
+
+        String bg = buildUserBackground(userId, isRegistered);
+        inputs.put("bg", bg);
+        log.info("[ChatflowStreaming] Background knowledge: {}", bg);
+
+        if (isRegistered) {
+            try {
+                User user = userRepository.findByUsername(userId).orElse(null);
+                if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
+                    inputs.put("user_profile", user.getProfile());
+                    ObjectMapper mapper = new ObjectMapper();
+                    Map<String, Object> profileMap = mapper.readValue(user.getProfile(), Map.class);
+                    inputs.put("user_level", profileMap.getOrDefault("level", "standard"));
+                    inputs.put("recent_products", profileMap.getOrDefault("recent_products", List.of()));
+                } else {
+                    inputs.put("user_profile", "注册用户（暂无画像）");
+                    inputs.put("user_level", "standard");
+                }
+            } catch (Exception e) {
+                log.warn("[ChatflowStreaming] Failed to load user profile for user: {}, error: {}", userId, e.getMessage());
+                inputs.put("user_profile", "注册用户（画像加载失败）");
+                inputs.put("user_level", "standard");
+            }
+        } else {
+            inputs.put("user_profile", "游客用户");
+            inputs.put("user_level", "guest");
         }
 
         return request;

@@ -27,6 +27,12 @@
 			<el-icon><Clock /></el-icon>
 			历史记录
 		</el-button>
+		<el-button size="large" @click="$router.push('/my-orders')">
+			我的订单
+		</el-button>
+		<el-button size="large" @click="$router.push('/my-service-records')">
+			服务记录
+		</el-button>
         <el-button @click="handleChangePassword">修改密码</el-button>
         <el-button type="danger" @click="handleLogout">退出登录</el-button>
       </div>

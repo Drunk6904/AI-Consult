@@ -54,6 +54,12 @@ const routes = [
         name: 'CustomerService',
         component: () => import('@/views/CustomerService.vue'),
         meta: { requiresAuth: true, permission: 'chat:manage', title: '人工客服' }
+      },
+      {
+        path: 'orders',
+        name: 'OrderManagement',
+        component: () => import('@/views/OrderManagement.vue'),
+        meta: { requiresAuth: true, requiresAdmin: true, title: '订单管理' }
       }
     ]
   },
