@@ -60,14 +60,7 @@
           <el-input v-model="form.productName" />
         </el-form-item>
         <el-form-item label="产品类型">
-          <el-select v-model="form.productType" placeholder="选择产品类型" style="width: 100%">
-            <el-option label="云服务器" value="cloud_server" />
-            <el-option label="带宽" value="bandwidth" />
-            <el-option label="存储" value="storage" />
-            <el-option label="数据库" value="database" />
-            <el-option label="安全服务" value="security" />
-            <el-option label="其他" value="other" />
-          </el-select>
+          <el-input v-model="form.productType" placeholder="如：云服务器、带宽、存储等" />
         </el-form-item>
         <el-form-item label="金额">
           <el-input-number v-model="form.amount" :min="0" :precision="2" style="width: 100%" />
