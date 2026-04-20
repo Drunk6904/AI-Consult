@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+const API_BASE_URL = '/api/v1'
+
 const apiClient = axios.create({
-  baseURL: '/api/v1/orders',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -33,27 +35,27 @@ apiClient.interceptors.response.use(
 export const orderApi = {
   async getAll(userId = null) {
     const params = userId ? { userId } : {}
-    const response = await apiClient.get('/', { params })
+    const response = await apiClient.get('/orders', { params })
     return response.data
   },
 
   async getById(id) {
-    const response = await apiClient.get(`/${id}`)
+    const response = await apiClient.get(`/orders/${id}`)
     return response.data
   },
 
   async create(order) {
-    const response = await apiClient.post('/', order)
+    const response = await apiClient.post('/orders', order)
     return response.data
   },
 
   async update(id, order) {
-    const response = await apiClient.put(`/${id}`, order)
+    const response = await apiClient.put(`/orders/${id}`, order)
     return response.data
   },
 
   async delete(id) {
-    const response = await apiClient.delete(`/${id}`)
+    const response = await apiClient.delete(`/orders/${id}`)
     return response.data
   }
 }

@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+const API_BASE_URL = '/api/v1'
+
 const apiClient = axios.create({
-  baseURL: '/api/v1/service-records',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -30,8 +32,12 @@ apiClient.interceptors.response.use(
 
 export const serviceRecordApi = {
   async getMyRecords() {
-    const userId = localStorage.getItem('userId')
-    const response = await apiClient.get(`/user/${userId}`)
+    const userStr = localStorage.getItem('user')
+    if (!userStr) {
+      throw new Error('用户未登录')
+    }
+    const user = JSON.parse(userStr)
+    const response = await apiClient.get(`/service-records/user/${user.id}`)
     return response.data
   }
 }

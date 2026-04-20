@@ -763,3 +763,50 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 - [x] 时间筛选（今天/本周/本月/全部）功能正常
 - [x] 关键词搜索功能正常
 - [x] 列表项点击跳转到详情页
+
+---
+
+## 第十阶段：订单和服务记录功能（第 17 天）
+
+### SPEC-013: 订单和服务记录管理
+
+**目标**: 实现订单和服务记录的 CRUD 功能，并集成到 AI 对话个性化服务
+
+#### 任务清单
+
+| 序号 | 任务 | 优先级 | 预计工时 | 状态 | Spec 文件 |
+|------|------|--------|---------|------|----------|
+| 13.1 | Order 模型创建 | P0 | 1h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.2 | OrderRepository 创建 | P0 | 0.5h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.3 | OrderService 创建 | P0 | 1.5h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.4 | OrderController 创建 | P0 | 1h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.5 | ServiceRecord 模型创建 | P0 | 1h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.6 | ServiceRecordRepository 创建 | P0 | 0.5h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.7 | ServiceRecordService 创建 | P0 | 1.5h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.8 | ServiceRecordController 创建 | P0 | 1h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.9 | DifyService 集成订单和服务记录 | P0 | 2h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.10 | 管理端订单管理页面 | P0 | 2h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.11 | 客户端我的订单页面 | P0 | 2h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.12 | 客户端我的服务记录页面 | P0 | 2h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.13 | 路由和菜单更新 | P0 | 0.5h | ✅ 已完成 | personalization-order-service/spec.md |
+| 13.14 | CORS 配置修复 | P0 | 1h | ✅ 已完成 | - |
+
+**验收标准**:
+- [x] Order 和 ServiceRecord 模型正确
+- [x] CRUD 接口正常工作
+- [x] AI 对话注入订单和服务记录信息
+- [x] 管理端订单管理页面正常
+- [x] 客户端订单和服务记录页面正常
+
+---
+
+**文档维护**:
+- 每日更新任务状态
+- 完成后标记实际完成时间
+- 记录遇到的问题和解决方案
+
+**下一步行动**:
+1. 继续测试订单和服务记录功能
+2. 修复发现的 bug
+
+---

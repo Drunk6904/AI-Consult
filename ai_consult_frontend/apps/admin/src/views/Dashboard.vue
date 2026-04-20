@@ -3,7 +3,7 @@
     <h2>数据洞察</h2>
     
     <el-row :gutter="20" class="stats-row">
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon user-icon">
@@ -17,7 +17,7 @@
         </el-card>
       </el-col>
       
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon api-icon">
@@ -31,7 +31,7 @@
         </el-card>
       </el-col>
       
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon doc-icon">
@@ -44,14 +44,12 @@
           </div>
         </el-card>
       </el-col>
-    </el-row>
 
-    <el-row :gutter="20" class="stats-row">
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon consult-icon">
-              <el-icon :size="32"><ChatDotRound /></el-icon>
+              <el-icon :size="28"><ChatDotRound /></el-icon>
             </div>
             <div class="stat-info">
               <div class="stat-value">{{ overview.totalQueries }}</div>
@@ -61,11 +59,11 @@
         </el-card>
       </el-col>
 
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon confidence-icon">
-              <el-icon :size="32"><TrendCharts /></el-icon>
+              <el-icon :size="28"><TrendCharts /></el-icon>
             </div>
             <div class="stat-info">
               <div class="stat-value">{{ overview.avgConfidence }}%</div>
@@ -75,11 +73,11 @@
         </el-card>
       </el-col>
       
-      <el-col :span="8">
+      <el-col :span="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div class="stat-icon transfer-icon">
-              <el-icon :size="32"><Service /></el-icon>
+              <el-icon :size="28"><Service /></el-icon>
             </div>
             <div class="stat-info">
               <div class="stat-value">{{ overview.humanTransferRate }}%</div>

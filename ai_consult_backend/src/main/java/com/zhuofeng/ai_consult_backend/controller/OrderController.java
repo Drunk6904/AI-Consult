@@ -2,6 +2,7 @@ package com.zhuofeng.ai_consult_backend.controller;
 
 import com.zhuofeng.ai_consult_backend.model.Order;
 import com.zhuofeng.ai_consult_backend.service.OrderService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/orders")
 public class OrderController {
@@ -23,15 +25,18 @@ public class OrderController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> getAllOrders(
             @RequestParam(value = "userId", required = false) Long userId) {
+        log.info("[OrderController] getAllOrders called with userId={}", userId);
         Map<String, Object> response = new HashMap<>();
         try {
             List<Order> orders = userId != null
                 ? orderService.getOrdersByUserId(userId)
                 : orderService.getAllOrders();
+            log.info("[OrderController] Retrieved {} orders", orders.size());
             response.put("success", true);
             response.put("data", orders);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
+            log.error("[OrderController] Error getting orders", e);
             response.put("success", false);
             response.put("message", e.getMessage());
             return ResponseEntity.internalServerError().body(response);

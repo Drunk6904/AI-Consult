@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhuofeng.ai_consult_backend.model.DocumentProcessTask;
 import com.zhuofeng.ai_consult_backend.repository.DocumentProcessTaskRepository;
 import com.zhuofeng.ai_consult_backend.service.DifyService;
+import com.zhuofeng.ai_consult_backend.service.TaskStatusService;
 import com.zhuofeng.ai_consult_backend.service.chunker.JsonToTextChunkerService;
 import com.zhuofeng.ai_consult_backend.service.converter.DocumentConverterService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,9 @@ public class DocumentCleanupWorkflowServiceTest {
     @Mock
     private JsonToTextChunkerService jsonToTextChunkerService;
 
+    @Mock
+    private TaskStatusService taskStatusService;
+
     private DocumentCleanupWorkflowService workflowService;
 
     @BeforeEach
@@ -57,7 +61,8 @@ public class DocumentCleanupWorkflowServiceTest {
             taskRepository,
             objectMapper,
             difyService,
-            jsonToTextChunkerService
+            jsonToTextChunkerService,
+            taskStatusService
         );
     }
 
