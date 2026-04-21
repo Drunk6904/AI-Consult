@@ -149,6 +149,12 @@
           </div>
         </el-collapse-item>
       </el-collapse>
+      <template #footer>
+        <el-button type="danger" plain @click="clearLocalCache" :disabled="chatStore.conversations.length === 0">
+          <el-icon><Delete /></el-icon>
+          清空本地缓存
+        </el-button>
+      </template>
     </el-drawer>
   </div>
 </template>
@@ -157,7 +163,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Service, Promotion, Clock, ChatLineSquare, Loading, Switch } from '@element-plus/icons-vue'
+import { ArrowLeft, Service, Promotion, Clock, ChatLineSquare, Loading, Switch, Delete } from '@element-plus/icons-vue'
 import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { customerServiceApi } from '@/services/customerService'
@@ -578,6 +584,31 @@ const loadSession = async (sessionKey) => {
   }
   
   scrollToBottom()
+}
+
+// 清空本地缓存
+const clearLocalCache = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确定要清空本地缓存吗？这将清除本设备上的所有历史对话记录（不会影响云端数据）。',
+      '清空本地缓存',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    chatStore.resetStore()
+    showHistory.value = false
+    ElMessage.success('本地缓存已清空')
+    
+    // 创建新的欢迎会话
+    const newSession = chatStore.createConversation('新对话', null)
+    chatStore.addMessage('assistant', '您好！我是智能客服助手，有什么可以帮助您的吗？')
+  } catch (err) {
+    // 用户取消
+  }
 }
 
 // 生命周期
