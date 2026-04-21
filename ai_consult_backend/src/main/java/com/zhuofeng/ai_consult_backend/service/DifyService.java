@@ -190,6 +190,30 @@ public class DifyService {
     }
 
     /**
+     * 通过ID或用户名查找用户
+     * 
+     * @param userId 用户ID或用户名
+     * @return User对象，如果未找到则返回null
+     */
+    private User findUserByIdOrUsername(String userId) {
+        if (userId == null || userId.isEmpty()) {
+            return null;
+        }
+
+        // 尝试通过ID查找（如果userId是数字）
+        try {
+            Long id = Long.parseLong(userId);
+            return userRepository.findById(id).orElse(null);
+        } catch (NumberFormatException e) {
+            // userId不是数字，尝试通过用户名查找
+            log.debug("[findUserByIdOrUsername] userId '{}' is not numeric, searching by username", userId);
+        }
+
+        // 通过用户名查找
+        return userRepository.findByUsername(userId).orElse(null);
+    }
+
+    /**
      * 构建用户背景知识
      * 
      * @param userId       用户 ID（用户名）
@@ -204,8 +228,9 @@ public class DifyService {
 
             StringBuilder background = new StringBuilder();
 
-            User user = userRepository.findByUsername(userId).orElse(null);
+            User user = findUserByIdOrUsername(userId);
             if (user == null) {
+                log.warn("[buildUserBackground] User not found for userId: {}", userId);
                 return "注册用户（用户信息加载失败）";
             }
 
@@ -323,7 +348,7 @@ public class DifyService {
 
         if (isRegistered) {
             try {
-                User user = userRepository.findByUsername(userId).orElse(null);
+                User user = findUserByIdOrUsername(userId);
                 if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
                     inputs.put("user_profile", user.getProfile());
                     ObjectMapper mapper = new ObjectMapper();
@@ -420,7 +445,7 @@ public class DifyService {
 
         if (isRegistered) {
             try {
-                User user = userRepository.findByUsername(userId).orElse(null);
+                User user = findUserByIdOrUsername(userId);
                 if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
                     inputs.put("user_profile", user.getProfile());
                     ObjectMapper mapper = new ObjectMapper();
@@ -1118,7 +1143,7 @@ public class DifyService {
 
         if (isRegistered) {
             try {
-                User user = userRepository.findByUsername(userId).orElse(null);
+                User user = findUserByIdOrUsername(userId);
                 if (user != null && user.getProfile() != null && !user.getProfile().isEmpty()) {
                     inputs.put("user_profile", user.getProfile());
                     ObjectMapper mapper = new ObjectMapper();
