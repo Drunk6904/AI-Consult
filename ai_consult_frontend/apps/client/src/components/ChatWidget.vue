@@ -80,7 +80,8 @@
             </div>
             <div class="message-content">
               <div class="message-bubble" :class="{ 'agent-bubble': msg.role === 'agent' }">
-                {{ msg.content }}
+                <div v-if="msg.role === 'assistant'" class="markdown-content" v-html="renderMarkdown(msg.content)"></div>
+                <span v-else>{{ msg.content }}</span>
               </div>
               <div class="message-time">
                 {{ formatTime(msg.timestamp) }}
@@ -162,6 +163,75 @@ import { useAuthStore } from '@/stores/auth'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
 import { aiChatApi } from '@/services/aiChat'
+
+const renderMarkdown = (text) => {
+  if (!text) return ''
+  
+  let html = text
+  
+  // 转义HTML特殊字符
+  html = html
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  
+  // 代码块 ```
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code class="language-$1">$2</code></pre>')
+  
+  // 行内代码 `
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
+  
+  // 标题
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
+  html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>')
+  html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>')
+  
+  // 粗体和斜体
+  html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>')
+  html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>')
+  html = html.replace(/__(.+?)__/g, '<strong>$1</strong>')
+  html = html.replace(/_(.+?)_/g, '<em>$1</em>')
+  
+  // 链接
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+  
+  // 无序列表
+  html = html.replace(/^\* (.+)$/gm, '<li>$1</li>')
+  html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
+  
+  // 有序列表
+  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
+  
+  // 引用
+  html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>')
+  
+  // 分割线
+  html = html.replace(/^---$/gm, '<hr>')
+  html = html.replace(/^\*\*\*$/gm, '<hr>')
+  
+  // 换行处理
+  html = html.replace(/\n\n/g, '</p><p>')
+  html = html.replace(/\n/g, '<br>')
+  
+  // 包装段落
+  html = '<p>' + html + '</p>'
+  
+  // 清理空段落
+  html = html.replace(/<p><\/p>/g, '')
+  html = html.replace(/<p>(<h[1-6]>)/g, '$1')
+  html = html.replace(/(<\/h[1-6]>)<\/p>/g, '$1')
+  html = html.replace(/<p>(<ul>)/g, '$1')
+  html = html.replace(/(<\/ul>)<\/p>/g, '$1')
+  html = html.replace(/<p>(<pre>)/g, '$1')
+  html = html.replace(/(<\/pre>)<\/p>/g, '$1')
+  html = html.replace(/<p>(<blockquote>)/g, '$1')
+  html = html.replace(/(<\/blockquote>)<\/p>/g, '$1')
+  html = html.replace(/<p>(<hr>)<\/p>/g, '$1')
+  
+  return html
+}
 
 const props = defineProps({
   height: {
@@ -776,5 +846,104 @@ onUnmounted(() => {
 
 .session-content:hover {
   background: #f5f5f5;
+}
+
+.markdown-content {
+  line-height: 1.6;
+}
+
+.markdown-content :deep(p) {
+  margin: 0 0 10px 0;
+}
+
+.markdown-content :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.markdown-content :deep(code) {
+  background: #f5f5f5;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Monaco', monospace;
+  font-size: 13px;
+}
+
+.markdown-content :deep(pre) {
+  background: #282c34;
+  color: #abb2bf;
+  padding: 12px 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+.markdown-content :deep(pre code) {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.markdown-content :deep(ul),
+.markdown-content :deep(ol) {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+
+.markdown-content :deep(li) {
+  margin: 4px 0;
+}
+
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3),
+.markdown-content :deep(h4),
+.markdown-content :deep(h5),
+.markdown-content :deep(h6) {
+  margin: 15px 0 10px 0;
+  font-weight: bold;
+}
+
+.markdown-content :deep(h1) { font-size: 1.4em; }
+.markdown-content :deep(h2) { font-size: 1.3em; }
+.markdown-content :deep(h3) { font-size: 1.2em; }
+
+.markdown-content :deep(blockquote) {
+  border-left: 4px solid #1890ff;
+  padding-left: 12px;
+  margin: 10px 0;
+  color: #666;
+}
+
+.markdown-content :deep(a) {
+  color: #1890ff;
+  text-decoration: none;
+}
+
+.markdown-content :deep(a:hover) {
+  text-decoration: underline;
+}
+
+.markdown-content :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10px 0;
+}
+
+.markdown-content :deep(th),
+.markdown-content :deep(td) {
+  border: 1px solid #e6e6e6;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.markdown-content :deep(th) {
+  background: #f5f5f5;
+  font-weight: bold;
+}
+
+.markdown-content :deep(hr) {
+  border: none;
+  border-top: 1px solid #e6e6e6;
+  margin: 15px 0;
 }
 </style>
