@@ -1,6 +1,7 @@
 package com.zhuofeng.ai_consult_backend.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +44,7 @@ public class UserStatusService {
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
     @Autowired(required = false)
+    @Lazy
     private SimpMessageSendingOperations messagingTemplate;
 
     public UserStatusService() {

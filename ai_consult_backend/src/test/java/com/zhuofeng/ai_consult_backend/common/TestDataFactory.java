@@ -195,4 +195,92 @@ public class TestDataFactory {
         user.setRoles(roles);
         return user;
     }
+
+    public static TransferRecord createTransferRecord() {
+        TransferRecord record = new TransferRecord();
+        record.setId(1L);
+        record.setUserId(1L);
+        record.setFromAgentId(100L);
+        record.setToAgentId(200L);
+        record.setReason("需要更专业的客服处理");
+        record.setStatus(1);
+        record.setAiHistory("[]");
+        record.setSessionStatus("transferred");
+        record.setLastMessageAt(LocalDateTime.now());
+        record.setTimeoutMinutes(30);
+        record.setCreatedAt(LocalDateTime.now());
+        record.setUpdatedAt(LocalDateTime.now());
+        return record;
+    }
+
+    public static TransferRecord createTransferRecord(Long userId, Long fromAgentId, Long toAgentId) {
+        TransferRecord record = createTransferRecord();
+        record.setUserId(userId);
+        record.setFromAgentId(fromAgentId);
+        record.setToAgentId(toAgentId);
+        return record;
+    }
+
+    public static TransferRecord createPendingTransferRecord() {
+        TransferRecord record = createTransferRecord();
+        record.setStatus(0);
+        record.setSessionStatus("waiting");
+        return record;
+    }
+
+    public static AgentStatus createAgentStatus() {
+        AgentStatus status = new AgentStatus();
+        status.setId(1L);
+        status.setAgentId(100L);
+        status.setStatus("ONLINE");
+        status.setMaxConcurrent(5);
+        status.setCurrentConcurrent(2);
+        status.setLastActiveAt(LocalDateTime.now());
+        status.setUpdatedAt(LocalDateTime.now());
+        return status;
+    }
+
+    public static AgentStatus createAgentStatus(Long agentId, String status, int maxConcurrent, int currentConcurrent) {
+        AgentStatus agentStatus = createAgentStatus();
+        agentStatus.setAgentId(agentId);
+        agentStatus.setStatus(status);
+        agentStatus.setMaxConcurrent(maxConcurrent);
+        agentStatus.setCurrentConcurrent(currentConcurrent);
+        return agentStatus;
+    }
+
+    public static AgentStatus createOnlineAgentStatus(Long agentId) {
+        return createAgentStatus(agentId, "ONLINE", 5, 0);
+    }
+
+    public static AgentStatus createBusyAgentStatus(Long agentId) {
+        return createAgentStatus(agentId, "BUSY", 5, 5);
+    }
+
+    public static AgentStatus createOfflineAgentStatus(Long agentId) {
+        return createAgentStatus(agentId, "OFFLINE", 5, 0);
+    }
+
+    public static ChatMessage createTestMessage() {
+        return createChatMessage();
+    }
+
+    public static ChatMessage createTestMessage(ChatSession session, String role, String content) {
+        return createChatMessage(session, role, content);
+    }
+
+    public static ChatMessage createSystemMessage(ChatSession session, String content) {
+        ChatMessage message = createChatMessage();
+        message.setSession(session);
+        message.setRole("system");
+        message.setContent(content);
+        message.setMessageType("system_notice");
+        return message;
+    }
+
+    public static ChatMessage createLowConfidenceMessage(ChatSession session, Double confidence) {
+        ChatMessage message = createAssistantMessage(session, "这是一条低置信度的回复");
+        message.setConfidence(confidence);
+        return message;
+    }
 }
