@@ -203,6 +203,13 @@ public class CustomerServiceController {
             String content = (String) request.get("content");
             String senderType = (String) request.get("senderType");
             
+            System.out.println("========== [sendMessage] 排查日志 ==========");
+            System.out.println("senderId: " + senderId);
+            System.out.println("recordId: " + recordId);
+            System.out.println("content: " + content);
+            System.out.println("senderType: " + senderType);
+            System.out.println("===========================================");
+            
             TransferRecord record = messageService.getTransferRecord(recordId)
                     .orElseThrow(() -> new RuntimeException("会话记录不存在"));
             
@@ -220,6 +227,11 @@ public class CustomerServiceController {
             CustomerServiceMessage message = messageService.saveMessage(
                     recordId, senderId, receiverId, content, senderType, "text");
             
+            System.out.println("========== [sendMessage] 保存后的消息 ==========");
+            System.out.println("message.id: " + message.getId());
+            System.out.println("message.senderType: " + message.getSenderType());
+            System.out.println("==============================================");
+            
             // 通过 WebSocket 发送实时通知
             if (messagingTemplate2 != null) {
                 try {
@@ -232,6 +244,10 @@ public class CustomerServiceController {
                     wsMessage.put("messageType", "text");
                     wsMessage.put("createdAt", message.getCreatedAt().toString());
 
+                    System.out.println("========== [sendMessage] WebSocket 推送 ==========");
+                    System.out.println("wsMessage.senderType: " + wsMessage.get("senderType"));
+                    System.out.println("=================================================");
+                    
                     messagingTemplate2.convertAndSend("/topic/chat/" + recordId + "/messages", wsMessage);
                 } catch (Exception e) {
                     // Handle error
@@ -309,6 +325,33 @@ public class CustomerServiceController {
             if (record != null && record.getAiHistory() != null && !record.getAiHistory().isEmpty()) {
                 result.put("aiHistory", record.getAiHistory());
             }
+
+            return ResponseEntity.ok(ApiResponse.success(result));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 获取用户的所有历史记录（多轮转人工合并显示）
+     */
+    @GetMapping("/history/user/{userId}")
+    public ResponseEntity<ApiResponse<?>> getUserChatHistory(
+            Authentication authentication,
+            @PathVariable Long userId) {
+        try {
+            List<CustomerServiceMessage> messages = messageService.getMessagesByUserId(userId);
+            List<TransferRecord> records = messageService.getTransferRecordsByUserId(userId);
+            
+            Map<Long, TransferRecord> recordMap = new HashMap<>();
+            for (TransferRecord record : records) {
+                recordMap.put(record.getId(), record);
+            }
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("messages", messages);
+            result.put("transferRecords", records);
+            result.put("recordMap", recordMap);
 
             return ResponseEntity.ok(ApiResponse.success(result));
         } catch (Exception e) {

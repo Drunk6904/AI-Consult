@@ -92,6 +92,14 @@ export const customerServiceApi = {
   },
 
   /**
+   * 获取用户的所有历史记录（多轮转人工合并显示）
+   */
+  async getUserChatHistory(userId) {
+    const response = await apiClient.get(`/history/user/${userId}`)
+    return response.data
+  },
+
+  /**
    * 结束会话
    */
   async completeRequest(recordId) {

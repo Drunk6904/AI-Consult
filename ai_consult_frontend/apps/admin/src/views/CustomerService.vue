@@ -54,24 +54,27 @@
           </div>
         </div>
         
-        <!-- 历史会话 -->
+        <!-- 历史会话（按用户分组） -->
         <div class="section">
           <h3>历史会话</h3>
           <el-empty v-if="historyRequests.length === 0" description="暂无历史会话" />
           <div v-else class="request-list">
             <div
-              v-for="request in historyRequests"
-              :key="request.id"
-              class="request-item"
-              :class="{ active: currentRequest?.id === request.id && currentRequest?.status === 2 }"
-              @click="selectHistoryRequest(request)"
+              v-for="(userGroup, index) in groupedHistoryRequests"
+              :key="'user-' + userGroup.userId"
+              class="user-group"
             >
-              <div class="request-item-header">
-                <el-tag type="info" size="small">已结束</el-tag>
-                <span class="request-time">{{ formatTime(request.updatedAt) }}</span>
+              <div 
+                class="user-group-header"
+                :class="{ active: currentUserId === userGroup.userId }"
+                @click="selectUserHistory(userGroup)"
+              >
+                <div class="request-item-header">
+                  <el-tag type="info" size="small">用户 {{ userGroup.userId }}</el-tag>
+                  <span class="request-time">{{ userGroup.sessionCount }} 轮会话</span>
+                </div>
+                <div class="request-preview">最近: {{ formatTime(userGroup.lastTime) }}</div>
               </div>
-              <div class="request-user">用户 ID: {{ request.userId }}</div>
-              <div class="request-preview">{{ request.reason || '无问题描述' }}</div>
             </div>
           </div>
         </div>
@@ -79,7 +82,7 @@
 
       <!-- 右侧：聊天区域 -->
       <div class="chat-area">
-        <div v-if="!currentRequest" class="empty-chat">
+        <div v-if="!currentRequest && !currentUserId" class="empty-chat">
           <el-empty description="请选择左侧的请求开始服务" />
         </div>
 
@@ -87,11 +90,12 @@
           <!-- 聊天头部 -->
           <div class="chat-header">
             <div class="chat-header-info">
-              <h4>用户 {{ currentRequest.userId }}</h4>
-              <span v-if="currentRequest.status === 1" class="session-status session-status--active">会话中</span>
-              <span v-else class="session-status session-status--ended">已结束</span>
+              <h4>用户 {{ currentRequest ? currentRequest.userId : currentUserId }}</h4>
+              <span v-if="currentRequest && currentRequest.status === 1" class="session-status session-status--active">会话中</span>
+              <span v-else-if="currentRequest && currentRequest.status === 2" class="session-status session-status--ended">已结束</span>
+              <span v-else-if="currentUserId" class="session-status session-status--ended">历史记录</span>
             </div>
-            <div v-if="currentRequest.status === 1" class="chat-header-actions">
+            <div v-if="currentRequest && currentRequest.status === 1" class="chat-header-actions">
               <el-button type="danger" size="small" @click="endSession">
                 <el-icon><CircleClose /></el-icon>
                 结束会话
@@ -111,17 +115,21 @@
               v-for="message in aiHistory"
               :key="'ai-' + message.id"
               class="message-item"
-              :class="message.role === 'assistant' ? 'message-right' : 'message-left'"
+              :class="(message.role === 'assistant' || message.role === 'agent') ? 'message-right' : 'message-left'"
             >
               <div class="message-avatar">
                 <el-avatar v-if="message.role === 'assistant'" :size="36" class="ai-avatar">
                   AI
+                </el-avatar>
+                <el-avatar v-else-if="message.role === 'agent'" :size="36" class="agent-avatar">
+                  客服
                 </el-avatar>
                 <el-avatar v-else :size="36" icon="User" />
               </div>
               <div class="message-content">
                 <div class="message-sender">
                   <el-tag v-if="message.role === 'assistant'" type="primary" size="small">AI客服</el-tag>
+                  <el-tag v-else-if="message.role === 'agent'" type="success" size="small">客服人员</el-tag>
                   <el-tag v-else type="info" size="small">用户</el-tag>
                 </div>
                 <div class="message-bubble">{{ message.content }}</div>
@@ -142,48 +150,54 @@
               <span class="system-bubble">{{ uniqueSystemMessage.content }}</span>
             </div>
 
-            <!-- 人工客服消息 -->
-            <div
-              v-for="message in chatMessages.filter(m => m.messageType !== 'system')"
-              :key="message.id"
-              class="message-item"
-              :class="message.senderType === 'agent' || message.senderType === 'ai' ? 'message-right' : 'message-left'"
-            >
-              <div class="message-avatar">
-                <el-avatar
-                  v-if="message.senderType === 'agent'"
-                  :size="36"
-                  class="agent-avatar"
-                >
-                  客服
-                </el-avatar>
-                <el-avatar
-                  v-else-if="message.senderType === 'ai'"
-                  :size="36"
-                  class="ai-avatar"
-                >
-                  AI
-                </el-avatar>
-                <el-avatar v-else :size="36" icon="User" />
+            <!-- 人工客服消息（带轮次分隔线） -->
+            <template v-for="(item, index) in messagesWithDividers" :key="item.id || 'divider-' + index">
+              <!-- 轮次分隔线 -->
+              <div v-if="item.isDivider" class="session-round-divider">
+                <span>第 {{ item.round }} 轮转人工 - {{ formatTime(item.time) }}</span>
               </div>
-              <div class="message-content">
-                <div class="message-sender">
-                  <el-tag v-if="message.senderType === 'agent'" type="success" size="small">
-                    客服人员{{ message.senderName ? ` - ${message.senderName}` : '' }}
-                  </el-tag>
-                  <el-tag v-else-if="message.senderType === 'ai'" type="primary" size="small">AI客服</el-tag>
-                  <el-tag v-else type="info" size="small">
-                    用户{{ message.senderName ? ` - ${message.senderName}` : '' }}
-                  </el-tag>
+              <!-- 消息 -->
+              <div
+                v-else
+                class="message-item"
+                :class="item.senderType === 'agent' || item.senderType === 'ai' ? 'message-right' : 'message-left'"
+              >
+                <div class="message-avatar">
+                  <el-avatar
+                    v-if="item.senderType === 'agent'"
+                    :size="36"
+                    class="agent-avatar"
+                  >
+                    客服
+                  </el-avatar>
+                  <el-avatar
+                    v-else-if="item.senderType === 'ai'"
+                    :size="36"
+                    class="ai-avatar"
+                  >
+                    AI
+                  </el-avatar>
+                  <el-avatar v-else :size="36" icon="User" />
                 </div>
-                <div class="message-bubble">{{ message.content }}</div>
-                <div class="message-time">{{ formatTime(message.createdAt) }}</div>
+                <div class="message-content">
+                  <div class="message-sender">
+                    <el-tag v-if="item.senderType === 'agent'" type="success" size="small">
+                      客服人员{{ item.senderName ? ` - ${item.senderName}` : '' }}
+                    </el-tag>
+                    <el-tag v-else-if="item.senderType === 'ai'" type="primary" size="small">AI客服</el-tag>
+                    <el-tag v-else type="info" size="small">
+                      用户{{ item.senderName ? ` - ${item.senderName}` : '' }}
+                    </el-tag>
+                  </div>
+                  <div class="message-bubble">{{ item.content }}</div>
+                  <div class="message-time">{{ formatTime(item.createdAt) }}</div>
+                </div>
               </div>
-            </div>
+            </template>
           </div>
 
           <!-- 输入区域 -->
-          <div v-if="currentRequest.status === 1" class="chat-input-area">
+          <div v-if="currentRequest && currentRequest.status === 1" class="chat-input-area">
             <el-input
               v-model="inputMessage"
               type="textarea"
@@ -202,11 +216,20 @@
               发送
             </el-button>
           </div>
-          <div v-else class="chat-input-area chat-input-area--disabled">
+          <div v-else-if="currentRequest" class="chat-input-area chat-input-area--disabled">
             <el-input
               type="textarea"
               :rows="3"
               placeholder="此会话已结束，无法发送新消息"
+              disabled
+              resize="none"
+            />
+          </div>
+          <div v-else-if="currentUserId" class="chat-input-area chat-input-area--disabled">
+            <el-input
+              type="textarea"
+              :rows="3"
+              placeholder="查看历史记录模式，无法发送新消息"
               disabled
               resize="none"
             />
@@ -231,6 +254,8 @@ const pendingRequests = ref([])
 const myRequests = ref([])
 const historyRequests = ref([])
 const currentRequest = ref(null)
+const currentUserId = ref(null)
+const transferRecords = ref([])
 const chatMessages = ref([])
 const aiHistory = ref([])
 const inputMessage = ref('')
@@ -238,6 +263,68 @@ const loading = ref(false)
 const sending = ref(false)
 const messagesContainer = ref(null)
 const currentSubscribedRecordId = ref(null)
+
+// 计算属性：按用户分组的历史会话
+const groupedHistoryRequests = computed(() => {
+  const userMap = new Map()
+  
+  historyRequests.value.forEach(request => {
+    const userId = request.userId
+    if (!userMap.has(userId)) {
+      userMap.set(userId, {
+        userId,
+        sessions: [],
+        sessionCount: 0,
+        lastTime: request.updatedAt
+      })
+    }
+    const group = userMap.get(userId)
+    group.sessions.push(request)
+    group.sessionCount++
+    if (new Date(request.updatedAt) > new Date(group.lastTime)) {
+      group.lastTime = request.updatedAt
+    }
+  })
+  
+  return Array.from(userMap.values()).sort((a, b) => 
+    new Date(b.lastTime) - new Date(a.lastTime)
+  )
+})
+
+// 计算属性：带轮次分隔线的消息列表
+const messagesWithDividers = computed(() => {
+  const result = []
+  const filteredMessages = chatMessages.value.filter(m => m.messageType !== 'system')
+  
+  if (filteredMessages.length === 0) return result
+  
+  let currentRecordId = null
+  let round = 0
+  const recordTimeMap = new Map()
+  
+  transferRecords.value.forEach(record => {
+    recordTimeMap.set(record.id, record.createdAt)
+  })
+  
+  filteredMessages.forEach((message, index) => {
+    if (message.recordId !== currentRecordId) {
+      currentRecordId = message.recordId
+      round++
+      result.push({
+        isDivider: true,
+        round,
+        time: recordTimeMap.get(message.recordId) || message.createdAt,
+        recordId: message.recordId
+      })
+    }
+    result.push({
+      ...message,
+      isDivider: false
+    })
+  })
+  
+  return result
+})
 
 // 计算属性：获取唯一的系统消息（去重，只显示最新的一条）
 const uniqueSystemMessage = computed(() => {
@@ -349,11 +436,39 @@ const selectMyRequest = async (request) => {
 // 选择历史会话
 const selectHistoryRequest = async (request) => {
   currentRequest.value = request
+  currentUserId.value = null
   chatMessages.value = []
   aiHistory.value = []
+  transferRecords.value = []
 
   // 加载聊天记录
   await loadChatHistory(request.id)
+  
+  // 取消任何订阅（历史会话不需要订阅）
+  if (currentSubscribedRecordId.value) {
+    wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
+    currentSubscribedRecordId.value = null
+  }
+}
+
+// 选择用户历史记录（多轮合并显示）
+const selectUserHistory = async (userGroup) => {
+  currentUserId.value = userGroup.userId
+  currentRequest.value = null
+  chatMessages.value = []
+  aiHistory.value = []
+  transferRecords.value = []
+
+  try {
+    const response = await customerServiceApi.getUserChatHistory(userGroup.userId)
+    if (response && response.code === 200) {
+      chatMessages.value = response.data.messages || []
+      transferRecords.value = response.data.transferRecords || []
+    }
+  } catch (err) {
+    console.error('加载用户历史记录失败:', err)
+    ElMessage.error('加载历史记录失败')
+  }
   
   // 取消任何订阅（历史会话不需要订阅）
   if (currentSubscribedRecordId.value) {
@@ -450,6 +565,11 @@ const subscribeToChatMessages = (newRecordId) => {
   }
   
   wsService.subscribeToChatMessages(newRecordId, (message) => {
+    console.log('========== [管理端收到WebSocket消息] ==========')
+    console.log('message:', message)
+    console.log('message.senderType:', message.senderType)
+    console.log('==============================================')
+    
     // 避免重复添加消息
     const exists = chatMessages.value.some(m => m.id === message.id)
     if (!exists) {
@@ -830,5 +950,56 @@ onUnmounted(() => {
   border-radius: 12px;
   font-size: 12px;
   text-align: center;
+}
+
+.user-group {
+  margin-bottom: 8px;
+}
+
+.user-group-header {
+  padding: 12px;
+  border-radius: 6px;
+  background-color: #f5f7fa;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.user-group-header:hover {
+  background-color: #e6f7ff;
+}
+
+.user-group-header.active {
+  background-color: #1890ff;
+  color: #fff;
+}
+
+.user-group-header.active .request-time,
+.user-group-header.active .request-preview {
+  color: #fff;
+}
+
+.session-round-divider {
+  text-align: center;
+  margin: 16px 0;
+  position: relative;
+}
+
+.session-round-divider::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: #dcdfe6;
+}
+
+.session-round-divider span {
+  position: relative;
+  background-color: #f5f5f5;
+  padding: 0 12px;
+  font-size: 12px;
+  color: #409eff;
+  font-weight: 500;
 }
 </style>

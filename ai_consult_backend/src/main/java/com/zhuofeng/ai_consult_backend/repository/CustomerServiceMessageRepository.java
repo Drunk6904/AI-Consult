@@ -14,4 +14,6 @@ public interface CustomerServiceMessageRepository extends JpaRepository<Customer
     List<CustomerServiceMessage> findByReceiverIdAndIsReadFalse(Long receiverId);
     
     Long countByRecordIdAndReceiverIdAndIsReadFalse(Long recordId, Long receiverId);
+    
+    List<CustomerServiceMessage> findByRecordIdInOrderByCreatedAtAsc(List<Long> recordIds);
 }

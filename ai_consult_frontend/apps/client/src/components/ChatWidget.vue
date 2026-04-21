@@ -61,8 +61,8 @@
         <div v-for="msg in allMessages" :key="msg.id" 
              class="message-item"
              :class="{
-               'message-right': msg.role === 'assistant' || msg.role === 'agent',
-               'message-left': msg.role === 'user',
+               'message-right': msg.role === 'user',
+               'message-left': msg.role === 'assistant' || msg.role === 'agent',
                'message-system': msg.role === 'system'
              }">
           
@@ -99,7 +99,7 @@
         </div>
         
         <!-- AI 思考中 -->
-        <div v-if="chatStore.loading && chatStore.sessionMode === 'ai'" class="message-item message-right">
+        <div v-if="chatStore.loading && chatStore.sessionMode === 'ai'" class="message-item message-left">
           <div class="message-avatar">
             <el-avatar class="ai-avatar">AI</el-avatar>
           </div>

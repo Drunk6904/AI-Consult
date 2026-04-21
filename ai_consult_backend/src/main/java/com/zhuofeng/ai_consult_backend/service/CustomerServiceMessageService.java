@@ -8,8 +8,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class CustomerServiceMessageService {
@@ -37,6 +39,21 @@ public class CustomerServiceMessageService {
     
     public List<CustomerServiceMessage> getMessagesByRecordId(Long recordId) {
         return messageRepository.findByRecordIdOrderByCreatedAtAsc(recordId);
+    }
+    
+    public List<CustomerServiceMessage> getMessagesByUserId(Long userId) {
+        List<TransferRecord> records = transferRecordRepository.findByUserId(userId);
+        if (records.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Long> recordIds = records.stream()
+                .map(TransferRecord::getId)
+                .collect(Collectors.toList());
+        return messageRepository.findByRecordIdInOrderByCreatedAtAsc(recordIds);
+    }
+    
+    public List<TransferRecord> getTransferRecordsByUserId(Long userId) {
+        return transferRecordRepository.findByUserId(userId);
     }
     
     public List<CustomerServiceMessage> getUnreadMessages(Long receiverId) {
