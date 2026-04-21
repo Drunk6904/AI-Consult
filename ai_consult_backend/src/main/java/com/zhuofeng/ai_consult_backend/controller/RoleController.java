@@ -92,9 +92,31 @@ public class RoleController {
     public ResponseEntity<Map<String, Object>> deleteRole(@PathVariable Long id) {
         Map<String, Object> response = new HashMap<>();
         try {
+            Role role = roleService.findById(id).orElseThrow(() -> new RuntimeException("角色不存在"));
+            if ("ADMIN".equals(role.getRoleCode())) {
+                response.put("success", false);
+                response.put("message", "系统角色不可删除");
+                return ResponseEntity.badRequest().body(response);
+            }
             roleService.deleteById(id);
             response.put("success", true);
             response.put("message", "角色删除成功");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PutMapping("/{id}/permissions")
+    public ResponseEntity<Map<String, Object>> updateRolePermissions(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            List<Long> permissionIds = (List<Long>) request.get("permissionIds");
+            Role updatedRole = roleService.updatePermissions(id, permissionIds);
+            response.put("success", true);
+            response.put("data", updatedRole);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);

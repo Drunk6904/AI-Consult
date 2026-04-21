@@ -1,5 +1,6 @@
 package com.zhuofeng.ai_consult_backend.service;
 
+import com.zhuofeng.ai_consult_backend.model.AgentStatus;
 import com.zhuofeng.ai_consult_backend.model.TransferRecord;
 import com.zhuofeng.ai_consult_backend.repository.TransferRecordRepository;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
@@ -14,11 +15,17 @@ public class CustomerServiceService {
 
     private final TransferRecordRepository transferRecordRepository;
     private final SimpMessageSendingOperations messagingTemplate;
+    private final AgentStatusService agentStatusService;
+    private final CustomerServiceMessageService messageService;
 
     public CustomerServiceService(TransferRecordRepository transferRecordRepository,
-            SimpMessageSendingOperations messagingTemplate) {
+            SimpMessageSendingOperations messagingTemplate,
+            AgentStatusService agentStatusService,
+            CustomerServiceMessageService messageService) {
         this.transferRecordRepository = transferRecordRepository;
         this.messagingTemplate = messagingTemplate;
+        this.agentStatusService = agentStatusService;
+        this.messageService = messageService;
     }
 
     /**
@@ -111,6 +118,13 @@ public class CustomerServiceService {
     }
 
     /**
+     * 更新转接记录
+     */
+    public TransferRecord updateTransferRecord(TransferRecord record) {
+        return transferRecordRepository.save(record);
+    }
+
+    /**
      * 结束会话
      */
     public TransferRecord completeRequest(Long recordId, Long agentId) {
@@ -169,6 +183,51 @@ public class CustomerServiceService {
         messagingTemplate.convertAndSend("/topic/user/" + userId + "/service", (Object) Map.of(
                 "type", "session_completed",
                 "recordId", recordId));
+
+        return saved;
+    }
+    
+    public TransferRecord transferSession(Long recordId, Long fromAgentId, Long targetAgentId) {
+        Optional<TransferRecord> optional = transferRecordRepository.findById(recordId);
+        if (optional.isEmpty()) {
+            throw new RuntimeException("转接记录不存在");
+        }
+
+        TransferRecord record = optional.get();
+        if (!record.getToAgentId().equals(fromAgentId)) {
+            throw new RuntimeException("只有当前接待的客服可以转接会话");
+        }
+        if (record.getStatus() != 1) {
+            throw new RuntimeException("会话不在进行中，无法转接");
+        }
+
+        Long previousAgentId = record.getToAgentId();
+        record.setFromAgentId(previousAgentId);
+        record.setToAgentId(targetAgentId);
+        TransferRecord saved = transferRecordRepository.save(record);
+
+        agentStatusService.decrementCurrentConcurrent(previousAgentId);
+        agentStatusService.incrementCurrentConcurrent(targetAgentId);
+
+        messageService.saveMessage(recordId, null, null, 
+            "会话已从客服 " + previousAgentId + " 转接至客服 " + targetAgentId, "system", "system");
+
+        messagingTemplate.convertAndSend("/topic/user/" + record.getUserId() + "/service", (Object) Map.of(
+                "type", "session_transferred",
+                "recordId", recordId,
+                "fromAgentId", previousAgentId,
+                "toAgentId", targetAgentId));
+        
+        messagingTemplate.convertAndSend("/topic/agent/" + previousAgentId + "/service", (Object) Map.of(
+                "type", "session_transferred_out",
+                "recordId", recordId,
+                "toAgentId", targetAgentId));
+        
+        messagingTemplate.convertAndSend("/topic/agent/" + targetAgentId + "/service", (Object) Map.of(
+                "type", "session_transferred_in",
+                "recordId", recordId,
+                "fromAgentId", previousAgentId,
+                "userId", record.getUserId()));
 
         return saved;
     }

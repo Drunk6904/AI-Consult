@@ -2,15 +2,59 @@
   <div class="customer-service-panel">
     <div class="panel-header">
       <h2>人工客服</h2>
-      <el-button type="primary" @click="refreshRequests" :loading="loading">
-        <el-icon><Refresh /></el-icon>
-        刷新
-      </el-button>
+      <div class="panel-header-actions">
+        <div class="status-switcher">
+          <span class="status-label">当前状态：</span>
+          <el-radio-group v-model="currentStatus" @change="handleStatusChange" size="small">
+            <el-radio-button value="ONLINE">在线</el-radio-button>
+            <el-radio-button value="BUSY">忙碌</el-radio-button>
+            <el-radio-button value="OFFLINE">离线</el-radio-button>
+          </el-radio-group>
+        </div>
+        <el-button type="primary" @click="refreshRequests" :loading="loading">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
+      </div>
     </div>
 
     <div class="service-container">
       <!-- 左侧：请求列表 -->
       <div class="sidebar">
+        <!-- 在线客服列表 -->
+        <div class="section online-agents-section">
+          <h3>在线客服</h3>
+          <el-empty v-if="onlineAgents.length === 0" description="暂无在线客服" />
+          <div v-else class="agent-list">
+            <div
+              v-for="agent in onlineAgents"
+              :key="agent.id"
+              class="agent-item"
+              :class="{ 'is-current-user': agent.agentId === authStore.user?.id }"
+            >
+              <div class="agent-info">
+                <div class="agent-avatar">
+                  <el-avatar :size="32" icon="User" />
+                </div>
+                <div class="agent-details">
+                  <div class="agent-name">客服 {{ agent.agentId }}</div>
+                  <div class="agent-workload">
+                    <el-progress 
+                      :percentage="getAgentLoadPercentage(agent)" 
+                      :stroke-width="6"
+                      :show-text="false"
+                      :color="getAgentLoadColor(agent)"
+                    />
+                    <span class="workload-text">
+                      {{ agent.currentConcurrent }}/{{ agent.maxConcurrent }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 待处理请求 -->
         <div class="section">
           <h3>待处理请求</h3>
@@ -96,6 +140,10 @@
               <span v-else-if="currentUserId" class="session-status session-status--ended">历史记录</span>
             </div>
             <div v-if="currentRequest && currentRequest.status === 1" class="chat-header-actions">
+              <el-button type="warning" size="small" @click="openTransferDialog">
+                <el-icon><Switch /></el-icon>
+                转接会话
+              </el-button>
               <el-button type="danger" size="small" @click="endSession">
                 <el-icon><CircleClose /></el-icon>
                 结束会话
@@ -237,13 +285,66 @@
         </template>
       </div>
     </div>
+
+    <!-- 转接对话框 -->
+    <el-dialog
+      v-model="transferDialogVisible"
+      title="转接会话"
+      width="500px"
+    >
+      <div class="transfer-dialog-content">
+        <p class="transfer-info">将会话从 <strong>客服 {{ authStore.user?.id }}</strong> 转接给：</p>
+        <el-radio-group v-model="selectedTargetAgentId" class="transfer-agent-list">
+          <el-radio 
+            v-for="agent in availableTransferAgents" 
+            :key="agent.id" 
+            :value="agent.agentId"
+            class="transfer-agent-radio"
+          >
+            <div class="transfer-agent-item">
+              <div class="agent-info">
+                <div class="agent-avatar">
+                  <el-avatar :size="32" icon="User" />
+                </div>
+                <div class="agent-details">
+                  <div class="agent-name">客服 {{ agent.agentId }}</div>
+                  <div class="agent-workload">
+                    <el-progress 
+                      :percentage="getAgentLoadPercentage(agent)" 
+                      :stroke-width="6"
+                      :show-text="false"
+                      :color="getAgentLoadColor(agent)"
+                    />
+                    <span class="workload-text">
+                      {{ agent.currentConcurrent }}/{{ agent.maxConcurrent }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </el-radio>
+        </el-radio-group>
+        <el-empty v-if="availableTransferAgents.length === 0" description="暂无可转接的在线客服" />
+      </div>
+      <template #footer>
+        <el-button @click="transferDialogVisible = false">取消</el-button>
+        <el-button 
+          type="primary" 
+          @click="confirmTransfer" 
+          :disabled="!selectedTargetAgentId"
+          :loading="transferring"
+        >
+          确认转接
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, CircleClose, Promotion } from '@element-plus/icons-vue'
+import { Refresh, CircleClose, Promotion, Switch } from '@element-plus/icons-vue'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
 import { useAuthStore } from '@/stores/auth'
@@ -263,6 +364,12 @@ const loading = ref(false)
 const sending = ref(false)
 const messagesContainer = ref(null)
 const currentSubscribedRecordId = ref(null)
+
+const currentStatus = ref('OFFLINE')
+const onlineAgents = ref([])
+const transferDialogVisible = ref(false)
+const selectedTargetAgentId = ref(null)
+const transferring = ref(false)
 
 // 计算属性：按用户分组的历史会话
 const groupedHistoryRequests = computed(() => {
@@ -597,6 +704,86 @@ const formatTime = (timeString) => {
   return date.toLocaleString('zh-CN')
 }
 
+const availableTransferAgents = computed(() => {
+  return onlineAgents.value.filter(agent => agent.agentId !== authStore.user?.id)
+})
+
+const getAgentLoadPercentage = (agent) => {
+  if (!agent.maxConcurrent || agent.maxConcurrent === 0) return 0
+  return Math.round((agent.currentConcurrent / agent.maxConcurrent) * 100)
+}
+
+const getAgentLoadColor = (agent) => {
+  const percentage = getAgentLoadPercentage(agent)
+  if (percentage >= 80) return '#f56c6c'
+  if (percentage >= 50) return '#e6a23c'
+  return '#67c23a'
+}
+
+const fetchOnlineAgents = async () => {
+  try {
+    const response = await customerServiceApi.getOnlineAgents()
+    onlineAgents.value = response.data || []
+  } catch (err) {
+    console.error('获取在线客服列表失败', err)
+  }
+}
+
+const fetchCurrentWorkload = async () => {
+  try {
+    const response = await customerServiceApi.getAgentWorkload()
+    if (response && response.data) {
+      currentStatus.value = response.data.status || 'OFFLINE'
+    }
+  } catch (err) {
+    console.error('获取负载信息失败', err)
+  }
+}
+
+const handleStatusChange = async (newStatus) => {
+  try {
+    await customerServiceApi.updateAgentStatus(newStatus)
+    ElMessage.success('状态已更新为：' + (newStatus === 'ONLINE' ? '在线' : newStatus === 'BUSY' ? '忙碌' : '离线'))
+    fetchOnlineAgents()
+  } catch (err) {
+    ElMessage.error('状态更新失败')
+    console.error(err)
+  }
+}
+
+const openTransferDialog = () => {
+  if (!currentRequest.value) return
+  selectedTargetAgentId.value = null
+  transferDialogVisible.value = true
+  fetchOnlineAgents()
+}
+
+const confirmTransfer = async () => {
+  if (!currentRequest.value || !selectedTargetAgentId.value) return
+  transferring.value = true
+  try {
+    const response = await customerServiceApi.transferSession(
+      currentRequest.value.id,
+      selectedTargetAgentId.value
+    )
+    if (response && response.code === 200) {
+      ElMessage.success('转接成功')
+      transferDialogVisible.value = false
+      currentRequest.value = null
+      chatMessages.value = []
+      fetchMyRequests()
+      fetchOnlineAgents()
+    } else {
+      ElMessage.error(response?.message || response?.error || '转接失败')
+    }
+  } catch (err) {
+    ElMessage.error('转接失败')
+    console.error(err)
+  } finally {
+    transferring.value = false
+  }
+}
+
 // WebSocket 连接和订阅
 const connectWebSocket = async () => {
   try {
@@ -620,24 +807,39 @@ const connectWebSocket = async () => {
         
         if (message.type === 'session_completed') {
           ElMessage.info('会话已结束')
-          // 刷新会话列表
           fetchMyRequests()
           fetchHistoryRequests()
-          // 如果当前查看的是这个会话，清空
+          fetchOnlineAgents()
           if (currentRequest.value?.id === message.recordId) {
             currentRequest.value = null
             chatMessages.value = []
           }
         } else if (message.type === 'user_left') {
           ElMessage.info(`用户 ${message.userId} 已离开会话`)
-          // 刷新会话列表
           fetchMyRequests()
           fetchHistoryRequests()
-          // 如果当前查看的是这个会话，清空
+          fetchOnlineAgents()
           if (currentRequest.value?.id === message.recordId) {
             currentRequest.value = null
             chatMessages.value = []
           }
+        } else if (message.type === 'session_transferred_out') {
+          ElMessage.info(`会话已转接给客服 ${message.toAgentId}`)
+          fetchMyRequests()
+          fetchHistoryRequests()
+          fetchOnlineAgents()
+          if (currentRequest.value?.id === message.recordId) {
+            currentRequest.value = null
+            chatMessages.value = []
+          }
+        } else if (message.type === 'session_transferred_in') {
+          ElMessage.info(`收到转接会话，来自客服 ${message.fromAgentId}`)
+          fetchMyRequests()
+          fetchOnlineAgents()
+        } else if (message.type === 'new_transfer_assigned') {
+          ElMessage.info('有新的客服请求已分配')
+          fetchMyRequests()
+          fetchOnlineAgents()
         }
       })
     }
@@ -651,6 +853,8 @@ onMounted(() => {
   fetchPendingRequests()
   fetchMyRequests()
   fetchHistoryRequests()
+  fetchOnlineAgents()
+  fetchCurrentWorkload()
   connectWebSocket()
 })
 
@@ -1001,5 +1205,120 @@ onUnmounted(() => {
   font-size: 12px;
   color: #409eff;
   font-weight: 500;
+}
+
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.status-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-label {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 500;
+}
+
+.online-agents-section {
+  background-color: #f0f9ff;
+}
+
+.agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-item {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: #fff;
+  border: 1px solid #e4e7ed;
+  transition: all 0.3s;
+}
+
+.agent-item.is-current-user {
+  border-color: #409eff;
+  background-color: #ecf5ff;
+}
+
+.agent-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-avatar {
+  flex-shrink: 0;
+}
+
+.agent-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+  margin-bottom: 6px;
+}
+
+.agent-workload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-workload .workload-text {
+  font-size: 12px;
+  color: #909399;
+  white-space: nowrap;
+}
+
+.transfer-dialog-content {
+  padding: 0 10px;
+}
+
+.transfer-info {
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: #606266;
+}
+
+.transfer-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.transfer-agent-radio {
+  width: 100%;
+  margin-right: 0;
+  padding: 8px 12px;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  transition: all 0.3s;
+}
+
+.transfer-agent-radio:hover {
+  border-color: #409eff;
+  background-color: #f5f7fa;
+}
+
+.transfer-agent-radio.is-checked {
+  border-color: #409eff;
+  background-color: #ecf5ff;
+}
+
+.transfer-agent-item {
+  width: 100%;
 }
 </style>

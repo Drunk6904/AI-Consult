@@ -5,6 +5,8 @@ import com.zhuofeng.ai_consult_backend.model.ChatSession;
 import com.zhuofeng.ai_consult_backend.model.CustomerServiceMessage;
 import com.zhuofeng.ai_consult_backend.model.TransferRecord;
 import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.model.AgentStatus;
+import com.zhuofeng.ai_consult_backend.service.AgentStatusService;
 import com.zhuofeng.ai_consult_backend.service.ChatSessionService;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceMessageService;
 import com.zhuofeng.ai_consult_backend.service.CustomerServiceService;
@@ -13,6 +15,7 @@ import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -36,6 +39,9 @@ public class CustomerServiceController {
     
     @Autowired
     private com.zhuofeng.ai_consult_backend.service.ChatMessageService chatMessageService;
+    
+    @Autowired
+    private AgentStatusService agentStatusService;
     
     @Autowired(required = false)
     private SimpMessagingTemplate messagingTemplate;
@@ -73,15 +79,41 @@ public class CustomerServiceController {
 
             TransferRecord record = customerServiceService.requestAgent(userId, reason, aiHistory);
             
-            // 创建或更新 ChatSession，设置 session_mode="human"
-            ChatSession session = createOrUpdateChatSession(userId, record.getId(), "human");
+            java.util.Optional<com.zhuofeng.ai_consult_backend.model.AgentStatus> leastBusyOpt = agentStatusService.getLeastBusyAgent();
             
-            // 插入系统消息
+            if (leastBusyOpt.isPresent()) {
+                com.zhuofeng.ai_consult_backend.model.AgentStatus leastBusy = leastBusyOpt.get();
+                Long assignedAgentId = leastBusy.getAgentId();
+                
+                record.setToAgentId(assignedAgentId);
+                record.setStatus(1);
+                customerServiceService.updateTransferRecord(record);
+                
+                agentStatusService.incrementCurrentConcurrent(assignedAgentId);
+                
+                if (messagingTemplate != null) {
+                    String destination = "/topic/user/" + assignedAgentId + "/service";
+                    
+                    messagingTemplate.convertAndSend(
+                        destination,
+                        Map.of(
+                            "type", "new_transfer_assigned",
+                            "recordId", record.getId(),
+                            "userId", userId,
+                            "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty(),
+                            "timestamp", System.currentTimeMillis()
+                        )
+                    );
+                }
+            }
+            
+            ChatSession session = createOrUpdateChatSession(userId, record.getId(), leastBusyOpt.isPresent() ? "human" : "pending");
+            
             ChatMessage systemMessage = chatMessageService.saveMessage(
                 session.getId(),
                 null,
                 "system",
-                "--- 用户已转接至人工客服 ---",
+                leastBusyOpt.isPresent() ? "--- 用户已转接至人工客服 ---" : "--- 已请求人工客服，等待客服上线 ---",
                 null,
                 null
             );
@@ -92,7 +124,12 @@ public class CustomerServiceController {
             result.put("exists", false);
             result.put("recordId", record.getId());
             result.put("sessionId", session.getId());
-            return ResponseEntity.ok(ApiResponse.success("请求已发送，等待客服接单", result));
+            result.put("autoAssigned", leastBusyOpt.isPresent());
+            if (leastBusyOpt.isPresent()) {
+                result.put("assignedAgentId", leastBusyOpt.get().getAgentId());
+            }
+            String successMessage = leastBusyOpt.isPresent() ? "已自动分配客服" : "请求已发送，等待客服接单";
+            return ResponseEntity.ok(ApiResponse.success(successMessage, result));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
@@ -102,6 +139,7 @@ public class CustomerServiceController {
      * 客服抢单
      */
     @PostMapping("/grab/{recordId}")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<?>> grabRequest(
             Authentication authentication,
             @PathVariable Long recordId) {
@@ -139,6 +177,7 @@ public class CustomerServiceController {
      * 获取待处理请求列表（客服专用）
      */
     @GetMapping("/requests/pending")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<?>> getPendingRequests() {
         try {
             List<TransferRecord> requests = customerServiceService.getPendingRequests();
@@ -152,6 +191,7 @@ public class CustomerServiceController {
      * 获取客服的进行中会话列表（客服专用）
      */
     @GetMapping("/requests/my")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<?>> getMyRequests(Authentication authentication) {
         try {
             Long agentId = getUserId(authentication);
@@ -166,6 +206,7 @@ public class CustomerServiceController {
      * 获取客服的历史会话列表（客服专用）
      */
     @GetMapping("/requests/history")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<?>> getHistoryRequests(Authentication authentication) {
         try {
             Long agentId = getUserId(authentication);
@@ -179,6 +220,27 @@ public class CustomerServiceController {
     /**
      * 获取用户的转接记录
      */
+    @GetMapping("/session/current")
+    public ResponseEntity<ApiResponse<?>> getCurrentSession(Authentication authentication) {
+        try {
+            Long userId = getUserId(authentication);
+            TransferRecord record = customerServiceService.getActiveSession(userId);
+            if (record == null) {
+                return ResponseEntity.ok(ApiResponse.success("无进行中的会话", null));
+            }
+            Map<String, Object> result = new HashMap<>();
+            result.put("recordId", record.getId());
+            result.put("toAgentId", record.getToAgentId());
+            result.put("status", record.getStatus());
+            if (record.getAiHistory() != null && !record.getAiHistory().isEmpty()) {
+                result.put("aiHistory", record.getAiHistory());
+            }
+            return ResponseEntity.ok(ApiResponse.success("有进行中的会话", result));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @GetMapping("/records")
     public ResponseEntity<ApiResponse<?>> getUserRecords(Authentication authentication) {
         try {
@@ -363,6 +425,7 @@ public class CustomerServiceController {
      * 结束会话
      */
     @PostMapping("/complete/{recordId}")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<?>> completeRequest(
             Authentication authentication,
             @PathVariable Long recordId) {
@@ -444,6 +507,45 @@ public class CustomerServiceController {
     /**
      * 标记消息为已读
      */
+    @PostMapping("/rejoin/{recordId}")
+    public ResponseEntity<ApiResponse<?>> rejoinSession(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long userId = getUserId(authentication);
+            TransferRecord record = messageService.getTransferRecord(recordId)
+                    .orElseThrow(() -> new RuntimeException("会话记录不存在"));
+
+            if (!record.getUserId().equals(userId)) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("无权操作此会话"));
+            }
+
+            if (record.getStatus() != 1) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("会话不在进行中"));
+            }
+
+            messageService.saveMessage(recordId, null, record.getToAgentId(), "用户已重新进入会话", "system", "system");
+
+            if (messagingTemplate2 != null) {
+                try {
+                    Map<String, Object> wsMessage = new HashMap<>();
+                    wsMessage.put("recordId", recordId);
+                    wsMessage.put("content", "用户已重新进入会话");
+                    wsMessage.put("senderType", "system");
+                    wsMessage.put("messageType", "system");
+                    wsMessage.put("createdAt", LocalDateTime.now().toString());
+                    messagingTemplate2.convertAndSend("/topic/chat/" + recordId + "/messages", wsMessage);
+                } catch (Exception e) {
+                    // ignore
+                }
+            }
+
+            return ResponseEntity.ok(ApiResponse.success("通知已发送", null));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @PostMapping("/read/{messageId}")
     public ResponseEntity<ApiResponse<?>> markAsRead(@PathVariable Long messageId) {
         try {
@@ -499,11 +601,9 @@ public class CustomerServiceController {
      * 创建或更新 ChatSession
      */
     private ChatSession createOrUpdateChatSession(Long userId, Long transferRecordId, String sessionMode) {
-        // 检查是否已有会话关联到此转接记录
         List<ChatSession> sessions = chatSessionService.getSessionsByUserId(userId);
         for (ChatSession session : sessions) {
             if (session.getTransferRecordId() != null && session.getTransferRecordId().equals(transferRecordId)) {
-                // 更新现有会话的模式
                 return chatSessionService.updateSessionTransferRecord(
                     session.getId(),
                     transferRecordId,
@@ -512,11 +612,91 @@ public class CustomerServiceController {
             }
         }
         
-        // 创建新会话
         String sessionKey = "sess_" + System.currentTimeMillis() + "_" + transferRecordId;
         ChatSession createdSession = chatSessionService.createSession(userId, sessionKey, "人工客服会话", null);
         createdSession.setTransferRecordId(transferRecordId);
         createdSession.setSessionMode(sessionMode);
         return createdSession;
+    }
+    
+    /**
+     * 客服更新自己的状态
+     */
+    @PutMapping("/agents/status")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<?>> updateAgentStatus(
+            Authentication authentication,
+            @RequestBody Map<String, String> request) {
+        try {
+            Long agentId = getUserId(authentication);
+            String status = request.get("status");
+            
+            if (status == null || status.isEmpty()) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("状态不能为空"));
+            }
+            
+            AgentStatus agentStatus = agentStatusService.updateStatus(agentId, status);
+            return ResponseEntity.ok(ApiResponse.success("状态更新成功", agentStatus));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 获取在线客服列表
+     */
+    @GetMapping("/agents/online")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<?>> getOnlineAgents() {
+        try {
+            List<AgentStatus> onlineAgents = agentStatusService.getOnlineAgents();
+            return ResponseEntity.ok(ApiResponse.success(onlineAgents));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 获取客服负载信息
+     */
+    @GetMapping("/agents/workload")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<?>> getAgentWorkload(Authentication authentication) {
+        try {
+            Long agentId = getUserId(authentication);
+            AgentStatus agentStatus = agentStatusService.getAgentStatus(agentId)
+                    .orElseThrow(() -> new RuntimeException("未找到客服状态信息"));
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("agentId", agentId);
+            result.put("status", agentStatus.getStatus());
+            result.put("maxConcurrent", agentStatus.getMaxConcurrent());
+            result.put("currentConcurrent", agentStatus.getCurrentConcurrent());
+            result.put("lastActiveAt", agentStatus.getLastActiveAt());
+            
+            return ResponseEntity.ok(ApiResponse.success(result));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+    
+    /**
+     * 会话转接
+     */
+    @PostMapping("/transfer/{recordId}")
+    @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<?>> transferSession(
+            Authentication authentication,
+            @PathVariable Long recordId,
+            @RequestBody Map<String, Object> request) {
+        try {
+            Long agentId = getUserId(authentication);
+            Long targetAgentId = Long.valueOf(request.get("targetAgentId").toString());
+            
+            TransferRecord record = customerServiceService.transferSession(recordId, agentId, targetAgentId);
+            return ResponseEntity.ok(ApiResponse.success("转接成功", record));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
     }
 }

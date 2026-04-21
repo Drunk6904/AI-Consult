@@ -121,5 +121,37 @@ export const customerServiceApi = {
   async markAllAsRead(recordId) {
     const response = await apiClient.post(`/read-all/${recordId}`)
     return response.data
+  },
+
+  /**
+   * 更新客服状态
+   */
+  async updateAgentStatus(status) {
+    const response = await apiClient.put('/agents/status', { status })
+    return response.data
+  },
+
+  /**
+   * 获取在线客服列表
+   */
+  async getOnlineAgents() {
+    const response = await apiClient.get('/agents/online')
+    return response.data
+  },
+
+  /**
+   * 获取当前客服负载信息
+   */
+  async getAgentWorkload() {
+    const response = await apiClient.get('/agents/workload')
+    return response.data
+  },
+
+  /**
+   * 转接会话
+   */
+  async transferSession(recordId, targetAgentId) {
+    const response = await apiClient.post(`/transfer/${recordId}`, { targetAgentId })
+    return response.data
   }
 }
