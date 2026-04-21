@@ -111,13 +111,19 @@
               v-for="message in aiHistory"
               :key="'ai-' + message.id"
               class="message-item"
-              :class="message.role === 'assistant' ? 'message-ai' : 'message-user'"
+              :class="message.role === 'assistant' ? 'message-right' : 'message-left'"
             >
               <div class="message-avatar">
-                <el-avatar v-if="message.role === 'assistant'" :size="36" icon="Service" />
+                <el-avatar v-if="message.role === 'assistant'" :size="36" class="ai-avatar">
+                  AI
+                </el-avatar>
                 <el-avatar v-else :size="36" icon="User" />
               </div>
               <div class="message-content">
+                <div class="message-sender">
+                  <el-tag v-if="message.role === 'assistant'" type="primary" size="small">AI客服</el-tag>
+                  <el-tag v-else type="info" size="small">用户</el-tag>
+                </div>
                 <div class="message-bubble">{{ message.content }}</div>
                 <div class="message-time">{{ message.time }}</div>
               </div>
@@ -141,19 +147,35 @@
               v-for="message in chatMessages.filter(m => m.messageType !== 'system')"
               :key="message.id"
               class="message-item"
-              :class="message.senderType === 'agent' ? 'message-agent' : 'message-user'"
+              :class="message.senderType === 'agent' || message.senderType === 'ai' ? 'message-right' : 'message-left'"
             >
               <div class="message-avatar">
                 <el-avatar
                   v-if="message.senderType === 'agent'"
                   :size="36"
-                  icon="Service"
                   class="agent-avatar"
-                />
+                >
+                  客服
+                </el-avatar>
+                <el-avatar
+                  v-else-if="message.senderType === 'ai'"
+                  :size="36"
+                  class="ai-avatar"
+                >
+                  AI
+                </el-avatar>
                 <el-avatar v-else :size="36" icon="User" />
               </div>
               <div class="message-content">
-                <div class="message-sender">{{ message.senderType === 'agent' ? '客服' : '用户' }}</div>
+                <div class="message-sender">
+                  <el-tag v-if="message.senderType === 'agent'" type="success" size="small">
+                    客服人员{{ message.senderName ? ` - ${message.senderName}` : '' }}
+                  </el-tag>
+                  <el-tag v-else-if="message.senderType === 'ai'" type="primary" size="small">AI客服</el-tag>
+                  <el-tag v-else type="info" size="small">
+                    用户{{ message.senderName ? ` - ${message.senderName}` : '' }}
+                  </el-tag>
+                </div>
                 <div class="message-bubble">{{ message.content }}</div>
                 <div class="message-time">{{ formatTime(message.createdAt) }}</div>
               </div>
@@ -717,12 +739,11 @@ onUnmounted(() => {
   margin-bottom: 16px;
 }
 
-.message-ai,
-.message-agent {
+.message-right {
   flex-direction: row-reverse;
 }
 
-.message-user {
+.message-left {
   flex-direction: row;
 }
 
@@ -730,8 +751,18 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
+.ai-avatar {
+  background-color: #9b59b6;
+  color: white;
+  font-size: 14px;
+  font-weight: bold;
+}
+
 .agent-avatar {
-  background-color: #409eff;
+  background-color: #67c23a;
+  color: white;
+  font-size: 12px;
+  font-weight: bold;
 }
 
 .message-content {
@@ -740,7 +771,6 @@ onUnmounted(() => {
 
 .message-sender {
   font-size: 12px;
-  color: #909399;
   margin-bottom: 4px;
 }
 
@@ -751,16 +781,13 @@ onUnmounted(() => {
   word-break: break-word;
 }
 
-/* 客服消息：右侧，蓝色气泡 */
-.message-ai .message-bubble,
-.message-agent .message-bubble {
+.message-right .message-bubble {
   background: #409eff;
   color: white;
   border-bottom-right-radius: 0;
 }
 
-/* 用户消息：左侧，白色气泡 */
-.message-user .message-bubble {
+.message-left .message-bubble {
   background: white;
   color: #303133;
   border-bottom-left-radius: 0;

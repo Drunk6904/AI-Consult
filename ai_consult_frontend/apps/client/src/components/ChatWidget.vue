@@ -61,8 +61,8 @@
         <div v-for="msg in allMessages" :key="msg.id" 
              class="message-item"
              :class="{
-               'message-ai': msg.role === 'assistant' || msg.role === 'agent',
-               'message-user': msg.role === 'user',
+               'message-right': msg.role === 'assistant' || msg.role === 'agent',
+               'message-left': msg.role === 'user',
                'message-system': msg.role === 'system'
              }">
           
@@ -74,14 +74,22 @@
           <!-- 普通消息 -->
           <template v-else>
             <div class="message-avatar">
-              <el-avatar v-if="msg.role === 'assistant'" icon="Service" />
-              <el-avatar v-else-if="msg.role === 'agent'" icon="User" class="agent-avatar" />
+              <el-avatar v-if="msg.role === 'assistant'" class="ai-avatar">AI</el-avatar>
+              <el-avatar v-else-if="msg.role === 'agent'" class="agent-avatar">客服</el-avatar>
               <el-avatar v-else icon="User" />
             </div>
             <div class="message-content">
+              <div class="message-sender">
+                <el-tag v-if="msg.role === 'assistant'" type="primary" size="small">AI客服</el-tag>
+                <el-tag v-else-if="msg.role === 'agent'" type="success" size="small">客服人员</el-tag>
+                <el-tag v-else type="info" size="small">我</el-tag>
+              </div>
               <div class="message-bubble" :class="{ 'agent-bubble': msg.role === 'agent' }">
                 <div v-if="msg.role === 'assistant'" class="markdown-content" v-html="renderMarkdown(msg.content)"></div>
                 <span v-else>{{ msg.content }}</span>
+              </div>
+              <div v-if="msg.role === 'assistant'" class="ai-disclaimer">
+                此回复由AI生成，仅供参考
               </div>
               <div class="message-time">
                 {{ formatTime(msg.timestamp) }}
@@ -91,11 +99,14 @@
         </div>
         
         <!-- AI 思考中 -->
-        <div v-if="chatStore.loading && chatStore.sessionMode === 'ai'" class="message-item message-ai">
+        <div v-if="chatStore.loading && chatStore.sessionMode === 'ai'" class="message-item message-right">
           <div class="message-avatar">
-            <el-avatar icon="Service" />
+            <el-avatar class="ai-avatar">AI</el-avatar>
           </div>
           <div class="message-content">
+            <div class="message-sender">
+              <el-tag type="primary" size="small">AI客服</el-tag>
+            </div>
             <div class="message-bubble loading">
               <el-icon class="is-loading"><Loading /></el-icon>
               <span>思考中...</span>
@@ -708,12 +719,12 @@ onUnmounted(() => {
   margin-bottom: 20px;
 }
 
-.message-ai {
-  flex-direction: row;
+.message-right {
+  flex-direction: row-reverse;
 }
 
-.message-user {
-  flex-direction: row-reverse;
+.message-left {
+  flex-direction: row;
 }
 
 .message-system {
@@ -735,12 +746,27 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
+.ai-avatar {
+  background: #9b59b6;
+  color: white;
+  font-size: 14px;
+  font-weight: bold;
+}
+
 .agent-avatar {
   background: #67c23a;
+  color: white;
+  font-size: 12px;
+  font-weight: bold;
 }
 
 .message-content {
   max-width: 70%;
+}
+
+.message-sender {
+  font-size: 12px;
+  margin-bottom: 4px;
 }
 
 .message-bubble {
@@ -755,14 +781,27 @@ onUnmounted(() => {
   border: 1px solid #bae7ff;
 }
 
-.message-ai .message-bubble {
-  border-bottom-left-radius: 0;
-}
-
-.message-user .message-bubble {
-  background: #1890ff;
+.message-right .message-bubble {
+  background: #409eff;
   color: white;
   border-bottom-right-radius: 0;
+}
+
+.message-left .message-bubble {
+  background: white;
+  color: #303133;
+  border-bottom-left-radius: 0;
+  border: 1px solid #e4e7ed;
+}
+
+.ai-disclaimer {
+  font-size: 11px;
+  color: #999;
+  margin-top: 4px;
+  padding: 2px 8px;
+  background: #f5f5f5;
+  border-radius: 4px;
+  display: inline-block;
 }
 
 .message-bubble.loading {
