@@ -79,8 +79,8 @@ importers:
         specifier: 'catalog:'
         version: 2.13.6(vue@3.5.32)
       marked:
-        specifier: ^12.0.2
-        version: 12.0.2
+        specifier: ^18.0.2
+        version: 18.0.2
       pinia:
         specifier: 'catalog:'
         version: 2.3.1(vue@3.5.32)
@@ -663,9 +663,9 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
-  marked@12.0.2:
-    resolution: {integrity: sha512-qXUm7e/YKFoqFPYPa3Ukg9xlI5cyAtGmyEIzMfW//m6kXwCy2Ps9DYf5ioijFKQ8qyuscrHoY04iJGctu2Kg0Q==}
-    engines: {node: '>= 18'}
+  marked@18.0.2:
+    resolution: {integrity: sha512-NsmlUYBS/Zg57rgDWMYdnre6OTj4e+qq/JS2ot3KrYLSoHLw+sDu0Nm1ZGpRgYAq6c+b1ekaY5NzVchMCQnzcg==}
+    engines: {node: '>= 20'}
     hasBin: true
 
   math-intrinsics@1.1.0:
@@ -1296,7 +1296,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  marked@12.0.2: {}
+  marked@18.0.2: {}
 
   math-intrinsics@1.1.0: {}
 

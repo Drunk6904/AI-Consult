@@ -163,74 +163,16 @@ import { useAuthStore } from '@/stores/auth'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
 import { aiChatApi } from '@/services/aiChat'
+import { marked } from 'marked'
+
+marked.setOptions({
+  breaks: true,
+  gfm: true
+})
 
 const renderMarkdown = (text) => {
   if (!text) return ''
-  
-  let html = text
-  
-  // 转义HTML特殊字符
-  html = html
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-  
-  // 代码块 ```
-  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code class="language-$1">$2</code></pre>')
-  
-  // 行内代码 `
-  html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
-  
-  // 标题
-  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
-  html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>')
-  html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>')
-  
-  // 粗体和斜体
-  html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>')
-  html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>')
-  html = html.replace(/__(.+?)__/g, '<strong>$1</strong>')
-  html = html.replace(/_(.+?)_/g, '<em>$1</em>')
-  
-  // 链接
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
-  
-  // 无序列表
-  html = html.replace(/^\* (.+)$/gm, '<li>$1</li>')
-  html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
-  
-  // 有序列表
-  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-  
-  // 引用
-  html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>')
-  
-  // 分割线
-  html = html.replace(/^---$/gm, '<hr>')
-  html = html.replace(/^\*\*\*$/gm, '<hr>')
-  
-  // 换行处理
-  html = html.replace(/\n\n/g, '</p><p>')
-  html = html.replace(/\n/g, '<br>')
-  
-  // 包装段落
-  html = '<p>' + html + '</p>'
-  
-  // 清理空段落
-  html = html.replace(/<p><\/p>/g, '')
-  html = html.replace(/<p>(<h[1-6]>)/g, '$1')
-  html = html.replace(/(<\/h[1-6]>)<\/p>/g, '$1')
-  html = html.replace(/<p>(<ul>)/g, '$1')
-  html = html.replace(/(<\/ul>)<\/p>/g, '$1')
-  html = html.replace(/<p>(<pre>)/g, '$1')
-  html = html.replace(/(<\/pre>)<\/p>/g, '$1')
-  html = html.replace(/<p>(<blockquote>)/g, '$1')
-  html = html.replace(/(<\/blockquote>)<\/p>/g, '$1')
-  html = html.replace(/<p>(<hr>)<\/p>/g, '$1')
-  
-  return html
+  return marked.parse(text)
 }
 
 const props = defineProps({
