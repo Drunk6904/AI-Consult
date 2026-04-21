@@ -156,7 +156,13 @@ public class DatabaseResetService {
             "('创建角色', 'role:create', 'BUTTON', 14, NULL, NULL, 2, 1)",
             "('更新角色', 'role:update', 'BUTTON', 14, NULL, NULL, 3, 1)",
             "('删除角色', 'role:delete', 'BUTTON', 14, NULL, NULL, 4, 1)",
-            "('分配权限', 'role:permission', 'BUTTON', 14, NULL, NULL, 5, 1)"
+            "('分配权限', 'role:permission', 'BUTTON', 14, NULL, NULL, 5, 1)",
+
+            "('查看客服功能', 'customer_service:view', 'MENU', 0, '/customer-service', 'headset', 7, 1)",
+            "('客服聊天', 'customer_service:chat', 'BUTTON', 20, NULL, NULL, 1, 1)",
+            "('抢单', 'customer_service:grab', 'BUTTON', 20, NULL, NULL, 2, 1)",
+            "('转接会话', 'customer_service:transfer', 'BUTTON', 20, NULL, NULL, 3, 1)",
+            "('结束会话', 'customer_service:end_session', 'BUTTON', 20, NULL, NULL, 4, 1)"
         };
         
         for (String permission : permissions) {
@@ -180,7 +186,8 @@ public class DatabaseResetService {
             "('超级管理员', 'SUPER_ADMIN', '系统最高权限，可管理所有功能和用户', 1)",
             "('管理员', 'ADMIN', '管理知识库、用户和聊天记录', 1)",
             "('普通用户', 'USER', '使用聊天功能，管理个人知识库', 1)",
-            "('访客', 'GUEST', '仅可使用聊天功能', 1)"
+            "('访客', 'GUEST', '仅可使用聊天功能', 1)",
+            "('客服人员', 'AGENT', '客服人员，处理用户转人工请求', 1)"
         };
         
         for (String role : roles) {
@@ -221,6 +228,11 @@ public class DatabaseResetService {
         jdbcTemplate.execute("INSERT INTO role_permissions (role_id, permission_id) " +
                             "SELECT r.id, p.id FROM roles r, permissions p " +
                             "WHERE r.role_code = 'GUEST' AND (p.permission_code = 'chat:send' OR p.permission_code = 'chat:history')");
+
+        // AGENT: 客服和聊天权限
+        jdbcTemplate.execute("INSERT INTO role_permissions (role_id, permission_id) " +
+                            "SELECT r.id, p.id FROM roles r, permissions p " +
+                            "WHERE r.role_code = 'AGENT' AND (p.permission_code LIKE 'customer_service:%' OR p.permission_code LIKE 'chat:%')");
     }
 
     /**

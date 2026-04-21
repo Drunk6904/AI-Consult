@@ -424,6 +424,22 @@ export const useChatStore = defineStore('chat', () => {
     systemMessages.value.push(message)
   }
 
+  const removeLastMessage = () => {
+    const conversation = conversations.value.find(c => c.sessionKey === currentSessionId.value)
+    if (!conversation || conversation.messages.length === 0) return
+
+    conversation.messages.pop()
+    conversation.updatedAt = Date.now()
+    if (conversation.messages.length > 0) {
+      conversation.lastMessagePreview = conversation.messages[conversation.messages.length - 1].content.substring(0, 100)
+    } else {
+      conversation.lastMessagePreview = ''
+    }
+    conversation.messageCount = conversation.messages.length
+    currentMessages.value = conversation.messages
+    saveToLocalStorage()
+  }
+
   const getSystemMessages = () => {
     return systemMessages.value
   }
@@ -471,6 +487,7 @@ export const useChatStore = defineStore('chat', () => {
     completeSession,
     leaveSession,
     addSystemMessage,
+    removeLastMessage,
     getSystemMessages,
     resetStore,
     saveToLocalStorage

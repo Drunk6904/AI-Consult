@@ -4391,3 +4391,48 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ AgentStatus 实体类符合项目代码风格
 - ✅ AgentStatusRepository 继承 JpaRepository
 - ✅ 字段命名和注解与现有实体类一致
+
+---
+
+## 47. 客服状态Service和Controller接口
+
+**完成日期**: 2026-04-21
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 47.1 需求背景
+创建客服状态管理功能，包括Service层方法和Controller接口，支持客服状态更新、在线客服列表查询和负载信息查询。
+
+### 47.2 实现内容
+
+**AgentStatusService.java**:
+- updateStatus(Long agentId, String status) - 更新客服状态，支持自动创建新记录
+- getOnlineAgents() - 获取所有ONLINE状态的客服列表
+- getLeastBusyAgent() - 获取负载最低的在线客服
+- incrementCurrentConcurrent(Long agentId) - 增加当前并发数
+- decrementCurrentConcurrent(Long agentId) - 减少当前并发数
+- getAgentStatus(Long agentId) - 获取指定客服的状态信息
+
+**CustomerServiceController.java**:
+- PUT /api/v1/customer-service/agents/status - 客服更新自己的状态，接收Map<String, String>参数，包含status字段
+- GET /api/v1/customer-service/agents/online - 获取在线客服列表
+- GET /api/v1/customer-service/agents/workload - 获取客服负载信息，返回agentId、status、maxConcurrent、currentConcurrent、lastActiveAt
+- 所有接口添加 @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')") 权限控制
+- 使用 @Autowired 注入 AgentStatusService 依赖
+
+### 47.3 文件变更清单
+
+**后端新增**:
+- `AgentStatusService.java` - 客服状态服务类
+
+**后端修改**:
+- `CustomerServiceController.java` - 添加三个客服状态管理接口
+
+### 47.4 验证结果
+- ✅ AgentStatusService 包含所有必需方法
+- ✅ Controller接口遵循现有代码风格
+- ✅ 使用 @Autowired 注入依赖
+- ✅ 添加AGENT权限控制
+- ✅ 返回统一ApiResponse响应格式
+
+---

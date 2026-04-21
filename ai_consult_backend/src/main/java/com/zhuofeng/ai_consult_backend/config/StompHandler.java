@@ -13,16 +13,19 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
 
 import com.zhuofeng.ai_consult_backend.service.JwtService;
+import com.zhuofeng.ai_consult_backend.service.UserStatusService;
 
 @Component
 public class StompHandler implements ChannelInterceptor {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final UserStatusService userStatusService;
 
-    public StompHandler(JwtService jwtService, UserDetailsService userDetailsService) {
+    public StompHandler(JwtService jwtService, UserDetailsService userDetailsService, UserStatusService userStatusService) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.userStatusService = userStatusService;
     }
 
     @Override
@@ -42,6 +45,13 @@ public class StompHandler implements ChannelInterceptor {
                             userDetails, null, userDetails.getAuthorities());
                     accessor.setUser(authentication);
                 }
+            }
+        }
+
+        if (accessor != null && StompCommand.DISCONNECT.equals(accessor.getCommand())) {
+            String sessionId = accessor.getSessionId();
+            if (sessionId != null) {
+                userStatusService.userDisconnected(sessionId);
             }
         }
 

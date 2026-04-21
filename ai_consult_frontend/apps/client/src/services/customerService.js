@@ -117,5 +117,15 @@ export const customerServiceApi = {
   async getChatHistory(recordId) {
     const response = await apiClient.get(`/history/${recordId}`)
     return response.data
+  },
+
+  async getCurrentSession() {
+    const response = await apiClient.get('/session/current')
+    return response.data
+  },
+
+  async rejoinSession(recordId) {
+    const response = await apiClient.post(`/rejoin/${recordId}`)
+    return response.data
   }
 }

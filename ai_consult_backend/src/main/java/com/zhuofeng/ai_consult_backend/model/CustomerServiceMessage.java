@@ -32,6 +32,9 @@ public class CustomerServiceMessage {
     @Column(name = "is_read", nullable = false)
     private Boolean isRead = false;
     
+    @Column(name = "delivery_status", length = 20)
+    private String deliveryStatus = "sent";
+    
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
     
@@ -63,6 +66,9 @@ public class CustomerServiceMessage {
     
     public Boolean getIsRead() { return isRead; }
     public void setIsRead(Boolean isRead) { this.isRead = isRead; }
+    
+    public String getDeliveryStatus() { return deliveryStatus; }
+    public void setDeliveryStatus(String deliveryStatus) { this.deliveryStatus = deliveryStatus; }
     
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

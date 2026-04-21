@@ -134,7 +134,11 @@
           <!-- 聊天头部 -->
           <div class="chat-header">
             <div class="chat-header-info">
-              <h4>用户 {{ currentRequest ? currentRequest.userId : currentUserId }}</h4>
+              <h4>
+                用户 {{ currentRequest ? currentRequest.userId : currentUserId }}
+                <span class="user-status-dot" :class="'status-' + userOnlineStatus"></span>
+                <span class="user-status-text">{{ userStatusLabel }}</span>
+              </h4>
               <span v-if="currentRequest && currentRequest.status === 1" class="session-status session-status--active">会话中</span>
               <span v-else-if="currentRequest && currentRequest.status === 2" class="session-status session-status--ended">已结束</span>
               <span v-else-if="currentUserId" class="session-status session-status--ended">历史记录</span>
@@ -246,23 +250,45 @@
 
           <!-- 输入区域 -->
           <div v-if="currentRequest && currentRequest.status === 1" class="chat-input-area">
-            <el-input
-              v-model="inputMessage"
-              type="textarea"
-              :rows="3"
-              placeholder="请输入回复内容..."
-              @keydown.enter.exact.prevent="sendMessage"
-              resize="none"
-            />
-            <el-button
-              type="primary"
-              @click="sendMessage"
-              :loading="sending"
-              :disabled="!inputMessage.trim()"
-            >
-              <el-icon><Promotion /></el-icon>
-              发送
-            </el-button>
+            <div class="input-wrapper">
+              <el-alert
+                v-if="showInactivityReminder"
+                title="用户长时间未响应"
+                :description="'用户已 ' + inactivityMinutes + ' 分钟未回复'"
+                type="warning"
+                :closable="false"
+                show-icon
+                class="inactivity-alert"
+              >
+                <template #default>
+                  <div class="alert-actions">
+                    <el-button size="small" type="primary" @click="sendReminderToUser">
+                      发送提醒
+                    </el-button>
+                    <el-button size="small" type="danger" @click="endSession">
+                      结束会话
+                    </el-button>
+                  </div>
+                </template>
+              </el-alert>
+              <el-input
+                v-model="inputMessage"
+                type="textarea"
+                :rows="showInactivityReminder ? 2 : 3"
+                placeholder="请输入回复内容..."
+                @keydown.enter.exact.prevent="sendMessage"
+                resize="none"
+              />
+              <el-button
+                type="primary"
+                @click="sendMessage"
+                :loading="sending"
+                :disabled="!inputMessage.trim()"
+              >
+                <el-icon><Promotion /></el-icon>
+                发送
+              </el-button>
+            </div>
           </div>
           <div v-else-if="currentRequest" class="chat-input-area chat-input-area--disabled">
             <el-input
@@ -370,6 +396,12 @@ const onlineAgents = ref([])
 const transferDialogVisible = ref(false)
 const selectedTargetAgentId = ref(null)
 const transferring = ref(false)
+
+const userOnlineStatus = ref('offline')
+const userInactivityTimer = ref(null)
+const inactivityAlert = ref(null)
+const showInactivityReminder = ref(false)
+const inactivityMinutes = ref(0)
 
 // 计算属性：按用户分组的历史会话
 const groupedHistoryRequests = computed(() => {
@@ -532,11 +564,11 @@ const selectMyRequest = async (request) => {
   currentRequest.value = request
   chatMessages.value = []
   aiHistory.value = []
+  showInactivityReminder.value = false
+  inactivityMinutes.value = 0
 
-  // 加载聊天记录
   await loadChatHistory(request.id)
 
-  // 订阅会话消息频道
   subscribeToChatMessages(request.id)
 }
 
@@ -677,7 +709,16 @@ const subscribeToChatMessages = (newRecordId) => {
     console.log('message.senderType:', message.senderType)
     console.log('==============================================')
     
-    // 避免重复添加消息
+    if (message.type === 'system' && message.eventType === 'user_status_change') {
+      updateUserStatus(message.status)
+      return
+    }
+    
+    if (message.senderType === 'user') {
+      resetUserActivity()
+      showInactivityReminder.value = false
+    }
+    
     const exists = chatMessages.value.some(m => m.id === message.id)
     if (!exists) {
       chatMessages.value.push(message)
@@ -848,6 +889,70 @@ const connectWebSocket = async () => {
   }
 }
 
+const userStatusLabel = computed(() => {
+  const map = { online: '在线', away: '离开', offline: '离线' }
+  return map[userOnlineStatus.value] || '离线'
+})
+
+const clearInactivityTimer = () => {
+  if (userInactivityTimer.value) {
+    clearTimeout(userInactivityTimer.value)
+    userInactivityTimer.value = null
+  }
+  if (inactivityAlert.value) {
+    clearTimeout(inactivityAlert.value)
+    inactivityAlert.value = null
+  }
+}
+
+const startInactivityTimers = () => {
+  clearInactivityTimer()
+  
+  inactivityAlert.value = setTimeout(() => {
+    showInactivityReminder.value = true
+    inactivityMinutes.value = 5
+    
+    const updateMinutes = () => {
+      inactivityMinutes.value++
+      if (showInactivityReminder.value) {
+        inactivityAlert.value = setTimeout(updateMinutes, 60000)
+      }
+    }
+  }, 5 * 60 * 1000)
+}
+
+const sendReminderToUser = async () => {
+  if (!currentRequest.value) return
+  try {
+    await customerServiceApi.sendMessage(
+      currentRequest.value.id,
+      '温馨提示：您已超过' + inactivityMinutes.value + '分钟未回复，请问还有什么需要帮助的吗？',
+      'agent'
+    )
+    showInactivityReminder.value = false
+    clearInactivityTimer()
+    ElMessage.success('提醒已发送')
+  } catch (err) {
+    ElMessage.error('发送提醒失败')
+    console.error(err)
+  }
+}
+
+const updateUserStatus = (status) => {
+  userOnlineStatus.value = status
+  if (status === 'online') {
+    startInactivityTimers()
+  } else {
+    clearInactivityTimer()
+  }
+}
+
+const resetUserActivity = () => {
+  if (userOnlineStatus.value === 'online') {
+    startInactivityTimers()
+  }
+}
+
 // 生命周期
 onMounted(() => {
   fetchPendingRequests()
@@ -862,6 +967,7 @@ onUnmounted(() => {
   if (currentSubscribedRecordId.value) {
     wsService.unsubscribeChatMessages(currentSubscribedRecordId.value)
   }
+  clearInactivityTimer()
   wsService.disconnect()
 })
 </script>
@@ -1004,6 +1110,38 @@ onUnmounted(() => {
 .chat-header-info h4 {
   margin: 0 0 4px 0;
   font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.user-status-dot.status-online {
+  background-color: #67c23a;
+  box-shadow: 0 0 6px rgba(103, 194, 58, 0.6);
+}
+
+.user-status-dot.status-away {
+  background-color: #e6a23c;
+  box-shadow: 0 0 6px rgba(230, 162, 60, 0.6);
+}
+
+.user-status-dot.status-offline {
+  background-color: #f56c6c;
+  box-shadow: 0 0 6px rgba(245, 108, 108, 0.6);
+}
+
+.user-status-text {
+  font-size: 12px;
+  font-weight: normal;
+  color: #909399;
 }
 
 .session-status {
@@ -1128,9 +1266,38 @@ onUnmounted(() => {
   padding: 16px 20px;
   border-top: 1px solid #ebeef5;
   background-color: #fff;
+}
+
+.chat-input-area .input-wrapper {
   display: flex;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-input-area .input-wrapper {
+  display: flex;
+  flex-direction: column;
   align-items: flex-end;
+  gap: 8px;
+}
+
+.inactivity-alert {
+  width: 100%;
+}
+
+.inactivity-alert :deep(.el-alert__content) {
+  width: 100%;
+}
+
+.alert-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.chat-input-area :deep(.el-textarea__inner) {
+  width: 100%;
 }
 
 .chat-input-area--disabled {

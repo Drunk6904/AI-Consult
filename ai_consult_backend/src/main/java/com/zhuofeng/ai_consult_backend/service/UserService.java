@@ -4,6 +4,11 @@ import com.zhuofeng.ai_consult_backend.model.Role;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.repository.RoleRepository;
 import com.zhuofeng.ai_consult_backend.repository.UserRepository;
+import com.zhuofeng.ai_consult_backend.vo.PageResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -36,11 +41,38 @@ public class UserService {
     }
 
     public User save(User user) {
-        // 加密密码
         if (user.getPassword() != null && !user.getPassword().startsWith("$2a$")) {
             user.setPassword(passwordEncoder.encode(user.getPassword()));
         }
         return userRepository.save(user);
+    }
+
+    public User createUser(User user, Set<Long> roleIds) {
+        if (user.getPassword() != null && !user.getPassword().startsWith("$2a$")) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+        if (roleIds != null && !roleIds.isEmpty()) {
+            Set<Role> roles = new java.util.HashSet<>(roleRepository.findAllById(roleIds));
+            user.setRoles(roles);
+        }
+        return userRepository.save(user);
+    }
+
+    public User updateUser(Long id, User user, Set<Long> roleIds) {
+        User existingUser = userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("用户不存在"));
+        existingUser.setUsername(user.getUsername());
+        existingUser.setEmail(user.getEmail());
+        existingUser.setPhone(user.getPhone());
+        existingUser.setAvatar(user.getAvatar());
+        if (user.getPassword() != null && !user.getPassword().isEmpty()) {
+            existingUser.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+        if (roleIds != null) {
+            Set<Role> roles = new java.util.HashSet<>(roleRepository.findAllById(roleIds));
+            existingUser.setRoles(roles);
+        }
+        return userRepository.save(existingUser);
     }
 
     public void deleteById(Long id) {
@@ -98,6 +130,26 @@ public class UserService {
         if (keyword == null || keyword.trim().isEmpty()) {
             return userRepository.findAll();
         }
-        return userRepository.searchByKeyword(keyword.trim());
+        return userRepository.searchByKeyword(keyword.trim(), Pageable.unpaged()).getContent();
+    }
+
+    public PageResult<User> searchUsersPaged(String keyword, Integer status, int page, int size) {
+        Pageable pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<User> userPage;
+
+        boolean hasKeyword = keyword != null && !keyword.trim().isEmpty();
+        boolean hasStatus = status != null;
+
+        if (hasKeyword && hasStatus) {
+            userPage = userRepository.searchByKeywordAndStatus(keyword.trim(), status, pageable);
+        } else if (hasKeyword) {
+            userPage = userRepository.searchByKeyword(keyword.trim(), pageable);
+        } else if (hasStatus) {
+            userPage = userRepository.findByStatus(status, pageable);
+        } else {
+            userPage = userRepository.findAll(pageable);
+        }
+
+        return PageResult.of(userPage.getContent(), userPage.getTotalElements(), page, size);
     }
 }

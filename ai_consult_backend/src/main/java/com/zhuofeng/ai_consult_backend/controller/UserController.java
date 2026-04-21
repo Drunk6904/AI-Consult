@@ -3,8 +3,11 @@ package com.zhuofeng.ai_consult_backend.controller;
 import com.zhuofeng.ai_consult_backend.model.User;
 import com.zhuofeng.ai_consult_backend.service.JwtService;
 import com.zhuofeng.ai_consult_backend.service.UserService;
+import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
+import com.zhuofeng.ai_consult_backend.vo.PageResult;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -27,214 +30,157 @@ public class UserController {
     }
 
     @GetMapping
-    public ResponseEntity<Map<String, Object>> getUsers() {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<User> users = userService.findAll();
-            response.put("success", true);
-            response.put("data", users);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<PageResult<User>>> getUsers(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status) {
+        PageResult<User> result = userService.searchUsersPaged(keyword, status, page, size);
+        return ResponseEntity.ok(ApiResponse.success(result));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> getUser(@PathVariable Long id) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            User user = userService.findById(id)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-            response.put("success", true);
-            response.put("data", user);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<User>> getUser(@PathVariable Long id) {
+        User user = userService.findById(id)
+                .orElseThrow(() -> new RuntimeException("用户不存在"));
+        return ResponseEntity.ok(ApiResponse.success(user));
     }
 
     @PostMapping
-    public ResponseEntity<Map<String, Object>> createUser(@RequestBody User user) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            if (userService.findByUsername(user.getUsername()).isPresent()) {
-                response.put("success", false);
-                response.put("message", "用户名已存在");
-                return ResponseEntity.badRequest().body(response);
-            }
-            User savedUser = userService.save(user);
-            response.put("success", true);
-            response.put("data", savedUser);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<User>> createUser(@RequestBody Map<String, Object> requestBody) {
+        User user = new User();
+        user.setUsername((String) requestBody.get("username"));
+        user.setEmail((String) requestBody.get("email"));
+        user.setPhone((String) requestBody.get("phone"));
+        user.setPassword((String) requestBody.get("password"));
+        user.setStatus(1);
+
+        if (userService.findByUsername(user.getUsername()).isPresent()) {
+            return ResponseEntity.badRequest().body(ApiResponse.badRequest("用户名已存在"));
         }
+
+        Set<Long> roleIds = null;
+        if (requestBody.get("roleIds") != null) {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = (List<Integer>) requestBody.get("roleIds");
+            roleIds = ids.stream().map(Long::valueOf).collect(Collectors.toSet());
+        }
+
+        User savedUser = userService.createUser(user, roleIds);
+        return ResponseEntity.ok(ApiResponse.success(savedUser));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> updateUser(@PathVariable Long id, @RequestBody User user) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            User existingUser = userService.findById(id)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-            existingUser.setUsername(user.getUsername());
-            existingUser.setEmail(user.getEmail());
-            existingUser.setPhone(user.getPhone());
-            existingUser.setAvatar(user.getAvatar());
-            existingUser.setStatus(user.getStatus());
-            if (user.getPassword() != null && !user.getPassword().isEmpty()) {
-                existingUser.setPassword(user.getPassword());
-            }
-            User updatedUser = userService.save(existingUser);
-            response.put("success", true);
-            response.put("data", updatedUser);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<User>> updateUser(@PathVariable Long id,
+            @RequestBody Map<String, Object> requestBody) {
+        User user = new User();
+        user.setUsername((String) requestBody.get("username"));
+        user.setEmail((String) requestBody.get("email"));
+        user.setPhone((String) requestBody.get("phone"));
+        user.setAvatar((String) requestBody.get("avatar"));
+
+        String password = (String) requestBody.get("password");
+        if (password != null && !password.isEmpty()) {
+            user.setPassword(password);
         }
+
+        Set<Long> roleIds = null;
+        if (requestBody.get("roleIds") != null) {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = (List<Integer>) requestBody.get("roleIds");
+            roleIds = ids.stream().map(Long::valueOf).collect(Collectors.toSet());
+        }
+
+        User updatedUser = userService.updateUser(id, user, roleIds);
+        return ResponseEntity.ok(ApiResponse.success(updatedUser));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> deleteUser(@PathVariable Long id) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            userService.deleteById(id);
-            response.put("success", true);
-            response.put("message", "用户删除成功");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
-    }
-
-    @PostMapping("/{id}/roles")
-    public ResponseEntity<Map<String, Object>> assignRoles(
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> requestBody) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            @SuppressWarnings("unchecked")
-            List<Integer> roleIds = (List<Integer>) requestBody.get("roleIds");
-            Set<Long> roleIdsLong = roleIds.stream().map(Long::valueOf).collect(Collectors.toSet());
-
-            User user = userService.assignRoles(id, roleIdsLong);
-            response.put("success", true);
-            response.put("data", user);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable Long id) {
+        userService.deleteById(id);
+        return ResponseEntity.ok(ApiResponse.success("用户删除成功", null));
     }
 
     @PutMapping("/{id}/status")
-    public ResponseEntity<Map<String, Object>> updateStatus(
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<User>> updateStatus(
             @PathVariable Long id,
             @RequestBody Map<String, Object> requestBody) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            Integer status = (Integer) requestBody.get("status");
-            User user = userService.updateStatus(id, status);
-            response.put("success", true);
-            response.put("data", user);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+        Integer status = (Integer) requestBody.get("status");
+        User user = userService.updateStatus(id, status);
+        return ResponseEntity.ok(ApiResponse.success(user));
+    }
+
+    @PostMapping("/{id}/roles")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<User>> assignRoles(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> requestBody) {
+        @SuppressWarnings("unchecked")
+        List<Integer> roleIds = (List<Integer>) requestBody.get("roleIds");
+        Set<Long> roleIdsLong = roleIds.stream().map(Long::valueOf).collect(Collectors.toSet());
+
+        User user = userService.assignRoles(id, roleIdsLong);
+        return ResponseEntity.ok(ApiResponse.success(user));
     }
 
     @GetMapping("/profile")
-    public ResponseEntity<Map<String, Object>> getCurrentUserProfile() {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-            if (authentication == null || !authentication.isAuthenticated() ||
-                    "anonymousUser".equals(authentication.getPrincipal())) {
-                response.put("success", false);
-                response.put("message", "未登录");
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
-            }
-
-            String username;
-            Object principal = authentication.getPrincipal();
-
-            if (principal instanceof User) {
-                User user = (User) principal;
-                username = user.getUsername();
-            } else if (principal instanceof org.springframework.security.core.userdetails.User) {
-                username = ((org.springframework.security.core.userdetails.User) principal).getUsername();
-            } else {
-                username = principal.toString();
-            }
-
-            User user = userService.findByUsername(username)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-
-            Map<String, Object> data = new HashMap<>();
-            data.put("profile", user.getProfile());
-            response.put("success", true);
-            response.put("data", data);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getCurrentUserProfile() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() ||
+                "anonymousUser".equals(authentication.getPrincipal())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.unauthorized("未登录"));
         }
+
+        String username;
+        Object principal = authentication.getPrincipal();
+
+        if (principal instanceof User) {
+            User user = (User) principal;
+            username = user.getUsername();
+        } else if (principal instanceof org.springframework.security.core.userdetails.User) {
+            username = ((org.springframework.security.core.userdetails.User) principal).getUsername();
+        } else {
+            username = principal.toString();
+        }
+
+        User user = userService.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("用户不存在"));
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("profile", user.getProfile());
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 
     @PutMapping("/{id}/profile")
-    public ResponseEntity<Map<String, Object>> updateUserProfile(
+    public ResponseEntity<ApiResponse<Void>> updateUserProfile(
             @PathVariable Long id,
             @RequestBody Map<String, Object> requestBody) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            String profile = (String) requestBody.get("profile");
-            userService.updateProfile(id, profile);
-            response.put("success", true);
-            response.put("message", "更新成功");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+        String profile = (String) requestBody.get("profile");
+        userService.updateProfile(id, profile);
+        return ResponseEntity.ok(ApiResponse.success("更新成功", null));
     }
 
     @GetMapping("/search")
-    public ResponseEntity<Map<String, Object>> searchUsers(@RequestParam(required = false) String keyword) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            List<User> users = userService.searchUsers(keyword);
-            List<Map<String, Object>> userList = users.stream()
-                    .map(user -> {
-                        Map<String, Object> userMap = new HashMap<>();
-                        userMap.put("id", user.getId());
-                        userMap.put("username", user.getUsername());
-                        userMap.put("email", user.getEmail());
-                        userMap.put("phone", user.getPhone());
-                        return userMap;
-                    })
-                    .collect(Collectors.toList());
-            response.put("success", true);
-            response.put("data", userList);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("message", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
-        }
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> searchUsers(
+            @RequestParam(required = false) String keyword) {
+        List<User> users = userService.searchUsers(keyword);
+        List<Map<String, Object>> userList = users.stream()
+                .map(user -> {
+                    Map<String, Object> userMap = new HashMap<>();
+                    userMap.put("id", user.getId());
+                    userMap.put("username", user.getUsername());
+                    userMap.put("email", user.getEmail());
+                    userMap.put("phone", user.getPhone());
+                    return userMap;
+                })
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.success(userList));
     }
 }

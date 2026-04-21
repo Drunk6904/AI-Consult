@@ -140,11 +140,18 @@ public class DataInitializer {
         Permission rolePermission = createPermission("分配权限", "role:permission", "BUTTON", roleManage.getId(), null,
                 null, 5);
 
+        Permission csView = createPermission("查看客服功能", "customer_service:view", "MENU", 0L, "/customer-service", "headset", 7);
+        Permission csChat = createPermission("客服聊天", "customer_service:chat", "BUTTON", csView.getId(), null, null, 1);
+        Permission csGrab = createPermission("抢单", "customer_service:grab", "BUTTON", csView.getId(), null, null, 2);
+        Permission csTransfer = createPermission("转接会话", "customer_service:transfer", "BUTTON", csView.getId(), null, null, 3);
+        Permission csEndSession = createPermission("结束会话", "customer_service:end_session", "BUTTON", csView.getId(), null, null, 4);
+
         List<Permission> allPermissions = Arrays.asList(
                 knowledgeManage, knowledgeRead, knowledgeUpload, knowledgeDelete,
                 chatSend, chatHistory, chatManage,
                 userManage, userRead, userCreate, userUpdate, userDelete, userRole,
-                roleManage, roleRead, roleCreate, roleUpdate, roleDelete, rolePermission);
+                roleManage, roleRead, roleCreate, roleUpdate, roleDelete, rolePermission,
+                csView, csChat, csGrab, csTransfer, csEndSession);
 
         for (Permission permission : allPermissions) {
             if (!permissionRepository.existsByPermissionCode(permission.getPermissionCode())) {
@@ -229,6 +236,23 @@ public class DataInitializer {
             }
             guest.setPermissions(guestPermissions);
             roleRepository.save(guest);
+        }
+
+        if (!roleRepository.existsByRoleCode("AGENT")) {
+            Role agent = new Role();
+            agent.setRoleName("客服人员");
+            agent.setRoleCode("AGENT");
+            agent.setDescription("客服人员，处理用户转人工请求");
+            agent.setStatus(1);
+            java.util.Set<Permission> agentPermissions = new java.util.HashSet<>();
+            for (Permission p : allPermissions) {
+                if (p.getPermissionCode().startsWith("customer_service:") ||
+                        p.getPermissionCode().startsWith("chat:")) {
+                    agentPermissions.add(p);
+                }
+            }
+            agent.setPermissions(agentPermissions);
+            roleRepository.save(agent);
         }
     }
 

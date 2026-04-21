@@ -43,11 +43,17 @@ public class CustomerServiceController {
     @Autowired
     private AgentStatusService agentStatusService;
     
+    @Autowired
+    private com.zhuofeng.ai_consult_backend.repository.TransferRecordRepository transferRecordRepository;
+    
     @Autowired(required = false)
     private SimpMessagingTemplate messagingTemplate;
     
     @Autowired(required = false)
     private org.springframework.messaging.simp.SimpMessageSendingOperations messagingTemplate2;
+    
+    @Autowired
+    private com.zhuofeng.ai_consult_backend.service.UserStatusService userStatusService;
     
     public CustomerServiceController(CustomerServiceService customerServiceService, UserService userService) {
         this.customerServiceService = customerServiceService;
@@ -288,6 +294,18 @@ public class CustomerServiceController {
             
             CustomerServiceMessage message = messageService.saveMessage(
                     recordId, senderId, receiverId, content, senderType, "text");
+            
+            if ("user".equals(senderType)) {
+                userStatusService.userSentMessage(senderId, recordId);
+            } else {
+                userStatusService.updateLastActive(record.getUserId());
+            }
+            
+            if ("waiting".equals(record.getSessionStatus())) {
+                record.setSessionStatus("active");
+            }
+            record.setLastMessageAt(LocalDateTime.now());
+            transferRecordRepository.save(record);
             
             System.out.println("========== [sendMessage] 保存后的消息 ==========");
             System.out.println("message.id: " + message.getId());
@@ -541,6 +559,23 @@ public class CustomerServiceController {
             }
 
             return ResponseEntity.ok(ApiResponse.success("通知已发送", null));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /**
+     * 用户连接WebSocket时注册在线状态
+     */
+    @PostMapping("/connect/{recordId}")
+    public ResponseEntity<ApiResponse<?>> registerConnection(
+            Authentication authentication,
+            @PathVariable Long recordId) {
+        try {
+            Long userId = getUserId(authentication);
+            String sessionId = "ws_" + userId + "_" + System.currentTimeMillis();
+            userStatusService.userConnected(sessionId, userId, recordId);
+            return ResponseEntity.ok(ApiResponse.success("连接已注册", null));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }

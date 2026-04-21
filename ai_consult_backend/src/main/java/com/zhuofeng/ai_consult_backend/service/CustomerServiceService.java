@@ -6,6 +6,7 @@ import com.zhuofeng.ai_consult_backend.repository.TransferRecordRepository;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,7 +86,9 @@ public class CustomerServiceService {
         }
 
         record.setToAgentId(agentId);
-        record.setStatus(1); // 已处理
+        record.setStatus(1);
+        record.setSessionStatus("active");
+        record.setLastMessageAt(LocalDateTime.now());
         return transferRecordRepository.save(record);
     }
 
@@ -138,15 +141,14 @@ public class CustomerServiceService {
             throw new RuntimeException("只有接单的客服可以结束会话");
         }
 
-        record.setStatus(2); // 已结束
+        record.setStatus(2);
+        record.setSessionStatus("ended");
         TransferRecord saved = transferRecordRepository.save(record);
 
-        // 通知用户会话已结束
         messagingTemplate.convertAndSend("/topic/user/" + record.getUserId() + "/service", (Object) Map.of(
                 "type", "session_completed",
                 "recordId", recordId));
         
-        // 通知客服会话已结束
         messagingTemplate.convertAndSend("/topic/agent/" + agentId + "/service", (Object) Map.of(
                 "type", "session_completed",
                 "recordId", recordId));
@@ -168,10 +170,10 @@ public class CustomerServiceService {
             throw new RuntimeException("无权操作此会话");
         }
 
-        record.setStatus(2); // 已结束
+        record.setStatus(2);
+        record.setSessionStatus("ended");
         TransferRecord saved = transferRecordRepository.save(record);
 
-        // 通知客服用户已离开
         if (record.getToAgentId() != null) {
             messagingTemplate.convertAndSend("/topic/agent/" + record.getToAgentId() + "/service", (Object) Map.of(
                     "type", "user_left",
@@ -179,7 +181,6 @@ public class CustomerServiceService {
                     "userId", userId));
         }
         
-        // 通知用户会话已结束
         messagingTemplate.convertAndSend("/topic/user/" + userId + "/service", (Object) Map.of(
                 "type", "session_completed",
                 "recordId", recordId));

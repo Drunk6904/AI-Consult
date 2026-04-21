@@ -208,6 +208,7 @@ const showHistory = ref(false)
 const messagesContainer = ref(null)
 const currentRecordId = ref(null)
 const hasSubscribedUserQueue = ref(false)
+const lastMessageTimestamp = ref(0)
 
 // 计算属性
 const chatTitle = computed(() => {
@@ -271,24 +272,24 @@ const transferToAgent = async () => {
       }
     )
 
-    // 开始等待
+    const sessionResult = await customerServiceApi.getCurrentSession()
+    if (sessionResult && sessionResult.code === 200 && sessionResult.data) {
+      await restoreSession(sessionResult.data)
+      return
+    }
+
     chatStore.startWaitingForAgent()
-    
-    // 添加系统消息
     chatStore.addSystemMessage('--- 用户已转接至人工客服 ---')
-    
-    // 调用 API
+
     const aiHistory = JSON.stringify(chatStore.currentMessages)
     const result = await customerServiceApi.requestAgent('需要人工客服帮助', aiHistory)
     
     if (result && result.code === 200) {
       if (result.data && result.data.exists) {
         ElMessage.info('您有一个进行中的会话')
-        // 加载现有会话
-        await loadExistingSession(result.data.recordId)
+        await restoreSession(result.data)
       } else {
         ElMessage.success('正在为您转接...')
-        // 等待客服接入
         subscribeToAgentMessages()
       }
     }
@@ -301,9 +302,55 @@ const transferToAgent = async () => {
 }
 
 // 加载现有会话
-const loadExistingSession = async (recordId) => {
-  // TODO: 从后端加载会话消息
+const restoreSession = async (sessionData) => {
+  if (!sessionData || !sessionData.recordId) return
+
+  const recordId = sessionData.recordId
+  currentRecordId.value = recordId
+  lastMessageTimestamp.value = Date.now()
+
+  chatStore.switchSessionMode('human')
+  chatStore.stopWaitingForAgent()
+
+  if (!wsService.isConnected()) {
+    wsService.connect(authStore.token)
+  }
+
   subscribeToAgentMessages()
+
+  wsService.subscribeToChatMessages(recordId, (chatMessage) => {
+    if (chatMessage.senderType === 'user') return
+    chatStore.addMessage(chatMessage.senderType === 'agent' ? 'agent' : 'user', chatMessage.content)
+    scrollToBottom()
+  })
+
+  try {
+    const historyResult = await customerServiceApi.getChatHistory(recordId)
+    if (historyResult && historyResult.code === 200 && historyResult.data) {
+      const messages = historyResult.data.messages || []
+      chatStore.currentMessages = []
+      messages.forEach(m => {
+        const role = m.senderType === 'agent' ? 'agent' : m.senderType === 'system' ? 'system' : 'user'
+        chatStore.addMessage(role, m.content)
+      })
+      lastMessageTimestamp.value = messages.length > 0
+        ? new Date(messages[messages.length - 1].createdAt).getTime()
+        : Date.now()
+    }
+  } catch (err) {
+    console.error('[ChatWidget] 加载历史消息失败:', err)
+  }
+
+  chatStore.addSystemMessage('已恢复进行中的会话')
+  ElMessage.success('已恢复之前的会话')
+
+  try {
+    await customerServiceApi.rejoinSession(recordId)
+  } catch (err) {
+    console.error('[ChatWidget] 发送重入通知失败:', err)
+  }
+
+  scrollToBottom()
 }
 
 // 订阅客服消息
@@ -349,23 +396,30 @@ const subscribeToAgentMessages = () => {
       }
       
       currentRecordId.value = message.recordId
+      lastMessageTimestamp.value = Date.now()
       console.log('[ChatWidget] 订阅聊天消息频道：/topic/chat/' + message.recordId + '/messages')
       wsService.subscribeToChatMessages(message.recordId, (chatMessage) => {
         console.log('[ChatWidget] 收到聊天消息:', chatMessage)
-        // 将聊天消息添加到消息列表
+        if (chatMessage.senderType === 'user') {
+          return
+        }
         chatStore.addMessage(chatMessage.senderType === 'agent' ? 'agent' : 'user', chatMessage.content)
+        scrollToBottom()
       })
     } else if (message.type === 'session_completed') {
-      // 会话已结束
       chatStore.stopWaitingForAgent()
       chatStore.addSystemMessage('--- 会话已结束 ---')
-      
-      // 取消聊天消息订阅
+
       if (currentRecordId.value) {
         wsService.unsubscribeChatMessages(currentRecordId.value)
         currentRecordId.value = null
       }
-      
+
+      if (authStore.user?.id) {
+        wsService.unsubscribeUserQueue(authStore.user.id)
+        hasSubscribedUserQueue.value = false
+      }
+
       chatStore.leaveSession()
       ElMessage.info('会话已结束')
     }
@@ -451,6 +505,11 @@ const leaveSession = async () => {
       wsService.unsubscribeChatMessages(recordId)
       currentRecordId.value = null
     }
+
+    if (authStore.user?.id) {
+      wsService.unsubscribeUserQueue(authStore.user.id)
+      hasSubscribedUserQueue.value = false
+    }
     
     // 调用 API 离开会话
     await customerServiceApi.leaveSession(recordId)
@@ -503,19 +562,21 @@ const sendMessage = async () => {
     
     try {
       console.log('[ChatWidget] 发送消息给客服，recordId:', currentRecordId.value)
+      chatStore.addMessage('user', content)
+      scrollToBottom()
       const result = await customerServiceApi.sendMessage(currentRecordId.value, content, 'user')
       
       if (result && result.code === 200) {
         console.log('[ChatWidget] 消息发送成功')
       } else {
         ElMessage.error(result?.message || '发送失败')
-        // 发送失败，重新显示消息
+        chatStore.removeLastMessage()
         inputMessage.value = content
       }
     } catch (err) {
       console.error('[ChatWidget] 发送消息失败:', err)
       ElMessage.error('发送失败')
-      // 发送失败，重新显示消息
+      chatStore.removeLastMessage()
       inputMessage.value = content
     }
     return
@@ -622,33 +683,67 @@ const clearLocalCache = async () => {
   }
 }
 
-// 生命周期
-onMounted(async () => {
-  // 初始化 WebSocket
-  if (!wsService.isConnected()) {
-    wsService.connect()
+const loadOfflineMessages = async () => {
+  if (!currentRecordId.value || !authStore.isAuthenticated) return
+
+  try {
+    const result = await customerServiceApi.getChatHistory(currentRecordId.value)
+    if (result && result.code === 200 && result.data && result.data.messages) {
+      const messages = result.data.messages
+      const newMessages = messages.filter(m => {
+        const msgTime = new Date(m.createdAt).getTime()
+        return msgTime > lastMessageTimestamp.value
+      })
+
+      if (newMessages.length > 0) {
+        console.log('[ChatWidget] 加载离线消息:', newMessages.length, '条')
+        newMessages.forEach(m => {
+          if (m.senderType === 'user') return
+          chatStore.addMessage(m.senderType === 'agent' ? 'agent' : 'user', m.content)
+        })
+        lastMessageTimestamp.value = Date.now()
+        scrollToBottom()
+      }
+    }
+  } catch (err) {
+    console.error('[ChatWidget] 加载离线消息失败:', err)
   }
+}
+
+onMounted(async () => {
+  if (!wsService.isConnected()) {
+    wsService.connect(authStore.token)
+  }
+
+  wsService.onReconnect(() => {
+    console.log('[ChatWidget] WebSocket 重连，加载离线消息')
+    loadOfflineMessages()
+  })
   
-  // 加载历史会话 (按当前用户 ID 隔离)
   chatStore.initializeFromLocalStorage()
   
-  // 从后端同步会话
   if (authStore.isAuthenticated) {
     await chatStore.syncFromCloud()
+
+    try {
+      const sessionResult = await customerServiceApi.getCurrentSession()
+      if (sessionResult && sessionResult.code === 200 && sessionResult.data) {
+        await restoreSession(sessionResult.data)
+        return
+      }
+    } catch (err) {
+      console.error('[ChatWidget] 检查进行中会话失败:', err)
+    }
   }
   
-  // 如果有历史会话，加载最后一个会话
   if (chatStore.conversations.length > 0) {
     const lastSession = chatStore.conversations[0]
     console.log('[ChatWidget] 加载最后一次会话:', lastSession)
     chatStore.selectConversation(lastSession.sessionKey)
     
-    // 从后端加载消息
     await chatStore.loadMessagesFromCloud(lastSession.sessionKey)
   } else {
-    // 如果没有会话，创建初始欢迎消息
     const newSession = chatStore.createConversation('新对话', null)
-    // 添加欢迎消息
     chatStore.addMessage('assistant', '您好！我是智能客服助手，有什么可以帮助您的吗？')
     console.log('[ChatWidget] 初始化欢迎消息')
   }
