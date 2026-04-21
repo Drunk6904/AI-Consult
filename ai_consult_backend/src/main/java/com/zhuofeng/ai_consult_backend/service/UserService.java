@@ -93,4 +93,11 @@ public class UserService {
         user.setProfile(profile);
         return userRepository.save(user);
     }
+
+    public List<User> searchUsers(String keyword) {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return userRepository.findAll();
+        }
+        return userRepository.searchByKeyword(keyword.trim());
+    }
 }

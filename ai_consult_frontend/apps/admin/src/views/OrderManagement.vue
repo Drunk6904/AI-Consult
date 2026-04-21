@@ -50,8 +50,29 @@
 
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑订单' : '新增订单'" width="500px">
       <el-form :model="form" label-width="80px">
-        <el-form-item label="用户ID" required>
-          <el-input-number v-model="form.userId" :min="1" style="width: 100%" />
+        <el-form-item label="用户" required>
+          <el-select
+            v-model="selectedUser"
+            filterable
+            remote
+            reserve-keyword
+            placeholder="搜索用户名/昵称/手机号"
+            :remote-method="searchUsers"
+            :loading="userLoading"
+            @change="handleUserSelect"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="user in userOptions"
+              :key="user.id"
+              :label="`${user.username}${user.email ? ' (' + user.email + ')' : ''}`"
+              :value="user.id"
+            >
+              <span>{{ user.username }}</span>
+              <span v-if="user.email" style="color: #999; margin-left: 8px;">{{ user.email }}</span>
+              <span v-if="user.phone" style="color: #999; margin-left: 8px;">{{ user.phone }}</span>
+            </el-option>
+          </el-select>
         </el-form-item>
         <el-form-item label="订单号" required>
           <el-input v-model="form.orderNo" placeholder="如: ORD-2026-001" />
@@ -91,6 +112,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { orderApi } from '@/services/order'
+import { userApi } from '@/services/userService'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus } from '@element-plus/icons-vue'
 
@@ -102,6 +124,9 @@ const statusFilter = ref('')
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const editId = ref(null)
+const userOptions = ref([])
+const userLoading = ref(false)
+const selectedUser = ref(null)
 
 const form = ref({
   userId: null,
@@ -153,17 +178,52 @@ const loadOrders = async () => {
   }
 }
 
+const searchUsers = async (query) => {
+  if (!query) {
+    userOptions.value = []
+    return
+  }
+  userLoading.value = true
+  try {
+    const response = await userApi.searchUsers(query)
+    if (response.success) {
+      userOptions.value = response.data || []
+    }
+  } catch (err) {
+    console.error('搜索用户失败', err)
+  } finally {
+    userLoading.value = false
+  }
+}
+
+const handleUserSelect = (userId) => {
+  form.value.userId = userId
+}
+
 const showCreateDialog = () => {
   isEdit.value = false
   editId.value = null
   form.value = { userId: null, orderNo: '', productName: '', productType: '', amount: 0, status: 'pending', orderDate: '', description: '' }
+  selectedUser.value = null
+  userOptions.value = []
   dialogVisible.value = true
 }
 
-const showEditDialog = (row) => {
+const showEditDialog = async (row) => {
   isEdit.value = true
   editId.value = row.id
   form.value = { ...row }
+  if (row.userId) {
+    try {
+      const response = await userApi.getUserById(row.userId)
+      if (response.success && response.data) {
+        selectedUser.value = response.data.id
+        userOptions.value = [response.data]
+      }
+    } catch (err) {
+      console.error('加载用户信息失败', err)
+    }
+  }
   dialogVisible.value = true
 }
 

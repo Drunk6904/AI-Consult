@@ -212,4 +212,29 @@ public class UserController {
             return ResponseEntity.internalServerError().body(response);
         }
     }
+
+    @GetMapping("/search")
+    public ResponseEntity<Map<String, Object>> searchUsers(@RequestParam(required = false) String keyword) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            List<User> users = userService.searchUsers(keyword);
+            List<Map<String, Object>> userList = users.stream()
+                    .map(user -> {
+                        Map<String, Object> userMap = new HashMap<>();
+                        userMap.put("id", user.getId());
+                        userMap.put("username", user.getUsername());
+                        userMap.put("email", user.getEmail());
+                        userMap.put("phone", user.getPhone());
+                        return userMap;
+                    })
+                    .collect(Collectors.toList());
+            response.put("success", true);
+            response.put("data", userList);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
 }
