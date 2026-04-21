@@ -4087,3 +4087,307 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 上传配置正确设置为父子分段模式
 - ✅ 分隔符配置正确
 - ✅ 后端服务正常启动
+
+---
+
+## 四十三、修复客服系统消息同步问题
+
+**完成日期**: 2026-04-21
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 43.1 问题描述
+
+客户端在人工客服模式下存在以下消息同步问题：
+1. WebSocket 断线重连后订阅丢失，无法接收客服消息
+2. `onMounted` 中 `wsService.connect()` 未传入 token，导致连接认证失败
+3. 人工客服模式下发送消息后不在本地立即显示，需等待 WebSocket 回声
+4. 断线重连后无法加载离线期间的消息
+
+### 43.2 问题分析
+
+**问题1：断线重连后订阅丢失**
+- `websocket.js` 中 `onDisconnect` 清空了 `subscriptions` Map
+- `onConnect` 只在首次连接时 resolve Promise，不会恢复订阅
+- STOMP 客户端配置了 `reconnectDelay: 5000` 会自动重连，但重连后所有订阅丢失
+
+**问题2：connect 缺少 token**
+- `ChatWidget.vue` 的 `onMounted` 中调用 `wsService.connect()` 未传 token
+- 后端 `StompHandler` 需要从 `connectHeaders` 中获取 Authorization 进行认证
+
+**问题3：消息不立即显示**
+- 人工客服模式发送消息时，仅调用 API 不添加本地消息
+- 依赖 WebSocket 回声显示，存在延迟且断线时消息丢失
+
+**问题4：无离线消息加载**
+- 断线期间客服发送的消息无法被客户端感知
+- 重连后没有机制拉取离线消息
+
+### 43.3 修复内容
+
+#### 43.3.1 websocket.js 修复
+
+1. 新增 `subscriptionMeta` Map 保存订阅元信息（destination + callback），断线时不清除
+2. `onConnect` 时调用 `resubscribeAll()` 自动恢复所有订阅
+3. 新增 `onReconnect(callback)` 方法，供外部注册重连回调
+4. `onDisconnect` 只清空 `subscriptions`，保留 `subscriptionMeta`
+5. 新增 `unsubscribeUserQueue(userId)` 方法
+6. `unsubscribe` 和 `unsubscribeAll` 同时清理 `subscriptionMeta`
+
+#### 43.3.2 ChatWidget.vue 修复
+
+1. `onMounted` 中 `wsService.connect(authStore.token)` 传入 token
+2. 注册 `wsService.onReconnect()` 回调，重连后调用 `loadOfflineMessages()`
+3. 人工客服模式发送消息前先 `chatStore.addMessage('user', content)` 立即显示
+4. WebSocket 订阅聊天消息时过滤掉 `senderType === 'user'` 的回声消息，避免重复
+5. 离开会话和会话结束时同时取消用户队列订阅
+6. 新增 `lastMessageTimestamp` 记录最后消息时间，用于离线消息过滤
+
+#### 43.3.3 chat.js store 修复
+
+1. 新增 `removeLastMessage()` 方法，发送失败时回滚本地消息
+2. 导出 `removeLastMessage` 到 store return
+
+### 43.4 文件变更清单
+
+**前端修改**:
+- `apps/client/src/services/websocket.js` - 添加断线重连自动重新订阅机制
+- `apps/client/src/components/ChatWidget.vue` - 修复 token 传递、消息即时显示、离线消息加载
+- `apps/client/src/stores/chat.js` - 添加 removeLastMessage 方法
+
+### 43.5 验证结果
+- ✅ WebSocket 连接时正确传递 token
+- ✅ 断线重连后自动恢复所有订阅
+- ✅ 人工客服模式下发送消息立即显示
+- ✅ WebSocket 回声消息不重复显示
+- ✅ 断线重连后自动加载离线消息
+- ✅ 发送失败时正确回滚本地消息
+- ✅ 离开会话时正确清理所有订阅
+
+---
+
+## 四十四、新增客服角色和权限，支持多客服账户体系
+
+**完成日期**: 2026-04-21
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 44.1 需求背景
+新增 AGENT 角色（客服人员），添加客服相关权限，修改权限验证允许 AGENT 角色访问客服功能，支持多客服账户体系。
+
+### 44.2 实现内容
+
+#### 44.2.1 SubTask 3.1: 添加 AGENT 角色
+
+**DataInitializer.java**:
+- 在 `initRoles()` 方法中添加 AGENT 角色初始化
+- role_name='客服人员', role_code='AGENT', description='客服人员，处理用户转人工请求'
+- AGENT 角色拥有 customer_service:* 和 chat:* 权限
+
+**DatabaseResetService.java**:
+- 在 `initRoles()` 方法的角色数组中添加 AGENT 角色
+- 在 `assignPermissionsToRoles()` 方法中添加 AGENT 角色的权限分配 SQL
+
+#### 44.2.2 SubTask 3.2: 添加客服相关权限
+
+**DataInitializer.java**:
+- 在 `initPermissions()` 方法中添加5个客服权限：
+  - customer_service:view - 查看客服功能 (MENU, /customer-service)
+  - customer_service:chat - 客服聊天 (BUTTON)
+  - customer_service:grab - 抢单 (BUTTON)
+  - customer_service:transfer - 转接会话 (BUTTON)
+  - customer_service:end_session - 结束会话 (BUTTON)
+- ADMIN 角色自动获得所有客服权限（因为 ADMIN 拥有除 role: 外的所有权限）
+- AGENT 角色获得 customer_service:* 和 chat:* 权限
+
+**DatabaseResetService.java**:
+- 在 `initPermissions()` 方法中添加5个客服权限的 SQL INSERT 语句
+- 在 `assignPermissionsToRoles()` 方法中添加 AGENT 角色权限分配
+
+#### 44.2.3 SubTask 3.3: 修改权限验证
+
+**CustomerServiceController.java**:
+- 添加 `@PreAuthorize` import
+- 为客服侧接口添加权限注解：
+  - `grabRequest()` - @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+  - `getPendingRequests()` - @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+  - `getMyRequests()` - @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+  - `getHistoryRequests()` - @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+  - `completeRequest()` - @PreAuthorize("hasRole('AGENT') or hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+- 用户侧接口（request, records, message, history, leave, read, read-all）保持 authenticated 即可
+
+**SecurityConfig.java**:
+- 添加 `@EnableMethodSecurity` 注解，启用方法级安全注解支持
+- 添加 `EnableMethodSecurity` import
+
+### 44.3 权限设计说明
+
+| 接口 | 路径 | 权限要求 |
+|------|------|----------|
+| 请求人工客服 | POST /request | authenticated |
+| 客服抢单 | POST /grab/{recordId} | AGENT/ADMIN/SUPER_ADMIN |
+| 待处理请求列表 | GET /requests/pending | AGENT/ADMIN/SUPER_ADMIN |
+| 我的进行中会话 | GET /requests/my | AGENT/ADMIN/SUPER_ADMIN |
+| 我的历史会话 | GET /requests/history | AGENT/ADMIN/SUPER_ADMIN |
+| 用户转接记录 | GET /records | authenticated |
+| 发送消息 | POST /message | authenticated |
+| AI消息批量保存 | POST /ai-messages/batch | - |
+| 聊天记录 | GET /history/{recordId} | authenticated |
+| 用户聊天历史 | GET /history/user/{userId} | authenticated |
+| 结束会话 | POST /complete/{recordId} | AGENT/ADMIN/SUPER_ADMIN |
+| 用户离开会话 | POST /leave/{recordId} | authenticated |
+| 标记已读 | POST /read/{messageId} | authenticated |
+| 全部标记已读 | POST /read-all/{recordId} | authenticated |
+
+### 44.4 角色权限矩阵
+
+| 权限 | SUPER_ADMIN | ADMIN | AGENT | USER | GUEST |
+|------|-------------|-------|-------|------|-------|
+| customer_service:view | ✅ | ✅ | ✅ | ❌ | ❌ |
+| customer_service:chat | ✅ | ✅ | ✅ | ❌ | ❌ |
+| customer_service:grab | ✅ | ✅ | ✅ | ❌ | ❌ |
+| customer_service:transfer | ✅ | ✅ | ✅ | ❌ | ❌ |
+| customer_service:end_session | ✅ | ✅ | ✅ | ❌ | ❌ |
+| chat:* | ✅ | ✅ | ✅ | ✅ | 部分 |
+| knowledge:* | ✅ | ✅ | ❌ | ✅ | ❌ |
+| user:* | ✅ | ✅ | ❌ | ❌ | ❌ |
+| role:* | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+### 44.5 文件变更清单
+
+**后端修改**:
+- `DataInitializer.java` - 添加 AGENT 角色和客服权限
+- `DatabaseResetService.java` - 添加 AGENT 角色和客服权限
+- `CustomerServiceController.java` - 添加 @PreAuthorize 权限注解
+- `SecurityConfig.java` - 添加 @EnableMethodSecurity 注解
+
+### 44.6 验证结果
+- ✅ 后端编译成功
+- ✅ AGENT 角色正确添加到数据初始化
+- ✅ 5个客服权限正确添加
+- ✅ AGENT 角色关联 customer_service:* 和 chat:* 权限
+- ✅ ADMIN 角色自动获得客服权限
+- ✅ 客服侧接口添加 @PreAuthorize 注解
+- ✅ @EnableMethodSecurity 注解已启用
+
+## 四十五、管理端用户管理模块完善
+
+**完成日期**: 2026-04-21
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 45.1 需求背景
+完善管理端用户管理模块，将原有的 mock 数据替换为真实后端 API 调用，实现完整的用户 CRUD 功能。
+
+### 45.2 实现内容
+
+#### 45.2.1 SubTask 7.1: 后端实现用户CRUD接口
+
+**UserRepository.java**:
+- 将 `searchByKeyword` 方法返回类型从 `List<User>` 改为 `Page<User>`，添加 `Pageable` 参数
+- 新增 `searchByKeywordAndStatus` 方法，支持按关键词和状态分页查询
+- 新增 `findByStatus` 方法，支持按状态分页查询
+
+**UserService.java**:
+- 新增 `createUser(User user, Set<Long> roleIds)` 方法，创建用户时支持关联角色
+- 新增 `updateUser(Long id, User user, Set<Long> roleIds)` 方法，更新用户时支持更新角色，密码单独加密处理
+- 新增 `searchUsersPaged(String keyword, Integer status, int page, int size)` 方法，支持分页、关键词搜索、状态筛选
+- 修改 `searchUsers` 方法适配 Repository 签名变更
+
+**UserController.java**:
+- `GET /api/v1/users` - 改为支持分页参数(page/size)、搜索参数(keyword)、状态筛选(status)，使用 ApiResponse<PageResult<User>> 响应格式
+- `POST /api/v1/users` - 改为接收 Map 请求体，支持 username/email/phone/password/roleIds 参数
+- `PUT /api/v1/users/{id}` - 改为接收 Map 请求体，支持更新角色和可选密码修改
+- `DELETE /api/v1/users/{id}` - 使用 ApiResponse<Void> 响应格式
+- `PUT /api/v1/users/{id}/status` - 使用 ApiResponse<User> 响应格式
+- `GET /api/v1/users/{id}` - 使用 ApiResponse<User> 响应格式
+- 所有管理端接口添加 `@PreAuthorize("hasRole('ADMIN')")` 权限控制
+- 去除 try-catch 包装，由 GlobalExceptionHandler 统一处理异常
+
+#### 45.2.2 SubTask 7.2: 前端对接后端接口
+
+**userService.js**:
+- 新增 `getUsers(params)` - 获取用户列表（支持分页、搜索、状态筛选参数）
+- 新增 `createUser(data)` - 创建用户
+- 新增 `updateUser(id, data)` - 更新用户
+- 新增 `deleteUser(id)` - 删除用户
+- 新增 `updateStatus(id, status)` - 启用/禁用用户
+- 新增 `assignRoles(id, roleIds)` - 分配角色
+- 保留 `searchUsers(keyword)` 和 `getUserById(id)`
+
+**Users.vue**:
+- 替换 mock 数据为真实 API 调用
+- 添加搜索栏（关键词搜索 + 状态筛选）
+- 添加用户对话框（用户名/邮箱/手机号/密码/角色选择）
+- 添加编辑用户对话框（用户名/邮箱/手机号/可选密码修改/角色选择）
+- 添加用户详情对话框（基本信息 + 角色权限详情折叠面板）
+- 状态列改为 el-switch 组件，支持启用/禁用切换
+- 分页组件绑定 current-change 和 size-change 事件
+- 角色列显示 role.roleName，支持空角色提示
+- 时间格式化处理（兼容 LocalDateTime 数组格式和字符串格式）
+
+### 45.3 接口设计
+
+| 接口 | 方法 | 路径 | 参数 | 权限 |
+|------|------|------|------|------|
+| 用户列表 | GET | /api/v1/users | page, size, keyword, status | ADMIN |
+| 用户详情 | GET | /api/v1/users/{id} | - | ADMIN |
+| 创建用户 | POST | /api/v1/users | username, email, phone, password, roleIds | ADMIN |
+| 更新用户 | PUT | /api/v1/users/{id} | username, email, phone, password, roleIds | ADMIN |
+| 删除用户 | DELETE | /api/v1/users/{id} | - | ADMIN |
+| 启用/禁用 | PUT | /api/v1/users/{id}/status | status | ADMIN |
+| 分配角色 | POST | /api/v1/users/{id}/roles | roleIds | ADMIN |
+
+### 45.4 文件变更清单
+
+**后端修改**:
+- `UserRepository.java` - 添加分页查询方法
+- `UserService.java` - 添加 createUser、updateUser、searchUsersPaged 方法
+- `UserController.java` - 完善所有 CRUD 接口，添加权限控制和统一响应格式
+
+**前端修改**:
+- `userService.js` - 添加完整 CRUD API 方法
+- `Users.vue` - 重写为真实 API 对接，添加搜索/筛选/对话框/详情等功能
+
+### 45.5 验证结果
+- ✅ 后端编译成功
+- ✅ 所有接口添加 ADMIN 权限控制
+- ✅ 密码创建时使用 BCryptPasswordEncoder 加密
+- ✅ 分页使用 Spring Data 的 Pageable
+- ✅ 响应格式统一使用 ApiResponse/PageResult
+
+## 四十六、客服状态实体类和Repository创建
+
+**完成日期**: 2026-04-21
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 46.1 需求背景
+创建客服状态(AgentStatus)实体类和Repository，用于管理客服在线状态、并发处理能力等。
+
+### 46.2 实现内容
+
+**AgentStatus.java**:
+- agentId: 客服ID（唯一）
+- status: 状态（如 ONLINE/OFFLINE/BUSY）
+- maxConcurrent: 最大并发数
+- currentConcurrent: 当前并发数
+- lastActiveAt: 最后活跃时间
+- updatedAt: 更新时间
+- 使用 @PrePersist 和 @PreUpdate 自动维护时间戳
+
+**AgentStatusRepository.java**:
+- findByAgentId(Long agentId) - 根据客服ID查询
+- findByStatus(String status) - 根据状态查询
+- findByStatusAndCurrentConcurrentLessThan(String status, Integer maxConcurrent) - 查询未达到并发上限的客服
+
+### 46.3 文件变更清单
+
+**后端新增**:
+- `AgentStatus.java` - 客服状态实体类
+- `AgentStatusRepository.java` - 客服状态Repository
+
+### 46.4 验证结果
+- ✅ AgentStatus 实体类符合项目代码风格
+- ✅ AgentStatusRepository 继承 JpaRepository
+- ✅ 字段命名和注解与现有实体类一致
