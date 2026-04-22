@@ -178,7 +178,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
@@ -202,6 +202,7 @@ const props = defineProps({
 })
 
 const router = useRouter()
+const route = useRoute()
 const chatStore = useChatStore()
 const authStore = useAuthStore()
 
@@ -607,13 +608,25 @@ onMounted(async () => {
     }
   }
 
+  const querySessionKey = route.query.sessionKey
+  if (querySessionKey) {
+    const conversation = chatStore.conversations.find(c => c.sessionKey === querySessionKey)
+    if (conversation) {
+      chatStore.selectConversation(querySessionKey)
+      if (authStore.isAuthenticated) {
+        await chatStore.loadMessagesFromCloud(querySessionKey)
+      }
+      scrollToBottom()
+      return
+    }
+  }
+
   if (chatStore.conversations.length > 0) {
     const lastSession = chatStore.conversations[0]
     chatStore.selectConversation(lastSession.sessionKey)
     await chatStore.loadMessagesFromCloud(lastSession.sessionKey)
   } else {
     chatStore.createConversation('新对话', null)
-    chatStore.addMessage('assistant', props.welcomeMessage)
   }
 })
 </script>

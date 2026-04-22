@@ -164,6 +164,7 @@ export const useChatStore = defineStore('chat', () => {
 
     conversations.value.unshift(conversation)
     currentSessionId.value = sessionKey
+    currentMessages.value = conversation.messages
     saveToLocalStorage()
 
     if (isLoggedIn.value) {
