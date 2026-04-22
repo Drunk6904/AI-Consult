@@ -22,7 +22,7 @@ public class OrderController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getAllOrders(
             @RequestParam(value = "userId", required = false) Long userId) {
         log.info("[OrderController] getAllOrders called with userId={}", userId);
@@ -44,7 +44,7 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getOrderById(@PathVariable Long id) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -81,7 +81,7 @@ public class OrderController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> createOrder(@RequestBody Order order) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -97,7 +97,7 @@ public class OrderController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> updateOrder(@PathVariable Long id, @RequestBody Order order) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -113,7 +113,7 @@ public class OrderController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> deleteOrder(@PathVariable Long id) {
         Map<String, Object> response = new HashMap<>();
         try {

@@ -20,7 +20,7 @@ public class ServiceRecordController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getAllServiceRecords(
             @RequestParam(value = "userId", required = false) Long userId) {
         Map<String, Object> response = new HashMap<>();
@@ -54,7 +54,7 @@ public class ServiceRecordController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> createServiceRecord(@RequestBody ServiceRecord record) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -70,7 +70,7 @@ public class ServiceRecordController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> updateServiceRecord(@PathVariable Long id, @RequestBody ServiceRecord record) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -86,7 +86,7 @@ public class ServiceRecordController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> deleteServiceRecord(@PathVariable Long id) {
         Map<String, Object> response = new HashMap<>();
         try {

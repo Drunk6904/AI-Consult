@@ -24,7 +24,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/overview")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getOverview() {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -40,7 +40,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/top-questions")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getTopQuestions(
             @RequestParam(value = "limit", defaultValue = "10") int limit) {
         Map<String, Object> response = new HashMap<>();
@@ -57,7 +57,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/low-confidence")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getLowConfidenceQuestions(
             @RequestParam(value = "threshold", defaultValue = "0.7") double threshold) {
         Map<String, Object> response = new HashMap<>();
@@ -74,7 +74,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/hourly-distribution")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getHourlyDistribution() {
         Map<String, Object> response = new HashMap<>();
         try {

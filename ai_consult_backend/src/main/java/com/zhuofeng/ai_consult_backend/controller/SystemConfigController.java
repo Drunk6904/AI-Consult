@@ -21,7 +21,7 @@ public class SystemConfigController {
     }
     
     @GetMapping("/config")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') or hasAuthority('system:config')")
     public ResponseEntity<Map<String, Object>> getConfigs() {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -40,7 +40,7 @@ public class SystemConfigController {
     }
     
     @PutMapping("/config")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') or hasAuthority('system:config')")
     public ResponseEntity<Map<String, Object>> updateConfigs(@RequestBody Map<String, String> configs) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -58,7 +58,7 @@ public class SystemConfigController {
     }
     
     @PostMapping("/config/test-dify")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') or hasAuthority('system:config')")
     public ResponseEntity<Map<String, Object>> testDifyConnection(@RequestBody Map<String, String> requestBody) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -98,7 +98,7 @@ public class SystemConfigController {
     }
 
     @GetMapping("/config/defaults")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') or hasAuthority('system:config')")
     public ResponseEntity<Map<String, Object>> getDefaultConfigs() {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -117,7 +117,7 @@ public class SystemConfigController {
     }
 
     @PostMapping("/config/reset")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('system:config')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') or hasAuthority('system:config')")
     public ResponseEntity<Map<String, Object>> resetToDefaults() {
         Map<String, Object> response = new HashMap<>();
         try {

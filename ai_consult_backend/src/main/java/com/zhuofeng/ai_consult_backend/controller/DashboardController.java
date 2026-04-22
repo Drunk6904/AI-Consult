@@ -22,7 +22,7 @@ public class DashboardController {
     }
 
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getStats() {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -38,7 +38,7 @@ public class DashboardController {
     }
 
     @GetMapping("/recent-activities")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Map<String, Object>> getRecentActivities(
             @RequestParam(value = "limit", defaultValue = "10") int limit) {
         Map<String, Object> response = new HashMap<>();

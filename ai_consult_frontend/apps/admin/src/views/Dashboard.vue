@@ -80,7 +80,7 @@
               <el-icon :size="28"><Service /></el-icon>
             </div>
             <div class="stat-info">
-              <div class="stat-value">{{ overview.humanTransferRate }}%</div>
+              <div class="stat-value">{{ formatRate(overview.humanTransferRate) }}%</div>
               <div class="stat-label">转人工率</div>
             </div>
           </div>
@@ -223,6 +223,11 @@ const distributionEmptyText = computed(() => loading.value ? '加载中...' : '�
 
 const formatHour = (hour) => {
   return `${hour.toString().padStart(2, '0')}:00 - ${(hour + 1).toString().padStart(2, '0')}:00`
+}
+
+const formatRate = (rate) => {
+  if (rate === null || rate === undefined) return '0.0'
+  return Number(rate).toFixed(1)
 }
 
 const getConfidenceColor = (confidence) => {
