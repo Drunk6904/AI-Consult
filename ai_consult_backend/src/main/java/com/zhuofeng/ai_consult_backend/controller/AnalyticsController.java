@@ -1,9 +1,6 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
-import com.zhuofeng.ai_consult_backend.dto.AnalyticsOverviewDTO;
-import com.zhuofeng.ai_consult_backend.dto.HourlyDistributionDTO;
-import com.zhuofeng.ai_consult_backend.dto.LowConfidenceQuestionDTO;
-import com.zhuofeng.ai_consult_backend.dto.TopQuestionDTO;
+import com.zhuofeng.ai_consult_backend.dto.*;
 import com.zhuofeng.ai_consult_backend.service.AnalyticsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,6 +43,72 @@ public class AnalyticsController {
         Map<String, Object> response = new HashMap<>();
         try {
             List<TopQuestionDTO> data = analyticsService.getTopQuestions(limit);
+            response.put("success", true);
+            response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/categorized-questions")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getCategorizedQuestions(
+            @RequestParam(value = "limit", defaultValue = "10") int limit) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            List<CategorizedQuestionsDTO> data = analyticsService.getCategorizedQuestions(limit);
+            response.put("success", true);
+            response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/grouped-questions")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getGroupedQuestions(
+            @RequestParam(value = "limit", defaultValue = "10") int limit) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            List<TopQuestionDTO> data = analyticsService.getSimilarQuestionsGrouped(limit);
+            response.put("success", true);
+            response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/response-time")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getResponseTimeStats() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            ResponseTimeDTO data = analyticsService.getResponseTimeStats();
+            response.put("success", true);
+            response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/session-length")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getSessionLengthStats() {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            SessionLengthDTO data = analyticsService.getSessionLengthStats();
             response.put("success", true);
             response.put("data", data);
             return ResponseEntity.ok(response);

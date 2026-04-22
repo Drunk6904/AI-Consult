@@ -38,32 +38,67 @@
       <div class="card top-questions-card">
         <div class="card-header">
           <div class="card-title-group">
-            <h3 class="card-title">TOP10 热门问题</h3>
-            <span class="card-subtitle">用户咨询频率最高的问题</span>
+            <h3 class="card-title">问题分类统计</h3>
+            <span class="card-subtitle">按类别聚合的用户咨询</span>
           </div>
           <div class="card-actions">
-            <el-tag type="primary" effect="light" size="small">
-              {{ topQuestions.length }} 条
-            </el-tag>
+            <el-radio-group v-model="questionViewMode" size="small">
+              <el-radio-button label="category">分类</el-radio-button>
+              <el-radio-button label="raw">原始</el-radio-button>
+            </el-radio-group>
           </div>
         </div>
         <div class="card-body">
-          <div v-if="topQuestions.length === 0" class="empty-state">
-            <el-icon :size="48"><Document /></el-icon>
-            <p>暂无数据</p>
+          <div v-if="questionViewMode === 'category'">
+            <div v-if="categorizedQuestions.length === 0" class="empty-state">
+              <el-icon :size="48"><Document /></el-icon>
+              <p>暂无数据</p>
+            </div>
+            <div v-else class="category-list">
+              <div 
+                v-for="(item, index) in categorizedQuestions" 
+                :key="index" 
+                class="category-item"
+              >
+                <div class="category-header">
+                  <div class="category-name">{{ item.category }}</div>
+                  <div class="category-stats">
+                    <span class="category-count">{{ item.count }}次</span>
+                    <span class="category-percent">{{ item.percentage }}%</span>
+                  </div>
+                </div>
+                <el-progress 
+                  :percentage="item.percentage" 
+                  :color="getCategoryColor(index)"
+                  :stroke-width="8"
+                  :show-text="false"
+                />
+                <div class="category-samples">
+                  <span v-for="(sample, i) in item.sampleQuestions" :key="i" class="sample-tag">
+                    {{ truncateText(sample, 20) }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div v-else class="question-list">
-            <div 
-              v-for="(item, index) in topQuestions" 
-              :key="index" 
-              class="question-item"
-            >
-              <div class="question-rank" :class="{ top: index < 3 }">{{ index + 1 }}</div>
-              <div class="question-content">{{ item.question }}</div>
-              <div class="question-count">
-                <el-tag :type="index < 3 ? 'danger' : 'info'" size="small">
-                  {{ item.count }}次
-                </el-tag>
+          <div v-else>
+            <div v-if="topQuestions.length === 0" class="empty-state">
+              <el-icon :size="48"><Document /></el-icon>
+              <p>暂无数据</p>
+            </div>
+            <div v-else class="question-list">
+              <div 
+                v-for="(item, index) in topQuestions" 
+                :key="index" 
+                class="question-item"
+              >
+                <div class="question-rank" :class="{ top: index < 3 }">{{ index + 1 }}</div>
+                <div class="question-content">{{ item.question }}</div>
+                <div class="question-count">
+                  <el-tag :type="index < 3 ? 'danger' : 'info'" size="small">
+                    {{ item.count }}次
+                  </el-tag>
+                </div>
               </div>
             </div>
           </div>
@@ -190,6 +225,22 @@ const overview = reactive({
 const topQuestions = ref([])
 const lowConfidenceQuestions = ref([])
 const hourlyDistribution = ref([])
+const categorizedQuestions = ref([])
+const questionViewMode = ref('category')
+
+const categoryColors = [
+  '#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', 
+  '#f59e0b', '#10b981', '#0ea5e9', '#06b6d4'
+]
+
+const getCategoryColor = (index) => {
+  return categoryColors[index % categoryColors.length]
+}
+
+const truncateText = (text, maxLength) => {
+  if (!text) return ''
+  return text.length > maxLength ? text.substring(0, maxLength) + '...' : text
+}
 
 const statCards = computed(() => [
   {
@@ -295,6 +346,17 @@ const loadTopQuestions = async () => {
   }
 }
 
+const loadCategorizedQuestions = async () => {
+  try {
+    const response = await analyticsApi.getCategorizedQuestions(10)
+    if (response.success && response.data) {
+      categorizedQuestions.value = response.data
+    }
+  } catch (err) {
+    console.error('加载分类问题失败:', err)
+  }
+}
+
 const loadLowConfidenceQuestions = async () => {
   try {
     const response = await analyticsApi.getLowConfidenceQuestions(0.7)
@@ -326,6 +388,7 @@ const loadAllData = async () => {
       loadStats(),
       loadOverview(),
       loadTopQuestions(),
+      loadCategorizedQuestions(),
       loadLowConfidenceQuestions(),
       loadHourlyDistribution()
     ])
@@ -594,6 +657,70 @@ onMounted(() => {
 
 .question-count {
   flex-shrink: 0;
+}
+
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.category-item {
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+}
+
+.category-item:hover {
+  background: #f1f5f9;
+}
+
+.category-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.category-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.category-stats {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.category-count {
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.category-percent {
+  font-size: 14px;
+  font-weight: 600;
+  color: #6366f1;
+}
+
+.category-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sample-tag {
+  font-size: 12px;
+  color: #64748b;
+  background: white;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
 }
 
 .confidence-list {

@@ -45,6 +45,30 @@ export const analyticsApi = {
     return response.data
   },
 
+  async getCategorizedQuestions(limit = 10) {
+    const response = await apiClient.get('/categorized-questions', {
+      params: { limit }
+    })
+    return response.data
+  },
+
+  async getGroupedQuestions(limit = 10) {
+    const response = await apiClient.get('/grouped-questions', {
+      params: { limit }
+    })
+    return response.data
+  },
+
+  async getResponseTimeStats() {
+    const response = await apiClient.get('/response-time')
+    return response.data
+  },
+
+  async getSessionLengthStats() {
+    const response = await apiClient.get('/session-length')
+    return response.data
+  },
+
   async getLowConfidenceQuestions(threshold = 0.7) {
     const response = await apiClient.get('/low-confidence', {
       params: { threshold }

@@ -4708,3 +4708,91 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 响应式设计正常
 
 ---
+
+## 五十一、数据洞察功能优化 - 问题分类与聚类
+
+**完成日期**: 2026-04-22
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 51.1 需求背景
+热门问题功能存在表述不同但意图相同的问题，需要优化问题统计方式，将相似问题归类。同时增加更多数据洞察功能。
+
+### 51.2 解决方案
+
+#### 51.2.1 问题分类聚类方案
+
+**关键词提取服务 `KeywordExtractorService`**：
+- 定义关键词与分类的映射关系（如"价格"、"多少钱" → "价格咨询"）
+- 提取问题关键词并归类到预定义分类
+- 计算问题相似度（Jaccard相似系数）
+- 过滤停用词
+
+**分类体系**：
+- 价格咨询（价格、多少钱、收费、费用等）
+- 退款问题（退款、退货、退钱等）
+- 物流配送（发货、物流、快递等）
+- 订单问题（订单、下单、购买等）
+- 支付问题（支付、付款、银行卡等）
+- 账号问题（账号、登录、注册等）
+- 功能咨询（功能、使用、操作等）
+- 客服咨询（客服、人工等）
+
+#### 51.2.2 新增数据洞察功能
+
+**响应时间分析**：
+- 平均响应时间
+- 最小/最大响应时间
+- 总响应次数
+
+**会话长度分析**：
+- 平均每会话消息数
+- 最小/最大消息数
+- 总会话数
+- 平均会话时长
+
+**问题分类统计**：
+- 按分类聚合问题数量
+- 显示分类占比
+- 展示示例问题
+
+**相似问题聚类**：
+- 计算问题相似度
+- 将相似表述问题归类
+- 合并统计次数
+
+### 51.3 文件变更清单
+
+**后端新增**:
+- `model/QuestionCategory.java` - 问题分类实体
+- `repository/QuestionCategoryRepository.java` - 分类Repository
+- `service/KeywordExtractorService.java` - 关键词提取服务
+- `dto/CategorizedQuestionsDTO.java` - 分类问题DTO
+- `dto/ResponseTimeDTO.java` - 响应时间DTO
+- `dto/SessionLengthDTO.java` - 会话长度DTO
+
+**后端修改**:
+- `service/AnalyticsService.java` - 添加新的分析方法
+- `controller/AnalyticsController.java` - 添加新的API端点
+
+**前端修改**:
+- `services/analytics.js` - 添加新的API调用方法
+- `views/Dashboard.vue` - 更新问题分类展示
+
+### 51.4 新增API端点
+
+| 端点 | 说明 |
+|------|------|
+| GET /api/v1/analytics/categorized-questions | 获取分类问题统计 |
+| GET /api/v1/analytics/grouped-questions | 获取聚类问题统计 |
+| GET /api/v1/analytics/response-time | 获取响应时间分析 |
+| GET /api/v1/analytics/session-length | 获取会话长度分析 |
+
+### 51.5 验证结果
+- ✅ 问题分类统计正常显示
+- ✅ 分类/原始视图切换正常
+- ✅ 响应时间分析API正常
+- ✅ 会话长度分析API正常
+- ✅ 前端Dashboard展示正常
+
+---
