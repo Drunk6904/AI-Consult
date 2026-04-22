@@ -884,7 +884,8 @@ onUnmounted(() => {
 .customer-service-panel {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh - 64px - 48px);
+  margin: -24px;
   background: #f1f5f9;
   overflow: hidden;
 }

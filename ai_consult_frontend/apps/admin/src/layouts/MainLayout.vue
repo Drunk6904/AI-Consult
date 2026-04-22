@@ -178,11 +178,6 @@
           <router-view />
         </transition>
       </el-main>
-      
-      <div class="main-footer">
-        <span>AI 智能客服系统 © 2024</span>
-        <span class="footer-version">v1.0.0</span>
-      </div>
     </el-container>
     
     <div 
@@ -672,24 +667,6 @@ onUnmounted(() => {
   padding: 24px;
   overflow-y: auto;
   background: #f8fafc;
-}
-
-.main-footer {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #94a3b8;
-  background: white;
-  border-top: 1px solid #e2e8f0;
-}
-
-.footer-version {
-  background: #f1f5f9;
-  padding: 2px 8px;
-  border-radius: 4px;
 }
 
 .mobile-overlay {
