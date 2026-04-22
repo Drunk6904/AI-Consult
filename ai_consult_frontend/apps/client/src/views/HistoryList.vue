@@ -133,13 +133,14 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { chatApi } from '@/services/chatApi'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
+import { chatApi } from '@/services/chatApi'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const chatStore = useChatStore()
 
-const sessions = ref([])
 const loading = ref(false)
 const searchKeyword = ref('')
 const timeFilter = ref('all')
@@ -152,6 +153,14 @@ const timeFilters = [
   { value: 'month', label: '本月' },
   { value: 'all', label: '全部' }
 ]
+
+const sessions = computed(() => {
+  return chatStore.conversations.map(conv => ({
+    ...conv,
+    sessionKey: conv.sessionKey || conv.id,
+    messageCount: conv.messageCount || conv.messages?.length || 0
+  }))
+})
 
 const filteredSessions = computed(() => {
   let result = [...sessions.value]
@@ -211,10 +220,7 @@ const fetchSessions = async () => {
 
   loading.value = true
   try {
-    const response = await chatApi.getSessions()
-    if (response && response.success) {
-      sessions.value = response.data || []
-    }
+    await chatStore.syncFromCloud()
   } catch (error) {
     console.error('获取历史记录失败:', error)
     ElMessage.error('获取历史记录失败')
@@ -242,18 +248,8 @@ const handleDelete = async (session) => {
       type: 'warning'
     })
 
-    if (session.id) {
-      await chatApi.deleteSession(session.id)
-    } else if (session.sessionKey) {
-      await chatApi.deleteSessionByKey(session.sessionKey)
-    }
-
-    const index = sessions.value.findIndex(s => 
-      s.id === session.id || s.sessionKey === session.sessionKey
-    )
-    if (index >= 0) {
-      sessions.value.splice(index, 1)
-    }
+    const sessionKey = session.sessionKey || session.id
+    await chatStore.deleteConversation(sessionKey)
 
     ElMessage.success('删除成功')
   } catch (error) {

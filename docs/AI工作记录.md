@@ -4796,3 +4796,57 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 前端Dashboard展示正常
 
 ---
+
+## 五十二、用户端功能修复
+
+**完成日期**: 2026-04-22
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 52.1 问题列表
+
+1. **历史记录页面不同步**：HistoryList页面与Chat页面的历史记录不同步
+2. **用户统计数据不显示**：UserCenter页面的转人工次数、使用时长没有实现
+3. **客服记录API缺失**：`customerServiceApi.getMyServiceRecords is not a function`
+
+### 52.2 修复内容
+
+#### 52.2.1 历史记录页面同步
+
+**问题**：HistoryList页面独立调用API获取数据，与Chat页面使用的chat store不同步
+
+**修复**：
+- 修改HistoryList页面使用chat store获取历史记录
+- 使用`chatStore.conversations`作为数据源
+- 使用`chatStore.syncFromCloud()`同步云端数据
+- 使用`chatStore.deleteConversation()`删除会话
+
+#### 52.2.2 用户统计数据修复
+
+**问题**：userStats服务没有添加Authorization header，导致API调用失败
+
+**修复**：
+- 为userStats服务添加axios拦截器
+- 自动在请求头添加Bearer token
+
+#### 52.2.3 客服记录API修复
+
+**问题**：`customerServiceApi.getMyServiceRecords`方法未定义
+
+**修复**：
+- 在customerService服务中添加`getMyServiceRecords`方法
+- 调用正确的后端端点`/records`
+
+### 52.3 文件变更清单
+
+**前端修改**:
+- `apps/client/src/views/HistoryList.vue` - 使用chat store同步数据
+- `apps/client/src/services/userStats.js` - 添加token认证
+- `apps/client/src/services/customerService.js` - 添加getMyServiceRecords方法
+
+### 52.4 验证结果
+- ✅ 历史记录页面与chat页面数据同步
+- ✅ 用户统计数据正确显示
+- ✅ 客服记录页面正常加载
+
+---

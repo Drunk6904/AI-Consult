@@ -127,5 +127,10 @@ export const customerServiceApi = {
   async rejoinSession(recordId) {
     const response = await apiClient.post(`/rejoin/${recordId}`)
     return response.data
+  },
+
+  async getMyServiceRecords() {
+    const response = await apiClient.get('/records')
+    return response.data
   }
 }
