@@ -4626,3 +4626,85 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 所有页面风格统一
 
 ---
+
+## 五十、用户中心功能完善与页面优化
+
+**完成日期**: 2026-04-22
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 50.1 需求背景
+完善用户中心页面的统计数据功能，并优化历史对话、我的订单、客服记录等页面的UI设计，使其与整体深色主题风格统一。
+
+### 50.2 实现内容
+
+#### 50.2.1 后端用户统计API
+
+**新增接口 `/api/v1/users/stats`**:
+- 返回用户统计数据：对话次数、使用时长、转人工次数
+- 从ChatSessionRepository获取会话数量
+- 从TransferRecordRepository获取转人工次数
+
+**Repository修改**:
+- `ChatSessionRepository`: 添加 `countByUserId()` 方法
+- `TransferRecordRepository`: 添加 `countByUserId()` 方法
+
+**Controller修改**:
+- `UserController`: 添加 `getUserStats()` 接口
+
+#### 50.2.2 前端用户统计服务
+
+**新增 `services/userStats.js`**:
+- 封装用户统计API调用
+
+**UserCenter.vue修改**:
+- 修复路由跳转路径
+- 添加从后端获取统计数据的逻辑
+
+#### 50.2.3 历史对话页面优化
+
+**HistoryList.vue**:
+- 统一深色主题风格
+- 添加搜索和时间筛选功能
+- 优化会话卡片设计
+- 添加分页功能
+
+#### 50.2.4 我的订单页面优化
+
+**MyOrders.vue**:
+- 统一深色主题风格
+- 优化订单卡片设计
+- 添加订单状态标签
+- 响应式设计
+
+#### 50.2.5 客服记录页面优化
+
+**MyServiceRecords.vue**:
+- 统一深色主题风格
+- 优化记录卡片设计
+- 添加服务详情查看按钮
+- 显示客服人员、服务时长等信息
+
+### 50.3 文件变更清单
+
+**后端修改**:
+- `repository/ChatSessionRepository.java` - 添加countByUserId方法
+- `repository/TransferRecordRepository.java` - 添加countByUserId方法
+- `controller/UserController.java` - 添加用户统计接口
+
+**前端修改**:
+- `services/userStats.js` - 新增用户统计服务
+- `views/UserCenter.vue` - 修复路由跳转，添加统计数据获取
+- `views/HistoryList.vue` - 统一深色主题风格
+- `views/MyOrders.vue` - 统一深色主题风格
+- `views/MyServiceRecords.vue` - 统一深色主题风格
+
+### 50.4 验证结果
+- ✅ 用户统计数据正确显示
+- ✅ 历史对话页面功能正常
+- ✅ 我的订单页面功能正常
+- ✅ 客服记录页面功能正常
+- ✅ 所有页面风格统一
+- ✅ 响应式设计正常
+
+---

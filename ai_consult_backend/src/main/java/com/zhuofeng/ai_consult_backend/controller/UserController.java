@@ -1,6 +1,8 @@
 package com.zhuofeng.ai_consult_backend.controller;
 
 import com.zhuofeng.ai_consult_backend.model.User;
+import com.zhuofeng.ai_consult_backend.repository.ChatSessionRepository;
+import com.zhuofeng.ai_consult_backend.repository.TransferRecordRepository;
 import com.zhuofeng.ai_consult_backend.service.JwtService;
 import com.zhuofeng.ai_consult_backend.service.UserService;
 import com.zhuofeng.ai_consult_backend.vo.ApiResponse;
@@ -23,10 +25,16 @@ import java.util.stream.Collectors;
 public class UserController {
     private final UserService userService;
     private final JwtService jwtService;
+    private final ChatSessionRepository chatSessionRepository;
+    private final TransferRecordRepository transferRecordRepository;
 
-    public UserController(UserService userService, JwtService jwtService) {
+    public UserController(UserService userService, JwtService jwtService,
+            ChatSessionRepository chatSessionRepository,
+            TransferRecordRepository transferRecordRepository) {
         this.userService = userService;
         this.jwtService = jwtService;
+        this.chatSessionRepository = chatSessionRepository;
+        this.transferRecordRepository = transferRecordRepository;
     }
 
     @GetMapping
@@ -182,5 +190,42 @@ public class UserController {
                 })
                 .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.success(userList));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getUserStats() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() ||
+                "anonymousUser".equals(authentication.getPrincipal())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.unauthorized("未登录"));
+        }
+
+        String username;
+        Object principal = authentication.getPrincipal();
+
+        if (principal instanceof User) {
+            User user = (User) principal;
+            username = user.getUsername();
+        } else if (principal instanceof org.springframework.security.core.userdetails.User) {
+            username = ((org.springframework.security.core.userdetails.User) principal).getUsername();
+        } else {
+            username = principal.toString();
+        }
+
+        User user = userService.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("用户不存在"));
+
+        long conversations = chatSessionRepository.countByUserId(user.getId());
+        long transfers = transferRecordRepository.countByUserId(user.getId());
+
+        long hours = Math.max(1, conversations / 3);
+
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("conversations", conversations);
+        stats.put("hours", hours);
+        stats.put("transfers", transfers);
+
+        return ResponseEntity.ok(ApiResponse.success(stats));
     }
 }

@@ -104,7 +104,7 @@
             </svg>
           </div>
           
-          <div class="menu-item" @click="$router.push('/orders')">
+          <div class="menu-item" @click="$router.push('/my-orders')">
             <div class="menu-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -123,7 +123,7 @@
             </svg>
           </div>
           
-          <div class="menu-item" @click="$router.push('/service-records')">
+          <div class="menu-item" @click="$router.push('/my-service-records')">
             <div class="menu-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -195,6 +195,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
+import { userStatsApi } from '@/services/userStats'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -215,6 +216,17 @@ const stats = ref({
 
 const loadStats = async () => {
   stats.value.conversations = chatStore.conversations.length || 0
+  
+  if (authStore.isAuthenticated) {
+    try {
+      const response = await userStatsApi.getStats()
+      if (response && response.success) {
+        stats.value = response.data
+      }
+    } catch (error) {
+      console.error('获取统计数据失败:', error)
+    }
+  }
 }
 
 const handleLogout = async () => {
