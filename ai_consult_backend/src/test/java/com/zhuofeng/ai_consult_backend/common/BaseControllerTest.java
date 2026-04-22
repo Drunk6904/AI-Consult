@@ -83,9 +83,12 @@ public abstract class BaseControllerTest extends BaseTest {
     }
 
     protected String generateAdminToken() throws Exception {
-        Role adminRole = TestDataFactory.createAdminRole();
-        adminRole.setRoleCode("ADMIN");
-        adminRole = roleRepository.save(adminRole);
+        Role adminRole = roleRepository.findByRoleCode("ADMIN")
+                .orElseGet(() -> {
+                    Role role = TestDataFactory.createAdminRole();
+                    role.setRoleCode("ADMIN");
+                    return roleRepository.save(role);
+                });
 
         User adminUser = TestDataFactory.createAdminUser();
         adminUser.setPassword(TestUtils.getPasswordEncoder().encode("password123"));
