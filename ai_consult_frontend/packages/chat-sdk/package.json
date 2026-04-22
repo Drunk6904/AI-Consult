@@ -1,0 +1,30 @@
+{
+  "name": "@ai-consult/chat-sdk",
+  "version": "1.0.0",
+  "description": "AI智能客服聊天组件SDK - 可嵌入任何网站的独立聊天组件",
+  "main": "dist/chat-sdk.min.js",
+  "module": "dist/chat-sdk.esm.js",
+  "style": "dist/chat-sdk.css",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/dev.js"
+  },
+  "keywords": [
+    "chat",
+    "chatbot",
+    "ai",
+    "customer-service",
+    "sdk",
+    "widget"
+  ],
+  "author": "AI Consult",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ai-consult/chat-sdk"
+  }
+}
