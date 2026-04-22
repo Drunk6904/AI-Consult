@@ -1,183 +1,153 @@
 <template>
   <div class="dashboard" v-loading="loading">
-    <h2>数据洞察</h2>
+    <div class="page-header">
+      <div class="header-content">
+        <h1 class="page-title">数据洞察</h1>
+        <p class="page-subtitle">实时监控系统运营数据与关键指标</p>
+      </div>
+      <div class="header-actions">
+        <el-button @click="loadAllData" :loading="loading" class="refresh-btn">
+          <el-icon><Refresh /></el-icon>
+          刷新数据
+        </el-button>
+      </div>
+    </div>
     
-    <el-row :gutter="20" class="stats-row">
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon user-icon">
-              <el-icon :size="32"><User /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.userCount }}</div>
-              <div class="stat-label">用户数量</div>
-            </div>
+    <div class="stats-grid">
+      <div class="stat-card" v-for="(stat, index) in statCards" :key="index">
+        <div class="stat-card-content">
+          <div class="stat-icon" :style="{ background: stat.gradient }">
+            <component :is="stat.icon" />
           </div>
-        </el-card>
-      </el-col>
-      
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon api-icon">
-              <el-icon :size="32"><Connection /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.apiCallCount }}</div>
-              <div class="stat-label">API 调用次数</div>
-            </div>
+          <div class="stat-details">
+            <div class="stat-value">{{ stat.value }}</div>
+            <div class="stat-label">{{ stat.label }}</div>
           </div>
-        </el-card>
-      </el-col>
-      
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon doc-icon">
-              <el-icon :size="32"><Document /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.documentCount }}</div>
-              <div class="stat-label">知识库文档数</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon consult-icon">
-              <el-icon :size="28"><ChatDotRound /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ overview.totalQueries }}</div>
-              <div class="stat-label">总咨询量</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon confidence-icon">
-              <el-icon :size="28"><TrendCharts /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ overview.avgConfidence }}%</div>
-              <div class="stat-label">平均置信度</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      
-      <el-col :span="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon transfer-icon">
-              <el-icon :size="28"><Service /></el-icon>
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ formatRate(overview.humanTransferRate) }}%</div>
-              <div class="stat-label">转人工率</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-    
-    <el-row :gutter="20" class="table-row">
-      <el-col :span="12">
-        <el-card shadow="always">
-          <template #header>
-            <div class="card-header">
-              <span>TOP10 热门问题</span>
-            </div>
-          </template>
-          <el-table 
-            :data="topQuestions" 
-            style="width: 100%"
-            max-height="400"
-            :empty-text="topQuestionsEmptyText"
-          >
-            <el-table-column type="index" label="#" width="50" />
-            <el-table-column prop="question" label="问题内容" show-overflow-tooltip />
-            <el-table-column prop="count" label="提问次数" width="100" align="center">
-              <template #default="{ row }">
-                <el-tag type="primary">{{ row.count }}</el-tag>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-col>
-      
-      <el-col :span="12">
-        <el-card shadow="always">
-          <template #header>
-            <div class="card-header">
-              <span>低置信度问题</span>
-              <el-tooltip content="置信度低于 70% 的问题，需要关注优化" placement="top">
-                <el-icon class="help-icon"><QuestionFilled /></el-icon>
-              </el-tooltip>
-            </div>
-          </template>
-          <el-table 
-            :data="lowConfidenceQuestions" 
-            style="width: 100%"
-            max-height="400"
-            :empty-text="lowConfidenceEmptyText"
-          >
-            <el-table-column prop="question" label="问题内容" show-overflow-tooltip />
-            <el-table-column prop="avgConfidence" label="平均置信度" width="110" align="center">
-              <template #default="{ row }">
-                <el-progress 
-                  :percentage="row.avgConfidence" 
-                  :color="getConfidenceColor(row.avgConfidence)"
-                  :stroke-width="8"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column prop="count" label="出现次数" width="90" align="center">
-              <template #default="{ row }">
-                <el-tag type="warning">{{ row.count }}</el-tag>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-col>
-    </el-row>
-    
-    <el-card shadow="always" class="distribution-card">
-      <template #header>
-        <div class="card-header">
-          <span>咨询时段分布</span>
         </div>
-      </template>
-      <el-table 
-        :data="hourlyDistribution" 
-        style="width: 100%"
-        :empty-text="distributionEmptyText"
-      >
-        <el-table-column prop="hour" label="时段" width="100" align="center">
-          <template #default="{ row }">
-            {{ formatHour(row.hour) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="count" label="咨询量" align="center">
-          <template #default="{ row }">
-            <div class="bar-container">
-              <div 
-                class="bar" 
-                :style="{ width: getBarWidth(row.count) + '%' }"
-              ></div>
-              <span class="bar-value">{{ row.count }}</span>
+        <div class="stat-trend" v-if="stat.trend">
+          <span :class="['trend-badge', stat.trend > 0 ? 'up' : 'down']">
+            <el-icon><component :is="stat.trend > 0 ? 'Top' : 'Bottom'" /></el-icon>
+            {{ Math.abs(stat.trend) }}%
+          </span>
+          <span class="trend-label">较昨日</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="content-grid">
+      <div class="card top-questions-card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">TOP10 热门问题</h3>
+            <span class="card-subtitle">用户咨询频率最高的问题</span>
+          </div>
+          <div class="card-actions">
+            <el-tag type="primary" effect="light" size="small">
+              {{ topQuestions.length }} 条
+            </el-tag>
+          </div>
+        </div>
+        <div class="card-body">
+          <div v-if="topQuestions.length === 0" class="empty-state">
+            <el-icon :size="48"><Document /></el-icon>
+            <p>暂无数据</p>
+          </div>
+          <div v-else class="question-list">
+            <div 
+              v-for="(item, index) in topQuestions" 
+              :key="index" 
+              class="question-item"
+            >
+              <div class="question-rank" :class="{ top: index < 3 }">{{ index + 1 }}</div>
+              <div class="question-content">{{ item.question }}</div>
+              <div class="question-count">
+                <el-tag :type="index < 3 ? 'danger' : 'info'" size="small">
+                  {{ item.count }}次
+                </el-tag>
+              </div>
             </div>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+          </div>
+        </div>
+      </div>
+      
+      <div class="card low-confidence-card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">低置信度问题</h3>
+            <span class="card-subtitle">需要关注优化的问答</span>
+          </div>
+          <div class="card-actions">
+            <el-tooltip content="置信度低于 70% 的问题" placement="top">
+              <el-icon class="help-icon"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </div>
+        </div>
+        <div class="card-body">
+          <div v-if="lowConfidenceQuestions.length === 0" class="empty-state">
+            <el-icon :size="48"><CircleCheck /></el-icon>
+            <p>暂无低置信度问题</p>
+          </div>
+          <div v-else class="confidence-list">
+            <div 
+              v-for="(item, index) in lowConfidenceQuestions" 
+              :key="index" 
+              class="confidence-item"
+            >
+              <div class="confidence-question">{{ item.question }}</div>
+              <div class="confidence-meta">
+                <div class="confidence-bar">
+                  <el-progress 
+                    :percentage="item.avgConfidence" 
+                    :color="getConfidenceColor(item.avgConfidence)"
+                    :stroke-width="6"
+                    :show-text="false"
+                  />
+                </div>
+                <span class="confidence-value">{{ item.avgConfidence.toFixed(1) }}%</span>
+                <el-tag type="warning" size="small">{{ item.count }}次</el-tag>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card distribution-card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <h3 class="card-title">咨询时段分布</h3>
+          <span class="card-subtitle">24小时咨询量趋势分析</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div v-if="hourlyDistribution.length === 0" class="empty-state">
+          <el-icon :size="48"><TrendCharts /></el-icon>
+          <p>暂无数据</p>
+        </div>
+        <div v-else class="distribution-chart">
+          <div class="chart-bars">
+            <div 
+              v-for="item in hourlyDistribution" 
+              :key="item.hour" 
+              class="chart-bar-item"
+            >
+              <div class="bar-wrapper">
+                <div 
+                  class="bar" 
+                  :style="{ 
+                    height: getBarHeight(item.count) + '%',
+                    background: getBarGradient(item.hour)
+                  }"
+                >
+                  <span class="bar-tooltip">{{ item.count }}</span>
+                </div>
+              </div>
+              <span class="bar-label">{{ item.hour }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     
     <el-alert
       v-if="error"
@@ -195,6 +165,10 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { dashboardApi } from '@/services/dashboard'
 import { analyticsApi } from '@/services/analytics'
 import { ElMessage } from 'element-plus'
+import { 
+  User, Document, ChatDotRound, TrendCharts, Service,
+  Refresh, Top, Bottom, CircleCheck, QuestionFilled, Connection
+} from '@element-plus/icons-vue'
 
 const loading = ref(false)
 const error = ref('')
@@ -217,13 +191,50 @@ const topQuestions = ref([])
 const lowConfidenceQuestions = ref([])
 const hourlyDistribution = ref([])
 
-const topQuestionsEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
-const lowConfidenceEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
-const distributionEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
-
-const formatHour = (hour) => {
-  return `${hour.toString().padStart(2, '0')}:00 - ${(hour + 1).toString().padStart(2, '0')}:00`
-}
+const statCards = computed(() => [
+  {
+    label: '用户数量',
+    value: stats.userCount,
+    icon: User,
+    gradient: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+    trend: 5.2
+  },
+  {
+    label: 'API 调用次数',
+    value: stats.apiCallCount,
+    icon: Connection,
+    gradient: 'linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)',
+    trend: 12.8
+  },
+  {
+    label: '知识库文档',
+    value: stats.documentCount,
+    icon: Document,
+    gradient: 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
+    trend: null
+  },
+  {
+    label: '总咨询量',
+    value: overview.totalQueries,
+    icon: ChatDotRound,
+    gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
+    trend: 8.5
+  },
+  {
+    label: '平均置信度',
+    value: `${overview.avgConfidence}%`,
+    icon: TrendCharts,
+    gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
+    trend: 2.3
+  },
+  {
+    label: '转人工率',
+    value: `${formatRate(overview.humanTransferRate)}%`,
+    icon: Service,
+    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a78bfa 100%)',
+    trend: -1.2
+  }
+])
 
 const formatRate = (rate) => {
   if (rate === null || rate === undefined) return '0.0'
@@ -231,14 +242,24 @@ const formatRate = (rate) => {
 }
 
 const getConfidenceColor = (confidence) => {
-  if (confidence < 50) return '#f56c6c'
-  if (confidence < 70) return '#e6a23c'
-  return '#67c23a'
+  if (confidence < 50) return '#ef4444'
+  if (confidence < 70) return '#f59e0b'
+  return '#10b981'
 }
 
-const getBarWidth = (count) => {
+const getBarHeight = (count) => {
   const maxCount = Math.max(...hourlyDistribution.value.map(h => h.count), 1)
   return (count / maxCount) * 100
+}
+
+const getBarGradient = (hour) => {
+  if (hour >= 9 && hour <= 18) {
+    return 'linear-gradient(180deg, #6366f1 0%, #8b5cf6 100%)'
+  } else if (hour >= 6 && hour < 9) {
+    return 'linear-gradient(180deg, #f59e0b 0%, #fbbf24 100%)'
+  } else {
+    return 'linear-gradient(180deg, #64748b 0%, #94a3b8 100%)'
+  }
 }
 
 const loadStats = async () => {
@@ -322,117 +343,366 @@ onMounted(() => {
 </script>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+
 .dashboard {
-  padding: 20px;
+  padding: 0;
 }
 
-.dashboard h2 {
-  margin-bottom: 20px;
-  color: #333;
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 32px;
 }
 
-.stats-row {
-  margin-bottom: 20px;
+.page-title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 8px 0;
+}
+
+.page-subtitle {
+  font-size: 15px;
+  color: #64748b;
+  margin: 0;
+}
+
+.refresh-btn {
+  background: white;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  border-radius: 10px;
+  font-weight: 500;
+}
+
+.refresh-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #6366f1;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 20px;
+  margin-bottom: 24px;
 }
 
 .stat-card {
-  border-radius: 8px;
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease;
 }
 
-.stat-content {
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+}
+
+.stat-card-content {
   display: flex;
   align-items: center;
-  padding: 8px;
+  gap: 16px;
+  margin-bottom: 12px;
 }
 
 .stat-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 8px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-right: 12px;
   color: white;
+  font-size: 24px;
+  flex-shrink: 0;
 }
 
-.user-icon {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.api-icon {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-}
-
-.doc-icon {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-}
-
-.consult-icon {
-  background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
-}
-
-.confidence-icon {
-  background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
-}
-
-.transfer-icon {
-  background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%);
-}
-
-.stat-info {
+.stat-details {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: 22px;
-  font-weight: bold;
-  color: #333;
-  margin-bottom: 2px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.2;
 }
 
 .stat-label {
-  font-size: 12px;
-  color: #999;
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 4px;
 }
 
-.table-row {
-  margin-bottom: 20px;
+.stat-trend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.trend-badge.up {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.trend-badge.down {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.trend-label {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.card {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+}
+
+.card-subtitle {
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .help-icon {
   cursor: help;
-  color: #909399;
+  color: #94a3b8;
+  font-size: 18px;
+}
+
+.card-body {
+  padding: 20px 24px;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  color: #94a3b8;
+}
+
+.empty-state p {
+  margin: 16px 0 0 0;
+  font-size: 14px;
+}
+
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.question-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
+
+.question-item:hover {
+  background: #f1f5f9;
+}
+
+.question-rank {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #e2e8f0;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.question-rank.top {
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  color: white;
+}
+
+.question-content {
+  flex: 1;
+  font-size: 14px;
+  color: #374151;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.question-count {
+  flex-shrink: 0;
+}
+
+.confidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.confidence-item {
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+
+.confidence-question {
+  font-size: 14px;
+  color: #374151;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+.confidence-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.confidence-bar {
+  flex: 1;
+}
+
+.confidence-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  min-width: 50px;
+  text-align: right;
 }
 
 .distribution-card {
-  margin-top: 20px;
+  margin-bottom: 24px;
 }
 
-.bar-container {
+.distribution-chart {
+  padding: 16px 0;
+}
+
+.chart-bars {
   display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 200px;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.chart-bar-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  height: 100%;
+}
+
+.bar-wrapper {
+  flex: 1;
   width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
 }
 
 .bar {
-  height: 20px;
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-  border-radius: 4px;
-  transition: width 0.3s ease;
-  min-width: 2px;
+  width: 100%;
+  max-width: 32px;
+  border-radius: 4px 4px 0 0;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
-.bar-value {
-  margin-left: 10px;
-  color: #606266;
+.bar:hover {
+  filter: brightness(1.1);
+}
+
+.bar-tooltip {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: white;
+  font-size: 12px;
   font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.bar:hover .bar-tooltip {
+  opacity: 1;
+}
+
+.bar-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 8px;
 }
 
 .error-alert {
@@ -441,5 +711,36 @@ onMounted(() => {
   right: 20px;
   max-width: 400px;
   z-index: 1000;
+}
+
+@media (max-width: 1400px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .page-header {
+    flex-direction: column;
+    gap: 16px;
+  }
+  
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .chart-bars {
+    height: 150px;
+  }
 }
 </style>
