@@ -44,7 +44,8 @@ public class AnalyticsService {
         Query avgConfidenceQuery = entityManager.createNativeQuery(
             "SELECT COALESCE(AVG(confidence), 0) FROM chat_messages WHERE role = 'assistant' AND confidence IS NOT NULL"
         );
-        Double avgConfidence = ((Number) avgConfidenceQuery.getSingleResult()).doubleValue();
+        Double avgConfidenceRaw = ((Number) avgConfidenceQuery.getSingleResult()).doubleValue();
+        Double avgConfidence = avgConfidenceRaw * 100;
 
         Query totalSessionsQuery = entityManager.createNativeQuery(
             "SELECT COUNT(*) FROM chat_sessions"
@@ -104,7 +105,8 @@ public class AnalyticsService {
         List<LowConfidenceQuestionDTO> lowConfidenceQuestions = new ArrayList<>();
         for (Object[] row : results) {
             String question = (String) row[0];
-            Double avgConfidence = ((Number) row[1]).doubleValue();
+            Double avgConfidenceRaw = ((Number) row[1]).doubleValue();
+            Double avgConfidence = avgConfidenceRaw * 100;
             Long count = ((Number) row[2]).longValue();
             lowConfidenceQuestions.add(new LowConfidenceQuestionDTO(question, avgConfidence, count));
         }
