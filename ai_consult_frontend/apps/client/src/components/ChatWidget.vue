@@ -21,6 +21,12 @@
           </div>
         </div>
         <div class="header-right">
+          <button class="header-btn" @click="createNewConversation" title="新建对话">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
           <button v-if="chatStore.sessionMode === 'human'" class="header-btn danger" @click="leaveSession" :disabled="chatStore.isWaiting" title="离开会话">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -274,6 +280,17 @@ const adjustTextareaHeight = () => {
 
 const goBack = () => {
   router.push('/')
+}
+
+const createNewConversation = () => {
+  if (chatStore.sessionMode === 'human') {
+    ElMessage.warning('请先结束当前人工客服会话')
+    return
+  }
+  
+  chatStore.createConversation('新对话', null)
+  scrollToBottom()
+  ElMessage.success('已创建新对话')
 }
 
 const sendMessage = async () => {
