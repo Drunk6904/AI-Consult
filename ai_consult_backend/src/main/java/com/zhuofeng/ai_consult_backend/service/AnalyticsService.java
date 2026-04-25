@@ -29,6 +29,9 @@ public class AnalyticsService {
 
     @Autowired
     private KeywordExtractorService keywordExtractorService;
+    
+    @Autowired
+    private AIQuestionClassificationService aiClassificationService;
 
     public AnalyticsOverviewDTO getOverview() {
         Query totalQueriesQuery = entityManager.createNativeQuery(
@@ -86,7 +89,7 @@ public class AnalyticsService {
                 "SELECT content FROM chat_messages " +
                         "WHERE role = 'user' AND content IS NOT NULL " +
                         "ORDER BY created_at DESC " +
-                        "LIMIT 1000");
+                        "LIMIT 50");
 
         @SuppressWarnings("unchecked")
         List<String> questions = query.getResultList();
@@ -96,7 +99,9 @@ public class AnalyticsService {
         long totalQuestions = questions.size();
 
         for (String question : questions) {
-            String category = keywordExtractorService.categorizeQuestion(question);
+            QuestionClassificationDTO classification = aiClassificationService.classifyQuestion(question);
+            String category = classification.getFullCategory();
+            
             categoryCount.merge(category, 1L, Long::sum);
 
             categorySamples.computeIfAbsent(category, k -> new ArrayList<>());
@@ -112,11 +117,14 @@ public class AnalyticsService {
                     double percentage = totalQuestions > 0
                             ? (entry.getValue().doubleValue() / totalQuestions) * 100
                             : 0.0;
-                    return new CategorizedQuestionsDTO(
+                    
+                    CategorizedQuestionsDTO dto = new CategorizedQuestionsDTO(
                             entry.getKey(),
                             entry.getValue(),
                             Math.round(percentage * 10.0) / 10.0,
                             categorySamples.getOrDefault(entry.getKey(), Collections.emptyList()));
+                    
+                    return dto;
                 })
                 .collect(Collectors.toList());
     }

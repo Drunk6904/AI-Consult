@@ -2,6 +2,7 @@ package com.zhuofeng.ai_consult_backend.controller;
 
 import com.zhuofeng.ai_consult_backend.dto.*;
 import com.zhuofeng.ai_consult_backend.service.AnalyticsService;
+import com.zhuofeng.ai_consult_backend.service.QuestionClassificationTaskService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -15,9 +16,12 @@ import java.util.Map;
 public class AnalyticsController {
 
     private final AnalyticsService analyticsService;
+    private final QuestionClassificationTaskService classificationTaskService;
 
-    public AnalyticsController(AnalyticsService analyticsService) {
+    public AnalyticsController(AnalyticsService analyticsService, 
+                               QuestionClassificationTaskService classificationTaskService) {
         this.analyticsService = analyticsService;
+        this.classificationTaskService = classificationTaskService;
     }
 
     @GetMapping("/overview")
@@ -144,6 +148,78 @@ public class AnalyticsController {
             List<HourlyDistributionDTO> data = analyticsService.getHourlyDistribution();
             response.put("success", true);
             response.put("data", data);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/classification/start")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> startClassification(
+            @RequestParam(value = "limit", defaultValue = "100") int limit) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            String taskId = classificationTaskService.startClassificationTask(limit);
+            response.put("success", true);
+            response.put("taskId", taskId);
+            response.put("message", "分类任务已启动");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/classification/status/{taskId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getClassificationStatus(@PathVariable String taskId) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            QuestionClassificationTaskService.ClassificationTask task = classificationTaskService.getTaskStatus(taskId);
+            if (task == null) {
+                response.put("success", false);
+                response.put("message", "任务不存在");
+                return ResponseEntity.status(404).body(response);
+            }
+            
+            Map<String, Object> statusData = new HashMap<>();
+            statusData.put("taskId", task.getTaskId());
+            statusData.put("status", task.getStatus().name());
+            statusData.put("total", task.getTotal());
+            statusData.put("processed", task.getProcessed());
+            statusData.put("failed", task.getFailed());
+            statusData.put("progress", task.getProgress());
+            statusData.put("elapsedTime", task.getElapsedTime());
+            
+            if (task.getStatus() == QuestionClassificationTaskService.ClassificationTask.TaskStatus.COMPLETED) {
+                statusData.put("result", task.getResult());
+            }
+            if (task.getErrorMessage() != null) {
+                statusData.put("errorMessage", task.getErrorMessage());
+            }
+            
+            response.put("success", true);
+            response.put("data", statusData);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/classification/cancel/{taskId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<Map<String, Object>> cancelClassification(@PathVariable String taskId) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            classificationTaskService.cancelTask(taskId);
+            response.put("success", true);
+            response.put("message", "任务已取消");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);

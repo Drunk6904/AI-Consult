@@ -76,8 +76,6 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const userInfo = await authApi.getCurrentUser()
-      console.log('用户信息响应:', userInfo)
-      console.log('userInfo.data:', userInfo?.data)
 
       // 后端直接返回数据，没有嵌套在 data 中
       const userData = userInfo || userInfo?.data

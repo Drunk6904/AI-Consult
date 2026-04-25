@@ -79,5 +79,22 @@ export const analyticsApi = {
   async getHourlyDistribution() {
     const response = await apiClient.get('/hourly-distribution')
     return response.data
+  },
+
+  async startClassification(limit = 100) {
+    const response = await apiClient.post('/classification/start', null, {
+      params: { limit }
+    })
+    return response.data
+  },
+
+  async getClassificationStatus(taskId) {
+    const response = await apiClient.get(`/classification/status/${taskId}`)
+    return response.data
+  },
+
+  async cancelClassification(taskId) {
+    const response = await apiClient.post(`/classification/cancel/${taskId}`)
+    return response.data
   }
 }

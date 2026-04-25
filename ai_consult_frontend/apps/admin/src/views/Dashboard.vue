@@ -42,17 +42,57 @@
             <span class="card-subtitle">按类别聚合的用户咨询</span>
           </div>
           <div class="card-actions">
-            <el-radio-group v-model="questionViewMode" size="small">
-              <el-radio-button label="category">分类</el-radio-button>
-              <el-radio-button label="raw">原始</el-radio-button>
+            <el-radio-group v-model="questionViewMode" size="small" style="margin-right: 12px;">
+              <el-radio-button value="category">分类</el-radio-button>
+              <el-radio-button value="raw">原始</el-radio-button>
             </el-radio-group>
+            <el-button 
+              v-if="questionViewMode === 'category'"
+              type="primary" 
+              size="small"
+              :loading="classificationLoading"
+              :disabled="classificationStatus === 'RUNNING'"
+              @click="startClassification"
+            >
+              {{ classificationStatus === 'RUNNING' ? '分类中...' : '开始整理' }}
+            </el-button>
           </div>
         </div>
         <div class="card-body">
           <div v-if="questionViewMode === 'category'">
-            <div v-if="categorizedQuestions.length === 0" class="empty-state">
+            <div v-if="classificationStatus === 'RUNNING'" class="classification-progress">
+              <div class="progress-header">
+                <span class="progress-title">正在分析问题...</span>
+                <span class="progress-stats">{{ classificationProcessed }} / {{ classificationTotal }}</span>
+              </div>
+              <el-progress 
+                :percentage="classificationProgress" 
+                :stroke-width="12"
+                :format="() => `${classificationProgress}%`"
+              />
+              <div class="progress-info">
+                <span>已处理: {{ classificationProcessed }} 条</span>
+                <span>失败: {{ classificationFailed }} 条</span>
+                <span>耗时: {{ classificationElapsedTime }}秒</span>
+              </div>
+              <el-button 
+                type="danger" 
+                size="small" 
+                plain 
+                style="margin-top: 12px;"
+                @click="cancelClassification"
+              >
+                取消任务
+              </el-button>
+            </div>
+            <div v-else-if="classificationStatus === 'FAILED'" class="classification-error">
+              <el-icon :size="32" color="#ef4444"><CircleClose /></el-icon>
+              <p>分类失败: {{ classificationError }}</p>
+              <el-button type="primary" size="small" @click="startClassification">重试</el-button>
+            </div>
+            <div v-else-if="categorizedQuestions.length === 0" class="empty-state">
               <el-icon :size="48"><Document /></el-icon>
-              <p>暂无数据</p>
+              <p>点击"开始整理"按钮进行问题分类</p>
             </div>
             <div v-else class="category-list">
               <div 
@@ -196,13 +236,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, computed } from 'vue'
 import { dashboardApi } from '@/services/dashboard'
 import { analyticsApi } from '@/services/analytics'
 import { ElMessage } from 'element-plus'
 import { 
   User, Document, ChatDotRound, TrendCharts, Service,
-  Refresh, Top, Bottom, CircleCheck, QuestionFilled, Connection
+  Refresh, Top, Bottom, CircleCheck, QuestionFilled, Connection, CircleClose
 } from '@element-plus/icons-vue'
 
 const loading = ref(false)
@@ -227,6 +267,17 @@ const lowConfidenceQuestions = ref([])
 const hourlyDistribution = ref([])
 const categorizedQuestions = ref([])
 const questionViewMode = ref('category')
+
+const classificationLoading = ref(false)
+const classificationStatus = ref('')
+const classificationTaskId = ref('')
+const classificationProgress = ref(0)
+const classificationTotal = ref(0)
+const classificationProcessed = ref(0)
+const classificationFailed = ref(0)
+const classificationElapsedTime = ref(0)
+const classificationError = ref('')
+let classificationPollTimer = null
 
 const categoryColors = [
   '#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', 
@@ -347,13 +398,91 @@ const loadTopQuestions = async () => {
 }
 
 const loadCategorizedQuestions = async () => {
+}
+
+const startClassification = async () => {
   try {
-    const response = await analyticsApi.getCategorizedQuestions(10)
-    if (response.success && response.data) {
-      categorizedQuestions.value = response.data
+    classificationLoading.value = true
+    classificationStatus.value = 'PENDING'
+    classificationProgress.value = 0
+    classificationProcessed.value = 0
+    classificationFailed.value = 0
+    classificationElapsedTime.value = 0
+    classificationError.value = ''
+    categorizedQuestions.value = []
+    
+    const response = await analyticsApi.startClassification(100)
+    if (response.success) {
+      classificationTaskId.value = response.taskId
+      classificationStatus.value = 'RUNNING'
+      startClassificationPoll()
+      ElMessage.success('分类任务已启动')
+    } else {
+      classificationStatus.value = 'FAILED'
+      classificationError.value = response.message || '启动失败'
     }
   } catch (err) {
-    console.error('加载分类问题失败:', err)
+    classificationStatus.value = 'FAILED'
+    classificationError.value = err.message || '启动失败'
+    ElMessage.error('启动分类任务失败')
+  } finally {
+    classificationLoading.value = false
+  }
+}
+
+const startClassificationPoll = () => {
+  if (classificationPollTimer) {
+    clearInterval(classificationPollTimer)
+  }
+  
+  classificationPollTimer = setInterval(async () => {
+    try {
+      const response = await analyticsApi.getClassificationStatus(classificationTaskId.value)
+      if (response.success && response.data) {
+        const data = response.data
+        classificationStatus.value = data.status
+        classificationProgress.value = data.progress || 0
+        classificationTotal.value = data.total || 0
+        classificationProcessed.value = data.processed || 0
+        classificationFailed.value = data.failed || 0
+        classificationElapsedTime.value = data.elapsedTime || 0
+        
+        if (data.status === 'COMPLETED') {
+          clearInterval(classificationPollTimer)
+          classificationPollTimer = null
+          if (data.result) {
+            categorizedQuestions.value = data.result
+          }
+          ElMessage.success(`分类完成，共处理 ${data.processed} 条问题`)
+        } else if (data.status === 'FAILED') {
+          clearInterval(classificationPollTimer)
+          classificationPollTimer = null
+          classificationError.value = data.errorMessage || '分类失败'
+        } else if (data.status === 'CANCELLED') {
+          clearInterval(classificationPollTimer)
+          classificationPollTimer = null
+          ElMessage.info('任务已取消')
+        }
+      }
+    } catch (err) {
+      console.error('获取分类状态失败:', err)
+    }
+  }, 2000)
+}
+
+const cancelClassification = async () => {
+  try {
+    const response = await analyticsApi.cancelClassification(classificationTaskId.value)
+    if (response.success) {
+      if (classificationPollTimer) {
+        clearInterval(classificationPollTimer)
+        classificationPollTimer = null
+      }
+      classificationStatus.value = 'CANCELLED'
+      ElMessage.info('任务已取消')
+    }
+  } catch (err) {
+    ElMessage.error('取消任务失败')
   }
 }
 
@@ -388,7 +517,6 @@ const loadAllData = async () => {
       loadStats(),
       loadOverview(),
       loadTopQuestions(),
-      loadCategorizedQuestions(),
       loadLowConfidenceQuestions(),
       loadHourlyDistribution()
     ])
@@ -402,6 +530,13 @@ const loadAllData = async () => {
 
 onMounted(() => {
   loadAllData()
+})
+
+onUnmounted(() => {
+  if (classificationPollTimer) {
+    clearInterval(classificationPollTimer)
+    classificationPollTimer = null
+  }
 })
 </script>
 
@@ -604,6 +739,55 @@ onMounted(() => {
 
 .empty-state p {
   margin: 16px 0 0 0;
+  font-size: 14px;
+}
+
+.classification-progress {
+  padding: 24px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.progress-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.progress-stats {
+  font-size: 14px;
+  color: #6366f1;
+  font-weight: 500;
+}
+
+.progress-info {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.classification-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  color: #ef4444;
+}
+
+.classification-error p {
+  margin: 12px 0 16px 0;
   font-size: 14px;
 }
 
