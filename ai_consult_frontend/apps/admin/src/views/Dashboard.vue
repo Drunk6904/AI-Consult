@@ -94,29 +94,49 @@
               <el-icon :size="48"><Document /></el-icon>
               <p>点击"开始整理"按钮进行问题分类</p>
             </div>
-            <div v-else class="category-list">
-              <div 
-                v-for="(item, index) in categorizedQuestions" 
-                :key="index" 
-                class="category-item"
-              >
-                <div class="category-header">
-                  <div class="category-name">{{ item.category }}</div>
-                  <div class="category-stats">
-                    <span class="category-count">{{ item.count }}次</span>
-                    <span class="category-percent">{{ item.percentage }}%</span>
-                  </div>
+            <div v-else>
+              <div v-if="classificationStats" class="classification-stats-summary">
+                <div class="stat-item">
+                  <span class="stat-label">规则匹配</span>
+                  <span class="stat-value rule">{{ classificationStats.ruleClassified || 0 }} ({{ classificationStats.rulePercentage || 0 }}%)</span>
                 </div>
-                <el-progress 
-                  :percentage="item.percentage" 
-                  :color="getCategoryColor(index)"
-                  :stroke-width="8"
-                  :show-text="false"
-                />
-                <div class="category-samples">
-                  <span v-for="(sample, i) in item.sampleQuestions" :key="i" class="sample-tag">
-                    {{ truncateText(sample, 20) }}
-                  </span>
+                <div class="stat-item">
+                  <span class="stat-label">相似度匹配</span>
+                  <span class="stat-value similarity">{{ classificationStats.similarityClassified || 0 }} ({{ classificationStats.similarityPercentage || 0 }}%)</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-label">AI分类</span>
+                  <span class="stat-value ai">{{ classificationStats.aiClassified || 0 }} ({{ classificationStats.aiPercentage || 0 }}%)</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-label">总耗时</span>
+                  <span class="stat-value">{{ classificationElapsedTime }}秒</span>
+                </div>
+              </div>
+              <div class="category-list">
+                <div 
+                  v-for="(item, index) in categorizedQuestions" 
+                  :key="index" 
+                  class="category-item"
+                >
+                  <div class="category-header">
+                    <div class="category-name">{{ item.category }}</div>
+                    <div class="category-stats">
+                      <span class="category-count">{{ item.count }}次</span>
+                      <span class="category-percent">{{ item.percentage }}%</span>
+                    </div>
+                  </div>
+                  <el-progress 
+                    :percentage="item.percentage" 
+                    :color="getCategoryColor(index)"
+                    :stroke-width="8"
+                    :show-text="false"
+                  />
+                  <div class="category-samples">
+                    <span v-for="(sample, i) in item.sampleQuestions" :key="i" class="sample-tag">
+                      {{ truncateText(sample, 20) }}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -277,6 +297,7 @@ const classificationProcessed = ref(0)
 const classificationFailed = ref(0)
 const classificationElapsedTime = ref(0)
 const classificationError = ref('')
+const classificationStats = ref(null)
 let classificationPollTimer = null
 
 const categoryColors = [
@@ -409,6 +430,7 @@ const startClassification = async () => {
     classificationFailed.value = 0
     classificationElapsedTime.value = 0
     classificationError.value = ''
+    classificationStats.value = null
     categorizedQuestions.value = []
     
     const response = await analyticsApi.startClassification(100)
@@ -452,6 +474,9 @@ const startClassificationPoll = () => {
           classificationPollTimer = null
           if (data.result) {
             categorizedQuestions.value = data.result
+          }
+          if (data.classificationStats) {
+            classificationStats.value = data.classificationStats
           }
           ElMessage.success(`分类完成，共处理 ${data.processed} 条问题`)
         } else if (data.status === 'FAILED') {
@@ -789,6 +814,45 @@ onUnmounted(() => {
 .classification-error p {
   margin: 12px 0 16px 0;
   font-size: 14px;
+}
+
+.classification-stats-summary {
+  display: flex;
+  justify-content: space-around;
+  padding: 16px;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+
+.classification-stats-summary .stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.classification-stats-summary .stat-label {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.classification-stats-summary .stat-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.classification-stats-summary .stat-value.rule {
+  color: #10b981;
+}
+
+.classification-stats-summary .stat-value.similarity {
+  color: #f59e0b;
+}
+
+.classification-stats-summary .stat-value.ai {
+  color: #6366f1;
 }
 
 .question-list {

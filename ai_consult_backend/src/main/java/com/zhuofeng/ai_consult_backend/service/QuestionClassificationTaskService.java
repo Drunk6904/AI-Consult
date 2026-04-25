@@ -33,6 +33,7 @@ public class QuestionClassificationTaskService {
         private String errorMessage;
         private long startTime;
         private long endTime;
+        private Map<String, Integer> classificationStats;
 
         public enum TaskStatus {
             PENDING, RUNNING, COMPLETED, FAILED, CANCELLED
@@ -46,6 +47,7 @@ public class QuestionClassificationTaskService {
             this.failed = 0;
             this.result = new ArrayList<>();
             this.startTime = System.currentTimeMillis();
+            this.classificationStats = new HashMap<>();
         }
 
         public String getTaskId() { return taskId; }
@@ -64,6 +66,8 @@ public class QuestionClassificationTaskService {
         public long getStartTime() { return startTime; }
         public long getEndTime() { return endTime; }
         public void setEndTime(long endTime) { this.endTime = endTime; }
+        public Map<String, Integer> getClassificationStats() { return classificationStats; }
+        public void setClassificationStats(Map<String, Integer> stats) { this.classificationStats = stats; }
         
         public int getProgress() {
             if (total == 0) return 0;
@@ -156,6 +160,7 @@ public class QuestionClassificationTaskService {
                     .collect(Collectors.toList());
 
             task.setResult(result);
+            task.setClassificationStats(aiClassificationService.getStatistics());
             task.setStatus(ClassificationTask.TaskStatus.COMPLETED);
             task.setEndTime(System.currentTimeMillis());
             

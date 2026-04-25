@@ -197,6 +197,7 @@ public class AnalyticsController {
             
             if (task.getStatus() == QuestionClassificationTaskService.ClassificationTask.TaskStatus.COMPLETED) {
                 statusData.put("result", task.getResult());
+                statusData.put("classificationStats", task.getClassificationStats());
             }
             if (task.getErrorMessage() != null) {
                 statusData.put("errorMessage", task.getErrorMessage());
