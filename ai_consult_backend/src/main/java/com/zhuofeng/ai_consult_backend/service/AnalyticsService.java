@@ -42,7 +42,7 @@ public class AnalyticsService {
         Query avgConfidenceQuery = entityManager.createNativeQuery(
                 "SELECT COALESCE(AVG(confidence), 0) FROM chat_messages WHERE role = 'assistant' AND confidence IS NOT NULL");
         Double avgConfidenceRaw = ((Number) avgConfidenceQuery.getSingleResult()).doubleValue();
-        Double avgConfidence = avgConfidenceRaw * 100;
+        Double avgConfidence = Math.round(avgConfidenceRaw * 100 * 100.0) / 100.0; // 保留两位小数
 
         Query totalSessionsQuery = entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM chat_sessions");
