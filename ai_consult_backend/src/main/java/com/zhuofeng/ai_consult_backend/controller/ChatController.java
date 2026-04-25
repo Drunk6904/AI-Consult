@@ -860,14 +860,10 @@ public class ChatController {
             Object confidence = chatResponse.get("confidence");
             if (confidence != null) {
                 if (confidence instanceof Number) {
-                    Double confValue = ((Number) confidence).doubleValue();
-                    log.info("[extractConfidence] Extracted confidence from response: {}", confValue);
-                    return confValue;
+                    return ((Number) confidence).doubleValue();
                 }
                 if (confidence instanceof String) {
-                    Double confValue = Double.parseDouble((String) confidence);
-                    log.info("[extractConfidence] Parsed confidence from string: {}", confValue);
-                    return confValue;
+                    return Double.parseDouble((String) confidence);
                 }
             }
             
@@ -879,14 +875,10 @@ public class ChatController {
                     Object dataConfidence = dataMap.get("confidence");
                     if (dataConfidence != null) {
                         if (dataConfidence instanceof Number) {
-                            Double confValue = ((Number) dataConfidence).doubleValue();
-                            log.info("[extractConfidence] Extracted confidence from data: {}", confValue);
-                            return confValue;
+                            return ((Number) dataConfidence).doubleValue();
                         }
                         if (dataConfidence instanceof String) {
-                            Double confValue = Double.parseDouble((String) dataConfidence);
-                            log.info("[extractConfidence] Parsed confidence from data string: {}", confValue);
-                            return confValue;
+                            return Double.parseDouble((String) dataConfidence);
                         }
                     }
                 }
@@ -899,19 +891,22 @@ public class ChatController {
                 int count = 0;
                 for (Map<String, Object> res : resources) {
                     Object scoreObj = res.get("score");
+                    log.info("[extractConfidence] Resource score object: {}, type: {}", scoreObj, 
+                        scoreObj != null ? scoreObj.getClass() : "null");
                     if (scoreObj instanceof Number) {
-                        totalScore += ((Number) scoreObj).doubleValue();
+                        double score = ((Number) scoreObj).doubleValue();
+                        totalScore += score;
                         count++;
                     }
                 }
                 if (count > 0) {
-                    Double avgScore = totalScore / count;
-                    log.info("[extractConfidence] Calculated confidence from {} resources, avg score: {}", count, avgScore);
+                    double avgScore = totalScore / count;
+                    log.info("[extractConfidence] Calculated avg confidence: {} from {} resources", avgScore, count);
                     return avgScore;
+                } else {
+                    log.warn("[extractConfidence] No valid scores found in {} resources", resources.size());
                 }
             }
-            
-            log.debug("[extractConfidence] No confidence found in response");
         } catch (Exception e) {
             log.warn("Failed to extract confidence from response: {}", e.getMessage());
         }

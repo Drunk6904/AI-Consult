@@ -1325,7 +1325,17 @@ public class DifyService {
                                     Map<String, Object> source = new HashMap<>();
                                     source.put("document_name", res.getOrDefault("document_name", res.getOrDefault("title", "未知文档")));
                                     source.put("content", res.getOrDefault("content", ""));
-                                    source.put("score", res.getOrDefault("score", 0.0));
+                                    
+                                    // 从 metadata 中提取 score
+                                    Object metadataObj = res.get("metadata");
+                                    if (metadataObj instanceof Map) {
+                                        Map<String, Object> metadata = (Map<String, Object>) metadataObj;
+                                        Object scoreObj = metadata.get("score");
+                                        source.put("score", scoreObj instanceof Number ? ((Number) scoreObj).doubleValue() : 0.0);
+                                    } else {
+                                        source.put("score", 0.0);
+                                    }
+                                    
                                     source.put("document_id", res.getOrDefault("document_id", ""));
                                     source.put("data_source_type", res.getOrDefault("data_source_type", ""));
                                     resources.add(source);
