@@ -1271,8 +1271,6 @@ public class DifyService {
         List<Map<String, Object>> resources = new ArrayList<>();
         
         try {
-            log.info("[extractRetrieverResources] chatResponse keys: {}", chatResponse.keySet());
-            
             // 从 Chatflow 响应中提取
             Object retrieverResources = chatResponse.get("retriever_resources");
             if (retrieverResources instanceof List) {
@@ -1293,16 +1291,12 @@ public class DifyService {
             // 从 Workflow 响应的 data 中提取
             if (chatResponse.containsKey("data")) {
                 Object dataObj = chatResponse.get("data");
-                log.info("[extractRetrieverResources] data field type: {}", dataObj != null ? dataObj.getClass() : "null");
                 
                 if (dataObj instanceof Map) {
                     Map<String, Object> dataMap = (Map<String, Object>) dataObj;
-                    log.info("[extractRetrieverResources] data keys: {}", dataMap.keySet());
                     
                     // 先尝试从 data.retriever_resources 提取
                     Object dataRetrieverResources = dataMap.get("retriever_resources");
-                    log.info("[extractRetrieverResources] retriever_resources type: {}", 
-                        dataRetrieverResources != null ? dataRetrieverResources.getClass() : "null");
                     
                     if (dataRetrieverResources instanceof List) {
                         List<Map<String, Object>> resourcesList = (List<Map<String, Object>>) dataRetrieverResources;

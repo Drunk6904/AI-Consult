@@ -81,11 +81,6 @@
                 <span v-else>{{ msg.content }}</span>
               </div>
               
-              <!-- 调试信息 -->
-              <div v-if="msg.role === 'assistant'" style="font-size: 10px; color: #999; margin-top: 4px;">
-                [DEBUG] confidence: {{ msg.confidence }}, sources: {{ msg.sources ? msg.sources.length : 0 }}
-              </div>
-              
               <!-- AI消息的置信度和引用展示 -->
               <div v-if="msg.role === 'assistant' && (msg.confidence || (msg.sources && msg.sources.length > 0))" class="message-details">
                 <button class="details-toggle" @click="toggleDetails(index)">
@@ -409,8 +404,6 @@ const sendMessage = async () => {
     chatStore.loading = true
     const response = await callDifyAPI(content)
     if (response) {
-      console.log('[DEBUG] sendMessage - response:', response)
-      console.log('[DEBUG] sendMessage - adding message with sources:', response.sources, 'confidence:', response.confidence)
       chatStore.addMessage('assistant', response.answer, response.sources || [], null, null, null, response.confidence)
       scrollToBottom()
     }
@@ -429,9 +422,6 @@ const callDifyAPI = async (query) => {
     const userId = authStore.user?.id?.toString() || 'anonymous'
 
     const response = await aiChatApi.sendMessage(query, userId, sessionId, conversationId)
-    
-    console.log('[DEBUG] API Response:', response)
-    console.log('[DEBUG] Response data:', response?.data)
 
     if (response && response.success) {
       const data = response.data
@@ -445,13 +435,10 @@ const callDifyAPI = async (query) => {
       if (data.sources) {
         try {
           sources = typeof data.sources === 'string' ? JSON.parse(data.sources) : data.sources
-          console.log('[DEBUG] Parsed sources:', sources)
         } catch (e) {
           console.warn('Failed to parse sources:', e)
         }
       }
-      
-      console.log('[DEBUG] Returning - answer length:', data.answer?.length, 'sources:', sources.length, 'confidence:', data.confidence)
       
       return {
         answer: data.answer,
