@@ -207,6 +207,31 @@
       </div>
     </div>
     
+    <div class="card wordcloud-card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <h3 class="card-title">热词云</h3>
+          <span class="card-subtitle">用户咨询高频词汇分析</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div v-if="wordCloudData.length === 0" class="empty-state">
+          <el-icon :size="48"><TrendCharts /></el-icon>
+          <p>暂无数据</p>
+        </div>
+        <div v-else class="wordcloud-container">
+          <span 
+            v-for="(item, index) in wordCloudData" 
+            :key="index"
+            class="word-item"
+            :style="getWordStyle(item, index)"
+          >
+            {{ item.word }}
+          </span>
+        </div>
+      </div>
+    </div>
+    
     <div class="card distribution-card">
       <div class="card-header">
         <div class="card-title-group">
@@ -285,6 +310,7 @@ const overview = reactive({
 const topQuestions = ref([])
 const lowConfidenceQuestions = ref([])
 const hourlyDistribution = ref([])
+const wordCloudData = ref([])
 const categorizedQuestions = ref([])
 const questionViewMode = ref('category')
 
@@ -382,6 +408,26 @@ const getBarGradient = (hour) => {
     return 'linear-gradient(180deg, #f59e0b 0%, #fbbf24 100%)'
   } else {
     return 'linear-gradient(180deg, #64748b 0%, #94a3b8 100%)'
+  }
+}
+
+const wordColors = [
+  '#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', 
+  '#f59e0b', '#10b981', '#0ea5e9', '#06b6d4',
+  '#7c3aed', '#2563eb', '#db2777', '#ea580c'
+]
+
+const getWordStyle = (item, index) => {
+  const maxCount = wordCloudData.value.length > 0 ? wordCloudData.value[0].count : 1
+  const ratio = item.count / maxCount
+  const minSize = 14
+  const maxSize = 36
+  const fontSize = minSize + (maxSize - minSize) * ratio
+  
+  return {
+    fontSize: `${fontSize}px`,
+    color: wordColors[index % wordColors.length],
+    opacity: 0.6 + ratio * 0.4
   }
 }
 
@@ -522,6 +568,17 @@ const loadLowConfidenceQuestions = async () => {
   }
 }
 
+const loadWordCloud = async () => {
+  try {
+    const response = await analyticsApi.getWordCloud(50)
+    if (response.success && response.data) {
+      wordCloudData.value = response.data
+    }
+  } catch (err) {
+    console.error('加载词云数据失败:', err)
+  }
+}
+
 const loadHourlyDistribution = async () => {
   try {
     const response = await analyticsApi.getHourlyDistribution()
@@ -543,7 +600,8 @@ const loadAllData = async () => {
       loadOverview(),
       loadTopQuestions(),
       loadLowConfidenceQuestions(),
-      loadHourlyDistribution()
+      loadHourlyDistribution(),
+      loadWordCloud()
     ])
   } catch (err) {
     error.value = '加载数据失败，请稍后重试'
@@ -1006,6 +1064,32 @@ onUnmounted(() => {
   color: #64748b;
   min-width: 50px;
   text-align: right;
+}
+
+.wordcloud-card {
+  margin-bottom: 24px;
+}
+
+.wordcloud-container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  min-height: 200px;
+}
+
+.word-item {
+  display: inline-block;
+  padding: 4px 12px;
+  cursor: default;
+  transition: all 0.2s ease;
+  font-weight: 500;
+}
+
+.word-item:hover {
+  transform: scale(1.1);
 }
 
 .distribution-card {

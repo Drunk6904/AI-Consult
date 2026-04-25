@@ -272,4 +272,49 @@ public class AnalyticsService {
 
         return hourlyDistribution;
     }
+
+    public List<Map<String, Object>> getWordCloud(int limit) {
+        Query query = entityManager.createNativeQuery(
+                "SELECT content FROM chat_messages " +
+                        "WHERE role = 'user' AND content IS NOT NULL " +
+                        "ORDER BY created_at DESC " +
+                        "LIMIT 500");
+
+        @SuppressWarnings("unchecked")
+        List<String> messages = query.getResultList();
+
+        Map<String, Integer> wordCount = new HashMap<>();
+        
+        Set<String> stopWords = Set.of(
+                "的", "了", "是", "在", "我", "有", "和", "就", "不", "人", "都", "一", "一个",
+                "上", "也", "很", "到", "说", "要", "去", "你", "会", "着", "没有", "看", "好",
+                "自己", "这", "那", "什么", "怎么", "如何", "为什么", "哪", "哪里", "哪个",
+                "吗", "呢", "啊", "吧", "呀", "哦", "嗯", "哈", "请问", "麻烦", "想", "能",
+                "可以", "应该", "需要", "知道", "了解", "一下", "帮", "帮忙", "帮助",
+                "还有", "现在", "已经", "可能", "因为", "所以", "但是", "如果", "或者",
+                "就是", "不是", "这个", "那个", "这些", "那些", "怎么", "怎样", "如何");
+
+        for (String message : messages) {
+            if (message == null || message.trim().isEmpty()) continue;
+            
+            String[] words = message.split("[\\s,，。！？、；：\"''（）【】《》\\n\\r]+");
+            for (String word : words) {
+                word = word.trim().toLowerCase();
+                if (word.length() >= 2 && !stopWords.contains(word) && !word.matches("[0-9]+")) {
+                    wordCount.merge(word, 1, Integer::sum);
+                }
+            }
+        }
+
+        return wordCount.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .limit(limit)
+                .map(entry -> {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("word", entry.getKey());
+                    item.put("count", entry.getValue());
+                    return item;
+                })
+                .collect(Collectors.toList());
+    }
 }

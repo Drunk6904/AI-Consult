@@ -96,5 +96,12 @@ export const analyticsApi = {
   async cancelClassification(taskId) {
     const response = await apiClient.post(`/classification/cancel/${taskId}`)
     return response.data
+  },
+
+  async getWordCloud(limit = 50) {
+    const response = await apiClient.get('/wordcloud', {
+      params: { limit }
+    })
+    return response.data
   }
 }
