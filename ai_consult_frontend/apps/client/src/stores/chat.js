@@ -195,11 +195,27 @@ export const useChatStore = defineStore('chat', () => {
     if (conversation) {
       currentSessionId.value = sessionKey
       currentMessages.value = conversation.messages || []
+      
+      // 如果会话没有消息，添加欢迎消息
+      if (currentMessages.value.length === 0) {
+        const welcomeMessage = {
+          role: 'assistant',
+          content: '您好！我是智能客服助手，有什么可以帮助您的吗？',
+          sources: [],
+          timestamp: Date.now()
+        }
+        currentMessages.value.push(welcomeMessage)
+        conversation.messages = currentMessages.value
+        conversation.messageCount = 1
+        conversation.lastMessagePreview = '您好！我是智能客服助手...'
+        saveToLocalStorage()
+      }
+      
       localStorage.setItem(getCurrentSessionKey(), sessionKey)
     }
   }
 
-  const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null, messageType = null) => {
+  const addMessage = (role, content, sources = [], messageId = null, difyMessageId = null, messageType = null, confidence = null) => {
     const conversation = conversations.value.find(c => c.sessionKey === currentSessionId.value)
     if (!conversation) return
 
@@ -208,6 +224,7 @@ export const useChatStore = defineStore('chat', () => {
       role,
       content,
       sources,
+      confidence,
       timestamp: Date.now(),
       difyMessageId,
       messageType: messageType || (role === 'system' ? 'system_notice' : 'normal')
@@ -310,6 +327,7 @@ export const useChatStore = defineStore('chat', () => {
             role: m.role,
             content: m.content,
             sources: m.sources ? JSON.parse(m.sources) : [],
+            confidence: m.confidence || null,
             timestamp: new Date(m.createdAt).getTime(),
             difyMessageId: m.difyMessageId
           }))

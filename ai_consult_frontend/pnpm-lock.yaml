@@ -104,6 +104,8 @@ importers:
         specifier: ^6.3.5
         version: 6.4.1
 
+  packages/chat-sdk: {}
+
 packages:
 
   '@babel/helper-string-parser@7.27.1':

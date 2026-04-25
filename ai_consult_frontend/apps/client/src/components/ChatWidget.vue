@@ -80,6 +80,52 @@
                 <div v-if="msg.role === 'assistant'" class="markdown-body" v-html="renderMarkdown(msg.content)"></div>
                 <span v-else>{{ msg.content }}</span>
               </div>
+              
+              <!-- 调试信息 -->
+              <div v-if="msg.role === 'assistant'" style="font-size: 10px; color: #999; margin-top: 4px;">
+                [DEBUG] confidence: {{ msg.confidence }}, sources: {{ msg.sources ? msg.sources.length : 0 }}
+              </div>
+              
+              <!-- AI消息的置信度和引用展示 -->
+              <div v-if="msg.role === 'assistant' && (msg.confidence || (msg.sources && msg.sources.length > 0))" class="message-details">
+                <button class="details-toggle" @click="toggleDetails(index)">
+                  <span v-if="!expandedMessages[index]">▼ 查看详情</span>
+                  <span v-else>▲ 收起详情</span>
+                </button>
+                
+                <transition name="expand">
+                  <div v-if="expandedMessages[index]" class="details-content">
+                    <!-- 置信度显示 -->
+                    <div v-if="msg.confidence" class="confidence-info">
+                      <span class="confidence-label">置信度：</span>
+                      <span class="confidence-value" :class="getConfidenceClass(msg.confidence)">
+                        {{ Math.round(msg.confidence * 100) }}%
+                        <span class="confidence-tag">{{ getConfidenceTag(msg.confidence) }}</span>
+                      </span>
+                      <div v-if="msg.confidence < 0.5" class="confidence-tip">
+                        ⚠️ 置信度较低，建议转人工客服
+                      </div>
+                    </div>
+                    
+                    <!-- 知识库引用显示 -->
+                    <div v-if="msg.sources && msg.sources.length > 0" class="sources-info">
+                      <div class="sources-title">参考来源：</div>
+                      <div v-for="(source, sIndex) in msg.sources" :key="sIndex" class="source-item">
+                        <div class="source-header">
+                          <span class="source-icon">📄</span>
+                          <span class="source-name">{{ source.document_name || '未知文档' }}</span>
+                          <span v-if="source.score" class="source-score">
+                            相关度: {{ Math.round(source.score * 100) }}%
+                          </span>
+                        </div>
+                        <div class="source-content">{{ truncateContent(source.content, 200) }}</div>
+                      </div>
+                    </div>
+                    <div v-else-if="!msg.confidence" class="no-sources">暂无知识库引用</div>
+                  </div>
+                </transition>
+              </div>
+              
               <div class="message-time">{{ formatTime(msg.timestamp) }}</div>
             </div>
           </div>
@@ -219,6 +265,7 @@ const textareaRef = ref(null)
 const currentRecordId = ref(null)
 const hasSubscribedUserQueue = ref(false)
 const lastMessageTimestamp = ref(0)
+const expandedMessages = ref({})
 
 const containerStyle = computed(() => ({
   height: props.isEmbedded ? '100%' : props.height + 'px'
@@ -261,6 +308,28 @@ const formatTime = (timestamp) => {
   if (!timestamp) return ''
   const date = new Date(timestamp)
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+const toggleDetails = (index) => {
+  expandedMessages.value[index] = !expandedMessages.value[index]
+}
+
+const getConfidenceClass = (confidence) => {
+  if (confidence >= 0.8) return 'confidence-high'
+  if (confidence >= 0.5) return 'confidence-medium'
+  return 'confidence-low'
+}
+
+const getConfidenceTag = (confidence) => {
+  if (confidence >= 0.8) return '高置信度'
+  if (confidence >= 0.5) return '中等置信度'
+  return '低置信度'
+}
+
+const truncateContent = (content, maxLength) => {
+  if (!content) return ''
+  if (content.length <= maxLength) return content
+  return content.substring(0, maxLength) + '...'
 }
 
 const scrollToBottom = () => {
@@ -340,7 +409,9 @@ const sendMessage = async () => {
     chatStore.loading = true
     const response = await callDifyAPI(content)
     if (response) {
-      chatStore.addMessage('assistant', response)
+      console.log('[DEBUG] sendMessage - response:', response)
+      console.log('[DEBUG] sendMessage - adding message with sources:', response.sources, 'confidence:', response.confidence)
+      chatStore.addMessage('assistant', response.answer, response.sources || [], null, null, null, response.confidence)
       scrollToBottom()
     }
   } catch (error) {
@@ -358,6 +429,9 @@ const callDifyAPI = async (query) => {
     const userId = authStore.user?.id?.toString() || 'anonymous'
 
     const response = await aiChatApi.sendMessage(query, userId, sessionId, conversationId)
+    
+    console.log('[DEBUG] API Response:', response)
+    console.log('[DEBUG] Response data:', response?.data)
 
     if (response && response.success) {
       const data = response.data
@@ -365,7 +439,25 @@ const callDifyAPI = async (query) => {
         currentConversation.difyConversationId = data.conversationId
         chatStore.saveToLocalStorage()
       }
-      return data.answer
+      
+      // 解析sources字段
+      let sources = []
+      if (data.sources) {
+        try {
+          sources = typeof data.sources === 'string' ? JSON.parse(data.sources) : data.sources
+          console.log('[DEBUG] Parsed sources:', sources)
+        } catch (e) {
+          console.warn('Failed to parse sources:', e)
+        }
+      }
+      
+      console.log('[DEBUG] Returning - answer length:', data.answer?.length, 'sources:', sources.length, 'confidence:', data.confidence)
+      
+      return {
+        answer: data.answer,
+        sources: sources,
+        confidence: data.confidence || null
+      }
     }
     throw new Error(response?.message || 'AI调用失败')
   } catch (error) {
@@ -570,7 +662,6 @@ const clearLocalCache = async () => {
     showHistory.value = false
     ElMessage.success('本地缓存已清空')
     chatStore.createConversation('新对话', null)
-    chatStore.addMessage('assistant', '您好！我是智能客服助手，有什么可以帮助您的吗？')
   } catch (err) {}
 }
 
@@ -937,6 +1028,161 @@ onMounted(async () => {
 
 .message-item.user .message-time {
   text-align: right;
+}
+
+/* 置信度和引用展示样式 */
+.message-details {
+  margin-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  padding-top: 8px;
+}
+
+.details-toggle {
+  background: none;
+  border: none;
+  color: #6366f1;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.details-toggle:hover {
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.details-content {
+  margin-top: 8px;
+  padding: 10px;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
+.confidence-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.confidence-label {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.confidence-value {
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confidence-value.confidence-high {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.confidence-value.confidence-medium {
+  background: #fed7aa;
+  color: #c2410c;
+}
+
+.confidence-value.confidence-low {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.confidence-tag {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.confidence-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b91c1c;
+  background: #fee2e2;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.sources-info {
+  margin-top: 8px;
+}
+
+.sources-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.source-item {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 6px;
+  transition: box-shadow 0.2s;
+}
+
+.source-item:hover {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.source-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.source-icon {
+  font-size: 14px;
+}
+
+.source-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  flex: 1;
+}
+
+.source-score {
+  font-size: 11px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.source-content {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+  padding-left: 20px;
+}
+
+.no-sources {
+  font-size: 12px;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+/* 展开动画 */
+.expand-enter-active, .expand-leave-active {
+  transition: all 0.3s ease;
+  max-height: 500px;
+  overflow: hidden;
+}
+
+.expand-enter, .expand-leave-to {
+  opacity: 0;
+  max-height: 0;
 }
 
 .typing-indicator {

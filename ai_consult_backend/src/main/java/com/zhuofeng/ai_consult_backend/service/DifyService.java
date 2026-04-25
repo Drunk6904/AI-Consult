@@ -1088,6 +1088,23 @@ public class DifyService {
                         boolean isEnd = "message_end".equals(event) || "error".equals(event);
                         eventData.put("is_end", isEnd);
 
+                        // 在 message_end 事件中提取置信度和引用信息
+                        if ("message_end".equals(event)) {
+                            // 提取 retriever_resources
+                            List<Map<String, Object>> resources = extractRetrieverResources(eventData);
+                            if (resources != null && !resources.isEmpty()) {
+                                eventData.put("sources", resources);
+                                log.info("[Streaming] Extracted {} sources from message_end event", resources.size());
+                            }
+                            
+                            // 提取或计算置信度
+                            Double confidence = extractConfidenceFromEvent(eventData);
+                            if (confidence != null) {
+                                eventData.put("confidence", confidence);
+                                log.info("[Streaming] Extracted confidence: {} from message_end event", confidence);
+                            }
+                        }
+
                         String answer = (String) eventData.getOrDefault("answer", "");
                         streamingEventLogger.logDataTransmitted(requestId, userId, sequence, answer.length());
 
@@ -1242,6 +1259,186 @@ public class DifyService {
                     printWorkflowResponse(response);
                     log.info("========================================");
                 });
+    }
+
+    /**
+     * 提取知识库引用信息
+     * 
+     * @param chatResponse Dify响应
+     * @return 引用信息列表
+     */
+    public List<Map<String, Object>> extractRetrieverResources(Map<String, Object> chatResponse) {
+        List<Map<String, Object>> resources = new ArrayList<>();
+        
+        try {
+            log.info("[extractRetrieverResources] chatResponse keys: {}", chatResponse.keySet());
+            
+            // 从 Chatflow 响应中提取
+            Object retrieverResources = chatResponse.get("retriever_resources");
+            if (retrieverResources instanceof List) {
+                List<Map<String, Object>> resourcesList = (List<Map<String, Object>>) retrieverResources;
+                for (Map<String, Object> res : resourcesList) {
+                    Map<String, Object> source = new HashMap<>();
+                    source.put("document_name", res.getOrDefault("document_name", res.getOrDefault("title", "未知文档")));
+                    source.put("content", res.getOrDefault("content", ""));
+                    source.put("score", res.getOrDefault("score", 0.0));
+                    source.put("document_id", res.getOrDefault("document_id", ""));
+                    source.put("data_source_type", res.getOrDefault("data_source_type", ""));
+                    resources.add(source);
+                }
+                log.info("[extractRetrieverResources] Extracted {} resources from Chatflow response", resources.size());
+                return resources;
+            }
+            
+            // 从 Workflow 响应的 data 中提取
+            if (chatResponse.containsKey("data")) {
+                Object dataObj = chatResponse.get("data");
+                log.info("[extractRetrieverResources] data field type: {}", dataObj != null ? dataObj.getClass() : "null");
+                
+                if (dataObj instanceof Map) {
+                    Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                    log.info("[extractRetrieverResources] data keys: {}", dataMap.keySet());
+                    
+                    // 先尝试从 data.retriever_resources 提取
+                    Object dataRetrieverResources = dataMap.get("retriever_resources");
+                    log.info("[extractRetrieverResources] retriever_resources type: {}", 
+                        dataRetrieverResources != null ? dataRetrieverResources.getClass() : "null");
+                    
+                    if (dataRetrieverResources instanceof List) {
+                        List<Map<String, Object>> resourcesList = (List<Map<String, Object>>) dataRetrieverResources;
+                        for (Map<String, Object> res : resourcesList) {
+                            Map<String, Object> source = new HashMap<>();
+                            source.put("document_name", res.getOrDefault("document_name", res.getOrDefault("title", "未知文档")));
+                            source.put("content", res.getOrDefault("content", ""));
+                            source.put("score", res.getOrDefault("score", 0.0));
+                            source.put("document_id", res.getOrDefault("document_id", ""));
+                            source.put("data_source_type", res.getOrDefault("data_source_type", ""));
+                            resources.add(source);
+                        }
+                        log.info("[extractRetrieverResources] Extracted {} resources from Workflow response", resources.size());
+                        return resources;
+                    }
+                    
+                    // 尝试从 data.outputs.result 提取
+                    if (dataMap.containsKey("outputs")) {
+                        Object outputsObj = dataMap.get("outputs");
+                        if (outputsObj instanceof Map) {
+                            Map<String, Object> outputs = (Map<String, Object>) outputsObj;
+                            Object resultObj = outputs.get("result");
+                            if (resultObj instanceof List) {
+                                List<Map<String, Object>> resultList = (List<Map<String, Object>>) resultObj;
+                                for (Map<String, Object> res : resultList) {
+                                    Map<String, Object> source = new HashMap<>();
+                                    source.put("document_name", res.getOrDefault("document_name", res.getOrDefault("title", "未知文档")));
+                                    source.put("content", res.getOrDefault("content", ""));
+                                    source.put("score", res.getOrDefault("score", 0.0));
+                                    source.put("document_id", res.getOrDefault("document_id", ""));
+                                    source.put("data_source_type", res.getOrDefault("data_source_type", ""));
+                                    resources.add(source);
+                                }
+                                log.info("[extractRetrieverResources] Extracted {} resources from outputs.result", resources.size());
+                                return resources;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 从 metadata 中提取（流式输出的 message_end 事件）
+            if (chatResponse.containsKey("metadata")) {
+                Object metadataObj = chatResponse.get("metadata");
+                if (metadataObj instanceof Map) {
+                    Map<String, Object> metadata = (Map<String, Object>) metadataObj;
+                    Object metadataRetrieverResources = metadata.get("retriever_resources");
+                    if (metadataRetrieverResources instanceof List) {
+                        List<Map<String, Object>> resourcesList = (List<Map<String, Object>>) metadataRetrieverResources;
+                        for (Map<String, Object> res : resourcesList) {
+                            Map<String, Object> source = new HashMap<>();
+                            source.put("document_name", res.getOrDefault("document_name", res.getOrDefault("title", "未知文档")));
+                            source.put("content", res.getOrDefault("content", ""));
+                            source.put("score", res.getOrDefault("score", 0.0));
+                            source.put("document_id", res.getOrDefault("document_id", ""));
+                            source.put("data_source_type", res.getOrDefault("data_source_type", ""));
+                            resources.add(source);
+                        }
+                        log.info("[extractRetrieverResources] Extracted {} resources from metadata", resources.size());
+                        return resources;
+                    }
+                }
+            }
+            
+            log.debug("[extractRetrieverResources] No retriever_resources found in response");
+        } catch (Exception e) {
+            log.warn("[extractRetrieverResources] Failed to extract retriever_resources: {}", e.getMessage());
+        }
+        
+        return resources;
+    }
+
+    /**
+     * 从事件中提取置信度
+     * 
+     * @param eventData 事件数据
+     * @return 置信度值
+     */
+    private Double extractConfidenceFromEvent(Map<String, Object> eventData) {
+        try {
+            // 直接从事件中获取 confidence
+            Object confidence = eventData.get("confidence");
+            if (confidence instanceof Number) {
+                return ((Number) confidence).doubleValue();
+            }
+            
+            // 从 metadata 中获取
+            if (eventData.containsKey("metadata")) {
+                Object metadataObj = eventData.get("metadata");
+                if (metadataObj instanceof Map) {
+                    Map<String, Object> metadata = (Map<String, Object>) metadataObj;
+                    Object metadataConfidence = metadata.get("confidence");
+                    if (metadataConfidence instanceof Number) {
+                        return ((Number) metadataConfidence).doubleValue();
+                    }
+                    
+                    // 从 retriever_resources 的 score 计算
+                    Object retrieverResources = metadata.get("retriever_resources");
+                    if (retrieverResources instanceof List) {
+                        List<Map<String, Object>> resources = (List<Map<String, Object>>) retrieverResources;
+                        double totalScore = 0.0;
+                        int count = 0;
+                        for (Map<String, Object> res : resources) {
+                            Object scoreObj = res.get("score");
+                            if (scoreObj instanceof Number) {
+                                totalScore += ((Number) scoreObj).doubleValue();
+                                count++;
+                            }
+                        }
+                        if (count > 0) {
+                            return totalScore / count;
+                        }
+                    }
+                }
+            }
+            
+            // 从 retriever_resources 的 score 计算
+            List<Map<String, Object>> resources = extractRetrieverResources(eventData);
+            if (resources != null && !resources.isEmpty()) {
+                double totalScore = 0.0;
+                int count = 0;
+                for (Map<String, Object> res : resources) {
+                    Object scoreObj = res.get("score");
+                    if (scoreObj instanceof Number) {
+                        totalScore += ((Number) scoreObj).doubleValue();
+                        count++;
+                    }
+                }
+                if (count > 0) {
+                    return totalScore / count;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[extractConfidenceFromEvent] Failed to extract confidence: {}", e.getMessage());
+        }
+        return null;
     }
 
     /**

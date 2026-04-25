@@ -11,19 +11,61 @@
         </div>
         <div class="chat-content__message__body">
           <div class="chat-content__message__text" v-html="formatMessage(message.content)"></div>
-          <div v-if="message.sources && message.sources.length > 0" class="chat-content__message__sources">
-            <div class="chat-content__message__sources__title">参考来源：</div>
-            <div 
-              v-for="(source, sourceIndex) in message.sources" 
-              :key="sourceIndex"
-              class="chat-content__message__sources__item"
+          
+          <!-- AI消息的展开/收起功能 -->
+          <div v-if="message.role === 'assistant' && (message.confidence || (message.sources && message.sources.length > 0))" class="chat-content__message__details">
+            <button 
+              class="chat-content__message__details-toggle"
+              @click="toggleDetails(index)"
             >
-              {{ source.doc_name }} (第{{ source.page }}页)
-            </div>
+              <span v-if="!expandedMessages[index]">▼ 查看详情</span>
+              <span v-else>▲ 收起详情</span>
+            </button>
+            
+            <transition name="expand">
+              <div v-if="expandedMessages[index]" class="chat-content__message__details-content">
+                <!-- 置信度显示 -->
+                <div v-if="message.confidence" class="chat-content__message__confidence">
+                  <span class="chat-content__message__confidence-label">置信度：</span>
+                  <span 
+                    class="chat-content__message__confidence-value"
+                    :class="getConfidenceClass(message.confidence)"
+                  >
+                    {{ Math.round(message.confidence * 100) }}%
+                    <span class="chat-content__message__confidence-tag">{{ getConfidenceTag(message.confidence) }}</span>
+                  </span>
+                  <div v-if="message.confidence < 0.5" class="chat-content__message__confidence-tip">
+                    ⚠️ 置信度较低，建议转人工客服
+                  </div>
+                </div>
+                
+                <!-- 知识库引用显示 -->
+                <div v-if="message.sources && message.sources.length > 0" class="chat-content__message__sources">
+                  <div class="chat-content__message__sources-title">参考来源：</div>
+                  <div 
+                    v-for="(source, sourceIndex) in message.sources" 
+                    :key="sourceIndex"
+                    class="chat-content__message__sources-item"
+                  >
+                    <div class="chat-content__message__sources-item-header">
+                      <span class="chat-content__message__sources-item-icon">📄</span>
+                      <span class="chat-content__message__sources-item-name">{{ source.document_name || '未知文档' }}</span>
+                      <span v-if="source.score" class="chat-content__message__sources-item-score">
+                        相关度: {{ Math.round(source.score * 100) }}%
+                      </span>
+                    </div>
+                    <div class="chat-content__message__sources-item-content">
+                      {{ truncateContent(source.content, 200) }}
+                    </div>
+                  </div>
+                </div>
+                <div v-else-if="!message.confidence" class="chat-content__message__no-sources">
+                  暂无知识库引用
+                </div>
+              </div>
+            </transition>
           </div>
-          <div v-if="message.confidence" class="chat-content__message__confidence">
-            置信度：{{ Math.round(message.confidence * 100) }}%
-          </div>
+          
           <div v-if="message.timestamp" class="chat-content__message__time">
             {{ formatTime(message.timestamp) }}
           </div>
@@ -80,7 +122,8 @@ export default {
       messages: [],
       inputMessage: '',
       isLoading: false,
-      error: null
+      error: null,
+      expandedMessages: {}
     }
   },
   watch: {
@@ -90,6 +133,7 @@ export default {
         console.log('sessionId 变化:', newSessionId)
         if (newSessionId) {
           this.messages = []
+          this.expandedMessages = {}
           this.$nextTick(() => {
             this.loadSession(newSessionId)
           })
@@ -101,7 +145,7 @@ export default {
       handler(newMessages) {
         console.log('initialMessages 变化:', newMessages)
         if (newMessages && newMessages.length > 0) {
-          this.messages = [...newMessages]
+          this.messages = this.parseMessagesSources(newMessages)
         } else {
           this.messages = []
         }
@@ -117,6 +161,37 @@ export default {
   methods: {
     loadSession(sessionId) {
       this.$emit('load-session', sessionId)
+    },
+    toggleDetails(index) {
+      this.$set(this.expandedMessages, index, !this.expandedMessages[index])
+    },
+    getConfidenceClass(confidence) {
+      if (confidence >= 0.8) return 'confidence-high'
+      if (confidence >= 0.5) return 'confidence-medium'
+      return 'confidence-low'
+    },
+    getConfidenceTag(confidence) {
+      if (confidence >= 0.8) return '高置信度'
+      if (confidence >= 0.5) return '中等置信度'
+      return '低置信度'
+    },
+    truncateContent(content, maxLength) {
+      if (!content) return ''
+      if (content.length <= maxLength) return content
+      return content.substring(0, maxLength) + '...'
+    },
+    parseMessagesSources(messages) {
+      return messages.map(msg => {
+        if (msg.sources && typeof msg.sources === 'string') {
+          try {
+            msg.sources = JSON.parse(msg.sources)
+          } catch (e) {
+            console.warn('Failed to parse sources:', e)
+            msg.sources = []
+          }
+        }
+        return msg
+      })
     },
     async sendMessage() {
       if (!this.inputMessage.trim()) return
@@ -340,29 +415,161 @@ export default {
   line-height: 1.5;
 }
 
+/* 展开/收起详情样式 */
+.chat-content__message__details {
+  margin-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  padding-top: 8px;
+}
+
+.chat-content__message__details-toggle {
+  background: none;
+  border: none;
+  color: #4a90e2;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.chat-content__message__details-toggle:hover {
+  background: rgba(74, 144, 226, 0.1);
+}
+
+.chat-content__message__details-content {
+  margin-top: 8px;
+  padding: 8px;
+  background: #f8f9fa;
+  border-radius: 8px;
+}
+
+/* 置信度样式 */
+.chat-content__message__confidence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.chat-content__message__confidence-label {
+  color: #666;
+  font-weight: 500;
+}
+
+.chat-content__message__confidence-value {
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-content__message__confidence-value.confidence-high {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.chat-content__message__confidence-value.confidence-medium {
+  background: #fff3e0;
+  color: #f57c00;
+}
+
+.chat-content__message__confidence-value.confidence-low {
+  background: #ffebee;
+  color: #c62828;
+}
+
+.chat-content__message__confidence-tag {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.chat-content__message__confidence-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #c62828;
+  background: #ffebee;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+/* 知识库引用样式 */
 .chat-content__message__sources {
+  margin-top: 8px;
+}
+
+.chat-content__message__sources-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 8px;
+}
+
+.chat-content__message__sources-item {
+  background: white;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 6px;
+  transition: box-shadow 0.2s;
+}
+
+.chat-content__message__sources-item:hover {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.chat-content__message__sources-item-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.chat-content__message__sources-item-icon {
+  font-size: 14px;
+}
+
+.chat-content__message__sources-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  flex: 1;
+}
+
+.chat-content__message__sources-item-score {
   font-size: 11px;
   color: #666;
-  padding-top: 6px;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  margin-top: 4px;
+  background: #f0f0f0;
+  padding: 2px 6px;
+  border-radius: 3px;
 }
 
-.chat-content__message__sources__title {
-  font-weight: 500;
-  margin-bottom: 3px;
-  color: #333;
+.chat-content__message__sources-item-content {
+  font-size: 12px;
+  color: #666;
+  line-height: 1.5;
+  padding-left: 20px;
 }
 
-.chat-content__message__sources__item {
-  margin-left: 10px;
-  list-style: disc;
-}
-
-.chat-content__message__confidence {
-  font-size: 10px;
+.chat-content__message__no-sources {
+  font-size: 12px;
   color: #999;
   font-style: italic;
+}
+
+/* 展开动画 */
+.expand-enter-active, .expand-leave-active {
+  transition: all 0.3s ease;
+  max-height: 500px;
+  overflow: hidden;
+}
+
+.expand-enter, .expand-leave-to {
+  opacity: 0;
+  max-height: 0;
 }
 
 .chat-content__message__time {
@@ -373,7 +580,7 @@ export default {
 }
 
 .chat-content__message--user .chat-content__message__sources,
-.chat-content__message--user .chat-content__message__sources__title,
+.chat-content__message--user .chat-content__message__sources-title,
 .chat-content__message--user .chat-content__message__confidence,
 .chat-content__message--user .chat-content__message__time {
   color: rgba(255, 255, 255, 0.9);
@@ -383,7 +590,7 @@ export default {
   border-top-color: rgba(255, 255, 255, 0.3);
 }
 
-.chat-content__message--user .chat-content__message__sources__title {
+.chat-content__message--user .chat-content__message__sources-title {
   color: rgba(255, 255, 255, 1);
 }
 

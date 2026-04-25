@@ -179,9 +179,24 @@ public class ChatController {
                     }
                 }
 
+                // 打印完整的 Dify 响应
+                log.info("========================================");
+                log.info("[DIFY RESPONSE] Complete response:");
+                try {
+                    String jsonResponse = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(chatResponse);
+                    log.info("[DIFY RESPONSE] {}", jsonResponse);
+                } catch (Exception e) {
+                    log.error("[DIFY RESPONSE] Failed to serialize response", e);
+                }
+                log.info("========================================");
+
                 // 提取 sources 和 confidence
+                log.info("[chat] Extracting sources and confidence from response");
                 String sourcesJson = extractSourcesJson(chatResponse);
                 Double confidence = extractConfidence(chatResponse);
+                log.info("[chat] Extracted - sourcesJson: {}, confidence: {}", 
+                    sourcesJson != null ? sourcesJson.length() : "null", 
+                    confidence);
 
                 data.put("answer", answer);
                 data.put("conversationId", chatResponse.get("conversation_id"));
@@ -189,6 +204,16 @@ public class ChatController {
                 data.put("session_id", sessionId);
                 data.put("is_registered", isRegistered);
                 data.put("workflow_type", difyService.getWorkflowType());
+                
+                // 添加 sources 和 confidence 到返回数据
+                if (sourcesJson != null) {
+                    data.put("sources", sourcesJson);
+                    log.info("[chat] Added sources to response data");
+                }
+                if (confidence != null) {
+                    data.put("confidence", confidence);
+                    log.info("[chat] Added confidence to response data: {}", confidence);
+                }
 
                 // 保存消息到数据库
                 saveMessagesToDatabase(userId, sessionId, query, answer, 
@@ -806,8 +831,52 @@ public class ChatController {
      */
     private String extractSourcesJson(Map<String, Object> chatResponse) {
         try {
+            log.info("[extractSourcesJson] Starting extraction, chatResponse keys: {}", chatResponse.keySet());
+            
+            // 临时调试：打印完整的 data 结构
+            if (chatResponse.containsKey("data")) {
+                Object dataObj = chatResponse.get("data");
+                log.info("[extractSourcesJson] data field type: {}", dataObj != null ? dataObj.getClass() : "null");
+                if (dataObj instanceof Map) {
+                    Map<String, Object> dataMap = (Map<String, Object>) dataObj;
+                    log.info("[extractSourcesJson] data keys: {}", dataMap.keySet());
+                    
+                    // 打印每个 key 的类型
+                    dataMap.forEach((key, value) -> {
+                        log.info("[extractSourcesJson] data[{}] type: {}", key, value != null ? value.getClass() : "null");
+                    });
+                    
+                    // 检查 outputs 字段
+                    if (dataMap.containsKey("outputs")) {
+                        Object outputsObj = dataMap.get("outputs");
+                        log.info("[extractSourcesJson] outputs type: {}", outputsObj != null ? outputsObj.getClass() : "null");
+                        if (outputsObj instanceof Map) {
+                            Map<String, Object> outputs = (Map<String, Object>) outputsObj;
+                            log.info("[extractSourcesJson] outputs keys: {}", outputs.keySet());
+                            
+                            // 打印 outputs 中每个 key 的类型
+                            outputs.forEach((key, value) -> {
+                                log.info("[extractSourcesJson] outputs[{}] type: {}", key, value != null ? value.getClass() : "null");
+                            });
+                        }
+                    }
+                }
+            }
+            
+            // 使用 DifyService 提取 retriever_resources
+            List<Map<String, Object>> resources = difyService.extractRetrieverResources(chatResponse);
+            log.info("[extractSourcesJson] Extracted {} resources", resources != null ? resources.size() : 0);
+            
+            if (resources != null && !resources.isEmpty()) {
+                String json = objectMapper.writeValueAsString(resources);
+                log.info("[extractSourcesJson] Returning JSON with length: {}", json.length());
+                return json;
+            }
+            
+            // 兼容旧逻辑：直接从响应中获取 sources 字段
             Object sources = chatResponse.get("sources");
             if (sources != null) {
+                log.info("[extractSourcesJson] Found sources field in response");
                 if (sources instanceof String) {
                     return (String) sources;
                 }
@@ -820,6 +889,7 @@ public class ChatController {
                     Map<String, Object> dataMap = (Map<String, Object>) dataObj;
                     Object dataSources = dataMap.get("sources");
                     if (dataSources != null) {
+                        log.info("[extractSourcesJson] Found sources in data field");
                         if (dataSources instanceof String) {
                             return (String) dataSources;
                         }
@@ -827,6 +897,8 @@ public class ChatController {
                     }
                 }
             }
+            
+            log.info("[extractSourcesJson] No sources found");
         } catch (Exception e) {
             log.warn("Failed to extract sources from response: {}", e.getMessage());
         }
@@ -838,16 +910,22 @@ public class ChatController {
      */
     private Double extractConfidence(Map<String, Object> chatResponse) {
         try {
+            // 优先从响应中直接获取 confidence
             Object confidence = chatResponse.get("confidence");
             if (confidence != null) {
                 if (confidence instanceof Number) {
-                    return ((Number) confidence).doubleValue();
+                    Double confValue = ((Number) confidence).doubleValue();
+                    log.info("[extractConfidence] Extracted confidence from response: {}", confValue);
+                    return confValue;
                 }
                 if (confidence instanceof String) {
-                    return Double.parseDouble((String) confidence);
+                    Double confValue = Double.parseDouble((String) confidence);
+                    log.info("[extractConfidence] Parsed confidence from string: {}", confValue);
+                    return confValue;
                 }
             }
             
+            // 从 data 中获取 confidence
             if (chatResponse.containsKey("data")) {
                 Object dataObj = chatResponse.get("data");
                 if (dataObj instanceof Map) {
@@ -855,14 +933,39 @@ public class ChatController {
                     Object dataConfidence = dataMap.get("confidence");
                     if (dataConfidence != null) {
                         if (dataConfidence instanceof Number) {
-                            return ((Number) dataConfidence).doubleValue();
+                            Double confValue = ((Number) dataConfidence).doubleValue();
+                            log.info("[extractConfidence] Extracted confidence from data: {}", confValue);
+                            return confValue;
                         }
                         if (dataConfidence instanceof String) {
-                            return Double.parseDouble((String) dataConfidence);
+                            Double confValue = Double.parseDouble((String) dataConfidence);
+                            log.info("[extractConfidence] Parsed confidence from data string: {}", confValue);
+                            return confValue;
                         }
                     }
                 }
             }
+            
+            // 从 retriever_resources 的 score 计算置信度
+            List<Map<String, Object>> resources = difyService.extractRetrieverResources(chatResponse);
+            if (resources != null && !resources.isEmpty()) {
+                double totalScore = 0.0;
+                int count = 0;
+                for (Map<String, Object> res : resources) {
+                    Object scoreObj = res.get("score");
+                    if (scoreObj instanceof Number) {
+                        totalScore += ((Number) scoreObj).doubleValue();
+                        count++;
+                    }
+                }
+                if (count > 0) {
+                    Double avgScore = totalScore / count;
+                    log.info("[extractConfidence] Calculated confidence from {} resources, avg score: {}", count, avgScore);
+                    return avgScore;
+                }
+            }
+            
+            log.debug("[extractConfidence] No confidence found in response");
         } catch (Exception e) {
             log.warn("Failed to extract confidence from response: {}", e.getMessage());
         }
