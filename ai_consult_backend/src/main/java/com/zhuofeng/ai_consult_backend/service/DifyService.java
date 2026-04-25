@@ -557,7 +557,7 @@ public class DifyService {
     public Mono<String> uploadDocumentToKnowledgeBase(File file, String fileName, String knowledgeBaseId) {
         log.info("上传文档到指定知识库: {}, 文件名: {}", knowledgeBaseId, fileName);
 
-        String data = buildDataConfig();
+        String data = buildDataConfigWithName(fileName);
 
         LinkedMultiValueMap<String, Object> multipartData = new LinkedMultiValueMap<>();
         multipartData.add("data", data);
@@ -578,6 +578,62 @@ public class DifyService {
                     Map<String, Object> document = (Map<String, Object>) response.get("document");
                     return (String) document.get("id");
                 });
+    }
+
+    private String buildDataConfigWithName(String documentName) {
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, Object> config = new HashMap<>();
+
+            config.put("name", documentName);
+            config.put("indexing_technique", "high_quality");
+            config.put("doc_form", "hierarchical_model");
+
+            Map<String, Object> processRule = new HashMap<>();
+            processRule.put("mode", "hierarchical");
+
+            Map<String, Object> rules = new HashMap<>();
+
+            Map<String, Object> segmentation = new HashMap<>();
+            segmentation.put("separator", "###");
+            segmentation.put("max_tokens", 1000);
+            rules.put("segmentation", segmentation);
+
+            rules.put("parent_mode", "paragraph");
+
+            Map<String, Object> subchunkSegmentation = new HashMap<>();
+            subchunkSegmentation.put("separator", "&&&&");
+            subchunkSegmentation.put("max_tokens", 512);
+            subchunkSegmentation.put("overlap", 50);
+            rules.put("subchunk_segmentation", subchunkSegmentation);
+
+            java.util.List<Map<String, Object>> preProcessingRules = new java.util.ArrayList<>();
+
+            Map<String, Object> removeExtraSpaces = new HashMap<>();
+            removeExtraSpaces.put("id", "remove_extra_spaces");
+            removeExtraSpaces.put("enabled", true);
+            preProcessingRules.add(removeExtraSpaces);
+
+            Map<String, Object> removeUrlsEmails = new HashMap<>();
+            removeUrlsEmails.put("id", "remove_urls_emails");
+            removeUrlsEmails.put("enabled", false);
+            preProcessingRules.add(removeUrlsEmails);
+
+            rules.put("pre_processing_rules", preProcessingRules);
+
+            processRule.put("rules", rules);
+            config.put("process_rule", processRule);
+
+            Map<String, Object> summarySetting = new HashMap<>();
+            summarySetting.put("enable", false);
+            config.put("summary_index_setting", summarySetting);
+
+            return mapper.writeValueAsString(config);
+
+        } catch (Exception e) {
+            log.error("构建父子分段配置失败", e);
+            return "{\"name\":\"" + documentName + "\",\"indexing_technique\":\"high_quality\",\"doc_form\":\"hierarchical_model\",\"process_rule\":{\"mode\":\"hierarchical\"}}";
+        }
     }
 
     /**

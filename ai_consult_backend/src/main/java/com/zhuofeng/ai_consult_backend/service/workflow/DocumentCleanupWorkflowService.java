@@ -218,7 +218,7 @@ public class DocumentCleanupWorkflowService {
                 log.info("上传 TXT 文件到 Dify 知识库: {}", knowledgeBaseId);
                 String documentId = difyService.uploadDocumentToKnowledgeBase(
                         chunkedFile,
-                        task.getFileName() + "_chunked.txt",
+                        task.getFileName(),
                         knowledgeBaseId).block();
 
                 Map<String, Object> resultData = new HashMap<>();
