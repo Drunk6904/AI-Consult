@@ -4892,3 +4892,45 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 适合导出为Word格式提交
 
 ---
+
+## 五十四、微信接入架构设计文档（细化实施版）
+
+### 54.1 任务背景
+
+用户要求设计微信接入方案，预留接口，确保细节落实到位、逻辑闭环、能正确实施。
+
+### 54.2 完成内容
+
+1. 深入分析现有代码集成点（ChatMessage、ChatSession、DifyService、SecurityConfig、AuthService、SystemConfigService等）
+2. 设计微信5秒超时解决方案（异步处理 + 客服消息接口）
+3. 设计微信用户与系统用户映射方案（自动注册 + 手动绑定组合）
+4. 完成PostgreSQL DDL、JPA实体、Repository、Service、Controller完整代码设计
+5. 明确现有代码修改清单（ChatMessageService channel参数、SecurityConfig放行等）
+6. 编写完整消息流转时序图和OAuth授权流程图
+7. 列出微信后台配置清单、本地调试方案、测试验证清单、风险应对
+
+### 54.3 关键设计决策
+
+| 决策项 | 选择 | 原因 |
+|-------|------|------|
+| 5秒超时 | 异步+客服消息接口 | Dify响应可能5-15秒，同步会超时 |
+| 数据库 | PostgreSQL语法 | 项目使用PostgreSQL |
+| 配置管理 | 复用system_config表 | 已有热更新机制 |
+| 用户映射 | 自动注册+手动绑定 | 兼顾无感体验和安全性 |
+| channel参数 | 方法重载兼容 | 不破坏Web端现有调用 |
+
+### 54.4 文件变更清单
+
+| 操作 | 文件 | 说明 |
+|------|------|------|
+| 新增 | `docs/微信接入架构设计文档.md` | 完整设计文档v2.0 |
+
+### 54.5 验证结果
+
+- ✅ 设计文档包含完整可编译的代码
+- ✅ 所有集成点已确认（ChatMessageService channel硬编码、SecurityConfig放行等）
+- ✅ 5秒超时问题有明确解决方案
+- ✅ 实施步骤按依赖顺序排列
+- ✅ 风险识别和应对措施完整
+
+---
