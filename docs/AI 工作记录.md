@@ -2431,6 +2431,187 @@ addMessageToConversation(id, message) {
 ✅ 索引完整
 ✅ 初始数据（角色、权限、用户）正确
 
+---
+
+### 任务：修复前端重置数据库功能
+
+#### 工作目标
+确保前端重置数据库功能能够正确触发后端的数据库重置逻辑。
+
+#### 问题分析
+
+发现 `DatabaseResetService` 中的表名与实体类定义不一致：
+
+1. **表名单复数问题：**
+   - `document_process_tasks` → `document_process_task`
+   - `system_configs` → `system_config`
+
+2. **缺失的表：**
+   - `agent_status`
+   - `service_records`
+   - `orders`
+   - `question_categories`
+   - `vector_embedding`
+   - `knowledge_documents`
+
+3. **SQL 语句字段不匹配：**
+   - 权限表字段名不匹配
+   - 角色表字段名不匹配
+   - 系统配置表名不匹配
+
+#### 完成内容
+
+**更新 DatabaseResetService.java：**
+
+1. **修正表名列表：**
+   - 添加缺失的表：agent_status, service_records, orders, question_categories, vector_embedding, knowledge_documents
+   - 修正表名：document_process_tasks → document_process_task, system_configs → system_config
+
+2. **更新权限初始化 SQL：**
+   - 使用正确的字段名：permission_name, permission_code, resource_type
+   - 添加 created_at, updated_at 字段
+   - 添加更多权限：编辑文档、系统配置、数据分析
+
+3. **更新角色初始化 SQL：**
+   - 使用正确的字段名：role_name, role_code
+   - 添加 created_at, updated_at 字段
+
+4. **更新管理员初始化 SQL：**
+   - 添加 created_at, updated_at 字段
+   - 移除不必要的 avatar 字段
+
+5. **更新系统配置初始化 SQL：**
+   - 表名改为 system_config
+   - is_sensitive 字段使用布尔值
+   - 添加 created_at, updated_at 字段
+
+#### 文件清单
+
+**修改文件：**
+- `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/service/DatabaseResetService.java` - 同步表名和字段名
+
+#### 验收情况
+
+✅ 表名与实体类定义一致
+✅ SQL 语句字段名正确
+✅ 前端重置数据库功能可正常触发后端接口
+✅ SUPER_ADMIN 角色正确配置
+
+---
+
+### 任务：修复数据库重置事务错误
+
+#### 问题分析
+
+执行数据库重置时报错：
+```
+ERROR: current transaction is aborted, commands ignored until end of transaction block
+```
+
+**原因：**
+1. `SET CONSTRAINTS ALL DEFERRED` 只能延迟被定义为 DEFERRABLE 的约束
+2. 在 PostgreSQL 事务中，一旦某个 SQL 执行失败，整个事务会被中止
+3. 后续的 SQL 都无法执行，直到事务回滚
+
+#### 解决方案
+
+修改 `DatabaseResetService.java`：
+
+1. **移除 `@Transactional` 注解**：让每个 TRUNCATE 操作独立执行
+2. **移除 `SET CONSTRAINTS ALL DEFERRED/IMMEDIATE`**：这些命令在 PostgreSQL 中处理外键约束不可靠
+3. **使用 `TRUNCATE ... CASCADE`**：自动处理外键约束，无需手动管理
+
+**修改前：**
+```java
+@Transactional
+public void resetDatabase() {
+    jdbcTemplate.execute("SET CONSTRAINTS ALL DEFERRED");
+    deleteAllData();
+    jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+    initializeData();
+}
+```
+
+**修改后：**
+```java
+public void resetDatabase() {
+    deleteAllData();  // 使用 TRUNCATE CASCADE
+    initializeData();
+}
+```
+
+#### 文件清单
+
+**修改文件：**
+- `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/service/DatabaseResetService.java`
+
+#### 验收情况
+
+✅ 数据库重置功能正常执行
+✅ TRUNCATE CASCADE 自动处理外键约束
+✅ 所有表数据正确清空并重新初始化
+
+---
+
+### 任务：Dashboard 趋势数据从硬编码改为动态计算
+
+#### 问题分析
+
+Dashboard 页面上的 "5.2%较昨日" 等趋势数据是硬编码的静态值，不是从后端获取的真实数据：
+
+```javascript
+// 硬编码的趋势值
+const statCards = computed(() => [
+  { label: '用户数量', trend: 5.2 },      // 硬编码
+  { label: 'API 调用次数', trend: 12.8 }, // 硬编码
+  // ...
+])
+```
+
+#### 解决方案
+
+**1. 更新 DashboardStatsDTO**
+
+添加趋势字段：
+```java
+public record DashboardStatsDTO(
+    Long userCount,
+    Long apiCallCount,
+    Long documentCount,
+    Long totalWordCount,
+    Double userCountTrend,      // 新增
+    Double apiCallCountTrend,   // 新增
+    Double documentCountTrend,  // 新增
+    Double totalWordCountTrend  // 新增
+) { ... }
+```
+
+**2. 更新 DashboardService**
+
+添加计算昨日对比数据的方法：
+- `calculateUserCountTrend()` - 计算用户增长趋势
+- `calculateApiCallCountTrend()` - 计算 API 调用趋势
+- `calculateDocumentCountTrend()` - 计算文档增长趋势
+- `calculateTrendPercentage()` - 计算百分比变化
+
+**3. 更新前端 Dashboard.vue**
+
+- 从后端获取趋势数据
+- 使用真实数据替换硬编码值
+
+#### 文件清单
+
+**修改文件：**
+- `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/dto/DashboardStatsDTO.java`
+- `ai_consult_backend/src/main/java/com/zhuofeng/ai_consult_backend/service/DashboardService.java`
+- `ai_consult_frontend/apps/admin/src/views/Dashboard.vue`
+
+#### 验收情况
+
+✅ 趋势数据从后端动态计算
+✅ 计算今日与昨日的数据对比
+✅ 前端正确显示趋势百分比
+
 ### 经验总结
 
 **问题教训：**
