@@ -24,8 +24,6 @@ import java.util.regex.Pattern;
 @Service
 public class ContentCleanerService {
 
-    private static final int CLEANING_CHUNK_SIZE = 3000;
-    private static final int CLEANING_OVERLAP_SIZE = 500;
     private static final String CLEANING_PROMPT_NAME = "content_cleaner";
     private static final String OUTLINE_PLACEHOLDER = "{{OUTLINE_PLACEHOLDER}}";
     private static final String CONTENT_PLACEHOLDER = "{{CONTENT_PLACEHOLDER}}";
@@ -56,7 +54,11 @@ public class ContentCleanerService {
     public Mono<Map<String, Object>> cleanContent(String content, String outline, java.util.function.Consumer<ProgressInfo> progressCallback) {
         log.info("开始清洗文档内容，内容长度：{} 字符", content.length());
 
-        List<String> chunks = textChunkerService.chunkText(content, CLEANING_CHUNK_SIZE, CLEANING_OVERLAP_SIZE);
+        int contentChunkSize = llmConfigService.getChunkerContentSize();
+        int contentOverlapSize = llmConfigService.getChunkerContentOverlap();
+        log.info("使用分块配置：contentChunkSize={}, contentOverlapSize={}", contentChunkSize, contentOverlapSize);
+
+        List<String> chunks = textChunkerService.chunkText(content, contentChunkSize, contentOverlapSize);
         log.info("将文档分为 {} 个切片进行清洗", chunks.size());
 
         int parallelCount = llmConfigService.getLlmParallelCount();

@@ -4934,3 +4934,94 @@ dify.chunking.child_delimiter=${DIFY_CHUNKING_CHILD_DELIMITER:&&&&}
 - ✅ 风险识别和应对措施完整
 
 ---
+
+## 五十五、文本分块配置功能完善
+
+**完成日期**: 2026-04-26
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 55.1 问题描述
+
+前端系统配置页面已有文本分块配置项（大纲分块大小/重叠、内容分块大小/重叠），但后端服务使用的是硬编码值，没有从 `LLMConfigService` 获取配置。
+
+### 55.2 问题分析
+
+**OutlineGeneratorService.java**:
+- 使用硬编码值 `OUTLINE_CHUNK_SIZE = 15000`, `OUTLINE_OVERLAP_SIZE = 500`
+- 没有使用 `LLMConfigService.getChunkerOutlineSize()` 和 `getChunkerOutlineOverlap()`
+
+**ContentCleanerService.java**:
+- 使用硬编码值 `CLEANING_CHUNK_SIZE = 3000`, `CLEANING_OVERLAP_SIZE = 500`
+- 没有使用 `LLMConfigService.getChunkerContentSize()` 和 `getChunkerContentOverlap()`
+
+### 55.3 修复内容
+
+#### 55.3.1 OutlineGeneratorService.java 修改
+
+**移除硬编码常量**:
+```java
+// 删除
+private static final int OUTLINE_CHUNK_SIZE = 15000;
+private static final int OUTLINE_OVERLAP_SIZE = 500;
+```
+
+**使用动态配置**:
+```java
+public Mono<String> generateOutline(String content, java.util.function.Consumer<ProgressInfo> progressCallback) {
+    log.info("开始生成文档大纲，内容长度: {} 字符", content.length());
+
+    int outlineChunkSize = llmConfigService.getChunkerOutlineSize();
+    int outlineOverlapSize = llmConfigService.getChunkerOutlineOverlap();
+    log.info("使用分块配置：outlineChunkSize={}, outlineOverlapSize={}", outlineChunkSize, outlineOverlapSize);
+
+    List<String> chunks = textChunkerService.chunkText(content, outlineChunkSize, outlineOverlapSize);
+    // ...
+}
+```
+
+#### 55.3.2 ContentCleanerService.java 修改
+
+**移除硬编码常量**:
+```java
+// 删除
+private static final int CLEANING_CHUNK_SIZE = 3000;
+private static final int CLEANING_OVERLAP_SIZE = 500;
+```
+
+**使用动态配置**:
+```java
+public Mono<Map<String, Object>> cleanContent(String content, String outline, java.util.function.Consumer<ProgressInfo> progressCallback) {
+    log.info("开始清洗文档内容，内容长度：{} 字符", content.length());
+
+    int contentChunkSize = llmConfigService.getChunkerContentSize();
+    int contentOverlapSize = llmConfigService.getChunkerContentOverlap();
+    log.info("使用分块配置：contentChunkSize={}, contentOverlapSize={}", contentChunkSize, contentOverlapSize);
+
+    List<String> chunks = textChunkerService.chunkText(content, contentChunkSize, contentOverlapSize);
+    // ...
+}
+```
+
+#### 55.3.3 LLMConfigServiceTest.java 修复
+
+**添加缺失的 mock**:
+```java
+when(systemConfigService.getConfigOrDefault("llm.parallel.count", "5")).thenReturn("10");
+```
+
+### 55.4 文件变更清单
+
+**后端修改**:
+- `OutlineGeneratorService.java` - 移除硬编码，使用 LLMConfigService 获取分块配置
+- `ContentCleanerService.java` - 移除硬编码，使用 LLMConfigService 获取分块配置
+- `LLMConfigServiceTest.java` - 添加 llm.parallel.count 的 mock
+
+### 55.5 验证结果
+- ✅ 后端编译成功
+- ✅ LLMConfigServiceTest 测试通过
+- ✅ OutlineGeneratorServiceTest 测试通过
+- ✅ ContentCleanerServiceTest 测试通过
+- ✅ 文本分块配置现在可以从前端系统配置页面动态调整
+
+---

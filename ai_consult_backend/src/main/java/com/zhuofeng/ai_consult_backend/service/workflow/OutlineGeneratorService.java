@@ -23,8 +23,6 @@ import java.util.regex.Pattern;
 @Service
 public class OutlineGeneratorService {
 
-    private static final int OUTLINE_CHUNK_SIZE = 15000;
-    private static final int OUTLINE_OVERLAP_SIZE = 500;
     private static final String OUTLINE_PROMPT_NAME = "outline_generator";
 
     private final TextChunkerService textChunkerService;
@@ -50,7 +48,11 @@ public class OutlineGeneratorService {
     public Mono<String> generateOutline(String content, java.util.function.Consumer<ProgressInfo> progressCallback) {
         log.info("开始生成文档大纲，内容长度: {} 字符", content.length());
 
-        List<String> chunks = textChunkerService.chunkText(content, OUTLINE_CHUNK_SIZE, OUTLINE_OVERLAP_SIZE);
+        int outlineChunkSize = llmConfigService.getChunkerOutlineSize();
+        int outlineOverlapSize = llmConfigService.getChunkerOutlineOverlap();
+        log.info("使用分块配置：outlineChunkSize={}, outlineOverlapSize={}", outlineChunkSize, outlineOverlapSize);
+
+        List<String> chunks = textChunkerService.chunkText(content, outlineChunkSize, outlineOverlapSize);
         log.info("将文档分为 {} 个切片进行处理", chunks.size());
 
         int parallelCount = llmConfigService.getLlmParallelCount();

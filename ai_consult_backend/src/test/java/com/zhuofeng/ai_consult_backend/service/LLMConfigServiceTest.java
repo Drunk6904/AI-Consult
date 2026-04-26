@@ -32,6 +32,7 @@ public class LLMConfigServiceTest {
     @Test
     void testGetLLMConfig() {
         when(systemConfigService.getConfigOrDefault("llm.provider", "openai")).thenReturn("ollama");
+        when(systemConfigService.getConfigOrDefault("llm.parallel.count", "5")).thenReturn("10");
         when(systemConfigService.getConfigOrDefault("llm.ollama.baseUrl", "http://localhost:11434"))
                 .thenReturn("http://test-ollama:11434");
         when(systemConfigService.getConfigOrDefault("llm.ollama.model", "gemma4:e2b")).thenReturn("llama3");
@@ -48,6 +49,7 @@ public class LLMConfigServiceTest {
 
         assertNotNull(config);
         assertEquals("ollama", config.getLlmProvider());
+        assertEquals(10, config.getLlmParallelCount());
         assertEquals("http://test-ollama:11434", config.getOllamaBaseUrl());
         assertEquals("llama3", config.getOllamaModel());
         assertEquals("test-api-key", config.getOpenaiApiKey());
