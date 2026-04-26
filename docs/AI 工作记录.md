@@ -2337,6 +2337,100 @@ addMessageToConversation(id, message) {
    - 切换回来
    - 验证：所有轮次的对话都完整显示
 
+---
+
+## 2026-04-26 第 21 天：数据库初始化脚本与实体类同步
+
+### 任务：检查并更新数据库初始化脚本
+
+#### 工作目标
+检查当前的数据库表结构（实体类定义）和初始化数据库脚本是否一致，如果存在差异则更新脚本。
+
+#### 问题分析
+
+经过对比分析，发现实体类和初始化脚本之间存在大量差异：
+
+**1. users 表差异：**
+- status 字段类型不同：实体类用 Integer，脚本用 VARCHAR
+- 实体类多了 profile 字段
+- 实体类 email 有 unique 约束
+
+**2. roles 表差异：**
+- 字段名不同：role_name vs name, role_code vs code
+- 实体类多了 status, updated_at 字段
+
+**3. permissions 表差异：**
+- 字段名不同：permission_name vs name, permission_code vs code, resource_type vs type
+- 实体类多了 parent_id, icon, sort_order, status, updated_at 字段
+
+**4. chat_sessions 表差异：**
+- 实体类多了 session_key, dify_conversation_id, transfer_record_id, session_mode, status, message_count, last_message_time, last_message_preview, expired_at 字段
+
+**5. chat_messages 表差异：**
+- 实体类多了 message_id, message_type, sources, dify_message_id, is_read, confidence, channel 字段
+
+**6. system_config 表差异：**
+- 表名不同：system_config vs system_configs
+- 实体类多了 is_sensitive 字段
+
+**7. transfer_records 表差异：**
+- 实体类多了 ai_history, session_status, last_message_at, timeout_minutes 字段
+
+**8. 缺失的表：**
+- orders（订单表）
+- service_records（服务记录表）
+- agent_status（客服状态表）
+- customer_service_messages（人工客服消息表）
+- document_process_task（文档处理任务表）
+- question_categories（问题分类表）
+
+#### 完成内容
+
+**更新 init-db.sql 脚本，主要改动：**
+
+1. **修正字段名和类型：**
+   - users 表：status 改为 INTEGER，添加 profile 字段，email 添加 UNIQUE 约束
+   - roles 表：字段名改为 role_name, role_code，添加 status, updated_at 字段
+   - permissions 表：字段名改为 permission_name, permission_code, resource_type，添加 parent_id, icon, sort_order, status, updated_at 字段
+
+2. **扩展表结构：**
+   - chat_sessions 表：添加 session_key, dify_conversation_id, transfer_record_id, session_mode, status, message_count, last_message_time, last_message_preview, expired_at 字段
+   - chat_messages 表：添加 message_id, message_type, sources, dify_message_id, is_read, confidence, channel 字段
+   - system_config 表：表名改为 system_config，添加 is_sensitive 字段
+   - transfer_records 表：添加 ai_history, session_status, last_message_at, timeout_minutes 字段
+
+3. **新增表：**
+   - orders 表：订单管理
+   - service_records 表：服务记录管理
+   - agent_status 表：客服状态管理
+   - customer_service_messages 表：人工客服消息
+   - document_process_task 表：文档处理任务
+   - question_categories 表：问题分类
+
+4. **优化索引：**
+   - 添加 orders, service_records, agent_status, customer_service_messages, transfer_records, document_process_task 的索引
+
+5. **调整表创建顺序：**
+   - transfer_records 表移到 customer_service_messages 表之前，解决外键引用问题
+
+6. **更新初始数据：**
+   - 角色：添加 AGENT 角色
+   - 权限：添加客服工作台、数据分析权限，更新字段名
+   - 角色权限关联：ADMIN 分配所有权限，USER 分配基本权限，AGENT 分配客服相关权限
+
+#### 文件清单
+
+**修改文件：**
+- `scripts/init-db.sql` - 同步实体类定义的数据库初始化脚本
+
+#### 验收情况
+
+✅ 所有实体类对应的表结构都已包含在初始化脚本中
+✅ 字段名、类型、约束与实体类定义一致
+✅ 外键关系正确
+✅ 索引完整
+✅ 初始数据（角色、权限、用户）正确
+
 ### 经验总结
 
 **问题教训：**
