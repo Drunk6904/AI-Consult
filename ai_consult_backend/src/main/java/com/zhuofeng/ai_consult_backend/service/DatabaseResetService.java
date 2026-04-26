@@ -9,7 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.List;
@@ -45,23 +44,17 @@ public class DatabaseResetService {
 
     /**
      * 重置数据库：删除所有表数据并重新初始化
+     * 注意：不使用 @Transactional，让每个 TRUNCATE 独立执行
      */
-    @Transactional
     public void resetDatabase() {
         log.warn("⚠️  开始执行数据库重置操作...");
         
         try {
-            // 1. 禁用外键约束检查
-            jdbcTemplate.execute("SET CONSTRAINTS ALL DEFERRED");
-            
-            // 2. 删除所有表的数据（按顺序）
+            // 1. 删除所有表的数据（使用 CASCADE 自动处理外键）
             log.info("正在清空表数据...");
             deleteAllData();
             
-            // 3. 重新启用外键约束
-            jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
-            
-            // 4. 重新初始化基础数据
+            // 2. 重新初始化基础数据
             log.info("正在重新初始化基础数据...");
             initializeData();
             
@@ -75,20 +68,25 @@ public class DatabaseResetService {
 
     /**
      * 删除所有表的数据
+     * 使用 TRUNCATE CASCADE 自动处理外键约束
      */
     private void deleteAllData() {
-        // 注意：需要按外键约束顺序删除
+        // 使用 CASCADE 自动处理外键约束，不需要按顺序
         List<String> tables = Arrays.asList(
-            // 关联表先删除
             "user_roles",
             "role_permissions",
-            // 主表
             "chat_messages",
             "chat_sessions",
             "customer_service_messages",
-            "document_process_tasks",
+            "agent_status",
             "transfer_records",
-            "system_configs",
+            "service_records",
+            "orders",
+            "document_process_task",
+            "question_categories",
+            "vector_embedding",
+            "knowledge_documents",
+            "system_config",
             "users",
             "roles",
             "permissions"
@@ -96,9 +94,7 @@ public class DatabaseResetService {
         
         for (String table : tables) {
             try {
-                // 先尝试检查表是否存在
-                jdbcTemplate.queryForObject("SELECT 1 FROM " + table + " LIMIT 1", Integer.class);
-                // 使用 TRUNCATE 快速清空表
+                // 使用 TRUNCATE CASCADE 自动处理外键约束
                 jdbcTemplate.execute("TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE");
                 log.info("已清空表：{}", table);
             } catch (Exception e) {
@@ -130,47 +126,65 @@ public class DatabaseResetService {
     private void initPermissions() {
         log.info("初始化权限数据...");
         
-        String[] permissions = {
+        // 权限数据：permission_name, permission_code, resource_type, parent_id, path, icon, sort_order, status
+        String[][] permissions = {
             // 知识库管理权限
-            "('知识库管理', 'knowledge:manage', 'MENU', 0, '/knowledge', 'folder', 1, 1)",
-            "('查看知识库', 'knowledge:read', 'BUTTON', 1, NULL, NULL, 1, 1)",
-            "('上传文档', 'knowledge:upload', 'BUTTON', 1, NULL, NULL, 2, 1)",
-            "('删除文档', 'knowledge:delete', 'BUTTON', 1, NULL, NULL, 3, 1)",
+            {"知识库管理", "knowledge:manage", "MENU", "0", "/knowledge", "folder", "1", "1"},
+            {"查看知识库", "knowledge:read", "BUTTON", "1", null, null, "1", "1"},
+            {"上传文档", "knowledge:upload", "BUTTON", "1", null, null, "2", "1"},
+            {"删除文档", "knowledge:delete", "BUTTON", "1", null, null, "3", "1"},
+            {"编辑文档", "knowledge:edit", "BUTTON", "1", null, null, "4", "1"},
             
             // 聊天功能权限
-            "('发送消息', 'chat:send', 'BUTTON', 0, NULL, 'chat', 2, 1)",
-            "('查看历史', 'chat:history', 'BUTTON', 0, NULL, 'history', 3, 1)",
-            "('管理会话', 'chat:manage', 'BUTTON', 0, NULL, 'settings', 4, 1)",
+            {"发送消息", "chat:send", "BUTTON", "0", null, "chat", "2", "1"},
+            {"查看历史", "chat:history", "BUTTON", "0", null, "history", "3", "1"},
+            {"管理会话", "chat:manage", "BUTTON", "0", null, "settings", "4", "1"},
             
             // 用户管理权限
-            "('用户管理', 'user:manage', 'MENU', 0, '/users', 'users', 5, 1)",
-            "('查看用户', 'user:read', 'BUTTON', 9, NULL, NULL, 1, 1)",
-            "('创建用户', 'user:create', 'BUTTON', 9, NULL, NULL, 2, 1)",
-            "('更新用户', 'user:update', 'BUTTON', 9, NULL, NULL, 3, 1)",
-            "('删除用户', 'user:delete', 'BUTTON', 9, NULL, NULL, 4, 1)",
-            "('分配角色', 'user:role', 'BUTTON', 9, NULL, NULL, 5, 1)",
+            {"用户管理", "user:manage", "MENU", "0", "/users", "user", "5", "1"},
+            {"查看用户", "user:view", "BUTTON", "9", null, null, "1", "1"},
+            {"创建用户", "user:create", "BUTTON", "9", null, null, "2", "1"},
+            {"更新用户", "user:update", "BUTTON", "9", null, null, "3", "1"},
+            {"删除用户", "user:delete", "BUTTON", "9", null, null, "4", "1"},
+            {"分配角色", "user:role", "BUTTON", "9", null, null, "5", "1"},
             
             // 角色管理权限
-            "('角色管理', 'role:manage', 'MENU', 0, '/roles', 'shield', 6, 1)",
-            "('查看角色', 'role:read', 'BUTTON', 14, NULL, NULL, 1, 1)",
-            "('创建角色', 'role:create', 'BUTTON', 14, NULL, NULL, 2, 1)",
-            "('更新角色', 'role:update', 'BUTTON', 14, NULL, NULL, 3, 1)",
-            "('删除角色', 'role:delete', 'BUTTON', 14, NULL, NULL, 4, 1)",
-            "('分配权限', 'role:permission', 'BUTTON', 14, NULL, NULL, 5, 1)",
+            {"角色管理", "role:manage", "MENU", "0", "/roles", "shield", "6", "1"},
+            {"查看角色", "role:view", "BUTTON", "14", null, null, "1", "1"},
+            {"创建角色", "role:create", "BUTTON", "14", null, null, "2", "1"},
+            {"更新角色", "role:update", "BUTTON", "14", null, null, "3", "1"},
+            {"删除角色", "role:delete", "BUTTON", "14", null, null, "4", "1"},
+            {"分配权限", "role:permission", "BUTTON", "14", null, null, "5", "1"},
 
-            "('查看客服功能', 'customer_service:view', 'MENU', 0, '/customer-service', 'headset', 7, 1)",
-            "('客服聊天', 'customer_service:chat', 'BUTTON', 20, NULL, NULL, 1, 1)",
-            "('抢单', 'customer_service:grab', 'BUTTON', 20, NULL, NULL, 2, 1)",
-            "('转接会话', 'customer_service:transfer', 'BUTTON', 20, NULL, NULL, 3, 1)",
-            "('结束会话', 'customer_service:end_session', 'BUTTON', 20, NULL, NULL, 4, 1)"
+            // 客服功能权限
+            {"查看客服功能", "customer_service:view", "MENU", "0", "/customer-service", "headset", "7", "1"},
+            {"客服聊天", "customer_service:chat", "BUTTON", "20", null, null, "1", "1"},
+            {"抢单", "customer_service:grab", "BUTTON", "20", null, null, "2", "1"},
+            {"转接会话", "customer_service:transfer", "BUTTON", "20", null, null, "3", "1"},
+            {"结束会话", "customer_service:end_session", "BUTTON", "20", null, null, "4", "1"},
+            
+            // 系统配置权限
+            {"系统配置", "settings:manage", "MENU", "0", "/settings", "setting", "8", "1"},
+            {"查看配置", "settings:view", "BUTTON", "25", null, null, "1", "1"},
+            {"编辑配置", "settings:edit", "BUTTON", "25", null, null, "2", "1"},
+            
+            // 数据分析权限
+            {"数据分析", "analytics:view", "MENU", "0", "/analytics", "chart", "9", "1"}
         };
         
-        for (String permission : permissions) {
+        for (String[] p : permissions) {
             try {
-                String sql = "INSERT INTO permissions (permission_name, permission_code, resource_type, parent_id, path, icon, sort_order, status) VALUES " + permission;
+                String sql = String.format(
+                    "INSERT INTO permissions (permission_name, permission_code, resource_type, parent_id, path, icon, sort_order, status, created_at, updated_at) " +
+                    "VALUES ('%s', '%s', '%s', %s, %s, %s, %s, %s, NOW(), NOW())",
+                    p[0], p[1], p[2], p[3], 
+                    p[4] != null ? "'" + p[4] + "'" : "NULL",
+                    p[5] != null ? "'" + p[5] + "'" : "NULL",
+                    p[6], p[7]
+                );
                 jdbcTemplate.execute(sql);
             } catch (Exception e) {
-                log.warn("插入权限失败：{}", e.getMessage());
+                log.warn("插入权限失败：{} - {}", p[1], e.getMessage());
             }
         }
     }
@@ -181,21 +195,25 @@ public class DatabaseResetService {
     private void initRoles() {
         log.info("初始化角色数据...");
         
-        // 插入角色
-        String[] roles = {
-            "('超级管理员', 'SUPER_ADMIN', '系统最高权限，可管理所有功能和用户', 1)",
-            "('管理员', 'ADMIN', '管理知识库、用户和聊天记录', 1)",
-            "('普通用户', 'USER', '使用聊天功能，管理个人知识库', 1)",
-            "('访客', 'GUEST', '仅可使用聊天功能', 1)",
-            "('客服人员', 'AGENT', '客服人员，处理用户转人工请求', 1)"
+        // 角色数据：role_name, role_code, description, status
+        String[][] roles = {
+            {"超级管理员", "SUPER_ADMIN", "系统最高权限，可管理所有功能和用户", "1"},
+            {"管理员", "ADMIN", "管理知识库、用户和聊天记录", "1"},
+            {"普通用户", "USER", "使用聊天功能，管理个人知识库", "1"},
+            {"访客", "GUEST", "仅可使用聊天功能", "1"},
+            {"客服人员", "AGENT", "客服人员，处理用户转人工请求", "1"}
         };
         
-        for (String role : roles) {
+        for (String[] r : roles) {
             try {
-                String sql = "INSERT INTO roles (role_name, role_code, description, status) VALUES " + role;
+                String sql = String.format(
+                    "INSERT INTO roles (role_name, role_code, description, status, created_at, updated_at) " +
+                    "VALUES ('%s', '%s', '%s', %s, NOW(), NOW())",
+                    r[0], r[1], r[2], r[3]
+                );
                 jdbcTemplate.execute(sql);
             } catch (Exception e) {
-                log.warn("插入角色失败：{}", e.getMessage());
+                log.warn("插入角色失败：{} - {}", r[1], e.getMessage());
             }
         }
         
@@ -243,8 +261,11 @@ public class DatabaseResetService {
         
         try {
             String encodedPassword = passwordEncoder.encode("admin");
-            String sql = "INSERT INTO users (username, email, password, status, avatar) VALUES " +
-                        "('admin', 'admin@qq.com', '" + encodedPassword + "', 1, '')";
+            String sql = String.format(
+                "INSERT INTO users (username, email, password, status, created_at, updated_at) " +
+                "VALUES ('admin', 'admin@qq.com', '%s', 1, NOW(), NOW())",
+                encodedPassword
+            );
             jdbcTemplate.execute(sql);
             
             // 分配 SUPER_ADMIN 角色
@@ -264,20 +285,19 @@ public class DatabaseResetService {
     private void initSystemConfig() {
         log.info("初始化系统配置...");
         
-        // 这里可以添加默认配置，具体配置项根据 application.properties
-        // 由于配置项较多，这里只初始化关键配置
+        // 配置数据：config_key, config_value, description, config_type, is_sensitive
         String[][] configs = {
-            {"dify.api.url", appProperties.getDify().getApiUrl(), "Dify API 基础 URL", "string", "0"},
-            {"llm.provider", appProperties.getLlm().getProvider(), "LLM 提供者", "string", "0"},
-            {"client.logged-in.history.enabled", String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()), "登录后用户历史记录开关", "boolean", "0"},
-            {"client.guest.history.enabled", String.valueOf(appProperties.getClient().isGuestHistoryEnabled()), "未登录用户历史记录开关", "boolean", "0"}
+            {"dify.api.url", appProperties.getDify().getApiUrl(), "Dify API 基础 URL", "string", "false"},
+            {"llm.provider", appProperties.getLlm().getProvider(), "LLM 提供者", "string", "false"},
+            {"client.logged-in.history.enabled", String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()), "登录后用户历史记录开关", "boolean", "false"},
+            {"client.guest.history.enabled", String.valueOf(appProperties.getClient().isGuestHistoryEnabled()), "未登录用户历史记录开关", "boolean", "false"}
         };
         
         for (String[] config : configs) {
             try {
                 String sql = String.format(
-                    "INSERT INTO system_configs (config_key, config_value, description, config_type, is_sensitive) " +
-                    "VALUES ('%s', '%s', '%s', '%s', %s) " +
+                    "INSERT INTO system_config (config_key, config_value, description, config_type, is_sensitive, created_at, updated_at) " +
+                    "VALUES ('%s', '%s', '%s', '%s', %s, NOW(), NOW()) " +
                     "ON CONFLICT (config_key) DO NOTHING",
                     config[0], config[1], config[2], config[3], config[4]
                 );
