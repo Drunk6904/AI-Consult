@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +47,117 @@ public class DashboardService {
         );
         Long totalWordCount = ((Number) wordCountQuery.getSingleResult()).longValue();
 
-        return new DashboardStatsDTO(userCount, apiCallCount, documentCount, totalWordCount);
+        Double userCountTrend = calculateUserCountTrend();
+        Double apiCallCountTrend = calculateApiCallCountTrend();
+        Double documentCountTrend = calculateDocumentCountTrend();
+
+        return new DashboardStatsDTO(
+            userCount, apiCallCount, documentCount, totalWordCount,
+            userCountTrend, apiCallCountTrend, documentCountTrend, null
+        );
+    }
+
+    private Double calculateUserCountTrend() {
+        try {
+            LocalDate today = LocalDate.now();
+            LocalDate yesterday = today.minusDays(1);
+            
+            LocalDateTime todayStart = today.atStartOfDay();
+            LocalDateTime todayEnd = today.plusDays(1).atStartOfDay();
+            LocalDateTime yesterdayStart = yesterday.atStartOfDay();
+            LocalDateTime yesterdayEnd = todayStart;
+
+            Query todayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?"
+            );
+            todayQuery.setParameter(1, todayStart);
+            todayQuery.setParameter(2, todayEnd);
+            Long todayCount = ((Number) todayQuery.getSingleResult()).longValue();
+
+            Query yesterdayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?"
+            );
+            yesterdayQuery.setParameter(1, yesterdayStart);
+            yesterdayQuery.setParameter(2, yesterdayEnd);
+            Long yesterdayCount = ((Number) yesterdayQuery.getSingleResult()).longValue();
+
+            return calculateTrendPercentage(todayCount, yesterdayCount);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Double calculateApiCallCountTrend() {
+        try {
+            LocalDate today = LocalDate.now();
+            LocalDate yesterday = today.minusDays(1);
+            
+            LocalDateTime todayStart = today.atStartOfDay();
+            LocalDateTime todayEnd = today.plusDays(1).atStartOfDay();
+            LocalDateTime yesterdayStart = yesterday.atStartOfDay();
+            LocalDateTime yesterdayEnd = todayStart;
+
+            Query todayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM chat_messages WHERE role = 'assistant' AND created_at >= ? AND created_at < ?"
+            );
+            todayQuery.setParameter(1, todayStart);
+            todayQuery.setParameter(2, todayEnd);
+            Long todayCount = ((Number) todayQuery.getSingleResult()).longValue();
+
+            Query yesterdayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM chat_messages WHERE role = 'assistant' AND created_at >= ? AND created_at < ?"
+            );
+            yesterdayQuery.setParameter(1, yesterdayStart);
+            yesterdayQuery.setParameter(2, yesterdayEnd);
+            Long yesterdayCount = ((Number) yesterdayQuery.getSingleResult()).longValue();
+
+            return calculateTrendPercentage(todayCount, yesterdayCount);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Double calculateDocumentCountTrend() {
+        try {
+            LocalDate today = LocalDate.now();
+            LocalDate yesterday = today.minusDays(1);
+            
+            LocalDateTime todayStart = today.atStartOfDay();
+            LocalDateTime todayEnd = today.plusDays(1).atStartOfDay();
+            LocalDateTime yesterdayStart = yesterday.atStartOfDay();
+            LocalDateTime yesterdayEnd = todayStart;
+
+            Query todayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM document_process_task WHERE created_at >= ? AND created_at < ?"
+            );
+            todayQuery.setParameter(1, todayStart);
+            todayQuery.setParameter(2, todayEnd);
+            Long todayCount = ((Number) todayQuery.getSingleResult()).longValue();
+
+            Query yesterdayQuery = entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM document_process_task WHERE created_at >= ? AND created_at < ?"
+            );
+            yesterdayQuery.setParameter(1, yesterdayStart);
+            yesterdayQuery.setParameter(2, yesterdayEnd);
+            Long yesterdayCount = ((Number) yesterdayQuery.getSingleResult()).longValue();
+
+            return calculateTrendPercentage(todayCount, yesterdayCount);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Double calculateTrendPercentage(Long todayCount, Long yesterdayCount) {
+        if (yesterdayCount == null || yesterdayCount == 0) {
+            if (todayCount != null && todayCount > 0) {
+                return 100.0;
+            }
+            return null;
+        }
+        if (todayCount == null) {
+            return null;
+        }
+        return ((todayCount - yesterdayCount) * 100.0) / yesterdayCount;
     }
 
     public List<RecentActivityDTO> getRecentActivities(int limit) {

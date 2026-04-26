@@ -24,10 +24,10 @@
             <div class="stat-label">{{ stat.label }}</div>
           </div>
         </div>
-        <div class="stat-trend" v-if="stat.trend">
+        <div class="stat-trend" v-if="stat.trend !== null">
           <span :class="['trend-badge', stat.trend > 0 ? 'up' : 'down']">
             <el-icon><component :is="stat.trend > 0 ? 'Top' : 'Bottom'" /></el-icon>
-            {{ Math.abs(stat.trend) }}%
+            {{ Math.abs(stat.trend).toFixed(1) }}%
           </span>
           <span class="trend-label">较昨日</span>
         </div>
@@ -297,7 +297,10 @@ const stats = reactive({
   userCount: 0,
   apiCallCount: 0,
   documentCount: 0,
-  totalWordCount: 0
+  totalWordCount: 0,
+  userCountTrend: null,
+  apiCallCountTrend: null,
+  documentCountTrend: null
 })
 
 const overview = reactive({
@@ -346,42 +349,42 @@ const statCards = computed(() => [
     value: stats.userCount,
     icon: User,
     gradient: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-    trend: 5.2
+    trend: stats.userCountTrend
   },
   {
     label: 'API 调用次数',
     value: stats.apiCallCount,
     icon: Connection,
     gradient: 'linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)',
-    trend: 12.8
+    trend: stats.apiCallCountTrend
   },
   {
     label: '知识库文档',
     value: stats.documentCount,
     icon: Document,
     gradient: 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
-    trend: null
+    trend: stats.documentCountTrend
   },
   {
     label: '总咨询量',
     value: overview.totalQueries,
     icon: ChatDotRound,
     gradient: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
-    trend: 8.5
+    trend: null
   },
   {
     label: '平均置信度',
     value: `${overview.avgConfidence}%`,
     icon: TrendCharts,
     gradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)',
-    trend: 2.3
+    trend: null
   },
   {
     label: '转人工率',
     value: `${formatRate(overview.humanTransferRate)}%`,
     icon: Service,
     gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a78bfa 100%)',
-    trend: -1.2
+    trend: null
   }
 ])
 
