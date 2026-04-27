@@ -548,6 +548,30 @@ public class DocumentProcessController {
         }
     }
 
+    @PostMapping("/tasks/{taskId}/reprocess-json-to-txt")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reprocessJsonToTxt(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            
+            String txtFilePath = asyncTaskManagerService.reprocessJsonToTxt(taskId);
+            
+            Map<String, Object> response = new HashMap<>();
+            response.put("taskId", taskId);
+            response.put("txtFilePath", txtFilePath);
+            response.put("message", "JSON reprocessed to TXT successfully");
+            
+            return ResponseEntity.ok(ApiResponse.success(response));
+            
+        } catch (Exception e) {
+            log.error("Failed to reprocess JSON to TXT", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to reprocess JSON to TXT: " + e.getMessage()));
+        }
+    }
+
     private String getFileExtension(String fileName) {
         if (fileName == null || !fileName.contains(".")) {
             return "";

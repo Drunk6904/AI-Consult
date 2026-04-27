@@ -294,6 +294,15 @@
                   <el-icon><View /></el-icon>
                   检查状态
                 </el-button>
+                <el-button 
+                  v-if="row.status === 'processed' || row.status === 'dify_uploaded' || row.difyDocumentId" 
+                  link 
+                  type="success" 
+                  @click="reprocessJsonToTxt(row)"
+                >
+                  <el-icon><Refresh /></el-icon>
+                  重新处理JSON
+                </el-button>
                 <el-button link type="primary" @click="viewTaskDetail(row)">
                   <el-icon><Document /></el-icon>
                   详情
@@ -2063,6 +2072,34 @@ const reprocessDifyDocument = async (task) => {
     if (error !== 'cancel') {
       console.error('重新处理Dify文档失败:', error)
       ElMessage.error(error.message || '重新处理Dify文档失败')
+    }
+  }
+}
+
+const reprocessJsonToTxt = async (task) => {
+  try {
+    await ElMessageBox.confirm(
+      '确认重新处理JSON为TXT吗？这将使用修复后的分段参数（&&&&为父分段，###为子分段）重新生成TXT文件。',
+      '确认重新处理',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const response = await documentProcessApi.reprocessJsonToTxt(task.taskId)
+    
+    if (response.code === 200) {
+      ElMessage.success('JSON重新处理为TXT成功')
+      await loadAllTasks()
+    } else {
+      ElMessage.error(response.message || '重新处理失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('重新处理JSON为TXT失败:', error)
+      ElMessage.error(error.message || '重新处理失败')
     }
   }
 }

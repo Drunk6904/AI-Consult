@@ -168,5 +168,10 @@ export const documentProcessApi = {
   async reprocessDifyDocument(taskId) {
     const response = await apiClient.post(`/document-process/tasks/${taskId}/reprocess-dify`)
     return response.data
+  },
+
+  async reprocessJsonToTxt(taskId) {
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/reprocess-json-to-txt`)
+    return response.data
   }
 }

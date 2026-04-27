@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.zhuofeng.ai_consult_backend.service.chunker.JsonToTextChunkerService;
+
 @Slf4j
 @Service
 public class AsyncTaskManagerService {
@@ -30,6 +32,7 @@ public class AsyncTaskManagerService {
     private final DocumentProcessTaskRepository taskRepository;
     private final ObjectMapper objectMapper;
     private final DifyService difyService;
+    private final JsonToTextChunkerService jsonToTextChunkerService;
 
     @Value("${document.cleanup.output.dir:./cleaned_documents}")
     private String outputDirectory;
@@ -42,11 +45,13 @@ public class AsyncTaskManagerService {
             DocumentCleanupWorkflowService workflowService,
             DocumentProcessTaskRepository taskRepository,
             ObjectMapper objectMapper,
-            DifyService difyService) {
+            DifyService difyService,
+            JsonToTextChunkerService jsonToTextChunkerService) {
         this.workflowService = workflowService;
         this.taskRepository = taskRepository;
         this.objectMapper = objectMapper;
         this.difyService = difyService;
+        this.jsonToTextChunkerService = jsonToTextChunkerService;
     }
 
     public DocumentProcessTask createPendingTask(String filePath, String originalFileName, Long createdBy,
@@ -487,5 +492,29 @@ public class AsyncTaskManagerService {
             log.error("重新处理Dify文档失败，文档ID: {}", documentId, e);
             return false;
         }
+    }
+
+    public String reprocessJsonToTxt(String taskId) {
+        log.info("重新处理JSON到TXT，任务ID: {}", taskId);
+        
+        return taskRepository.findByTaskId(taskId).map(task -> {
+            try {
+                String cleanedPath = outputDirectory + "/" + taskId + "_cleaned.json";
+                File cleanedFile = new File(cleanedPath);
+                
+                if (!cleanedFile.exists()) {
+                    throw new RuntimeException("清洗后的JSON文件不存在: " + cleanedPath);
+                }
+                
+                String txtFilePath = jsonToTextChunkerService.convertJsonToTxt(cleanedFile);
+                
+                log.info("JSON重新处理为TXT完成，任务ID: {}, TXT文件: {}", taskId, txtFilePath);
+                return txtFilePath;
+                
+            } catch (IOException e) {
+                log.error("重新处理JSON到TXT失败，任务ID: {}", taskId, e);
+                throw new RuntimeException("重新处理JSON到TXT失败: " + e.getMessage());
+            }
+        }).orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
     }
 }
