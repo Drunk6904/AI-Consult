@@ -9,12 +9,12 @@ import lombok.AllArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "question_categories")
+@Table(name = "message_classifications")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class QuestionCategory {
+public class MessageClassification {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

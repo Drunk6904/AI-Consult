@@ -2,8 +2,8 @@ package com.zhuofeng.ai_consult_backend.service;
 
 import com.zhuofeng.ai_consult_backend.dto.CategorizedQuestionsDTO;
 import com.zhuofeng.ai_consult_backend.dto.QuestionClassificationDTO;
-import com.zhuofeng.ai_consult_backend.model.QuestionCategory;
-import com.zhuofeng.ai_consult_backend.repository.QuestionCategoryRepository;
+import com.zhuofeng.ai_consult_backend.model.MessageClassification;
+import com.zhuofeng.ai_consult_backend.repository.MessageClassificationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -24,7 +24,7 @@ public class QuestionClassificationTaskService {
     private AIQuestionClassificationService aiClassificationService;
 
     @Autowired
-    private QuestionCategoryRepository questionCategoryRepository;
+    private MessageClassificationRepository messageClassificationRepository;
 
     private static final Map<String, ClassificationTask> taskStore = new ConcurrentHashMap<>();
 
@@ -111,7 +111,7 @@ public class QuestionClassificationTaskService {
                     "SELECT COUNT(*) FROM chat_messages WHERE role = 'user' AND content IS NOT NULL");
             int totalCount = ((Number) countQuery.getSingleResult()).intValue();
             
-            long alreadyClassified = questionCategoryRepository.countAll();
+            long alreadyClassified = messageClassificationRepository.countAll();
             
             Query query = entityManager.createNativeQuery(
                     "SELECT id, content FROM chat_messages " +
@@ -126,7 +126,7 @@ public class QuestionClassificationTaskService {
             List<Object[]> unclassifiedMessages = messages.stream()
                     .filter(row -> {
                         Long msgId = ((Number) row[0]).longValue();
-                        return !questionCategoryRepository.existsByMessageId(msgId);
+                        return !messageClassificationRepository.existsByMessageId(msgId);
                     })
                     .collect(Collectors.toList());
 
@@ -154,14 +154,14 @@ public class QuestionClassificationTaskService {
                     QuestionClassificationDTO classification = aiClassificationService.classifyQuestion(question);
                     String category = classification.getFullCategory();
                     
-                    QuestionCategory qc = new QuestionCategory();
-                    qc.setMessageId(messageId);
-                    qc.setFullCategory(category);
-                    qc.setCategoryLevel1(classification.getPrimaryCategory());
-                    qc.setCategoryLevel2(classification.getSecondaryCategory());
-                    qc.setConfidence(classification.getConfidence());
-                    qc.setClassificationMethod("AI");
-                    questionCategoryRepository.save(qc);
+                    MessageClassification mc = new MessageClassification();
+                    mc.setMessageId(messageId);
+                    mc.setFullCategory(category);
+                    mc.setCategoryLevel1(classification.getPrimaryCategory());
+                    mc.setCategoryLevel2(classification.getSecondaryCategory());
+                    mc.setConfidence(classification.getConfidence());
+                    mc.setClassificationMethod("AI");
+                    messageClassificationRepository.save(mc);
                     
                     categoryCount.merge(category, 1L, Long::sum);
                     categorySamples.computeIfAbsent(category, k -> new ArrayList<>());
@@ -189,7 +189,7 @@ public class QuestionClassificationTaskService {
     }
 
     private List<CategorizedQuestionsDTO> loadCategorizedFromDatabase() {
-        long totalClassified = questionCategoryRepository.countAll();
+        long totalClassified = messageClassificationRepository.countAll();
         if (totalClassified == 0) {
             return Collections.emptyList();
         }
@@ -197,7 +197,7 @@ public class QuestionClassificationTaskService {
         Query query = entityManager.createNativeQuery(
                 "SELECT c.full_category, COUNT(c.id) as cnt, " +
                 "ARRAY_AGG(m.content ORDER BY RANDOM()) as samples " +
-                "FROM question_categories c " +
+                "FROM message_classifications c " +
                 "JOIN chat_messages m ON c.message_id = m.id " +
                 "GROUP BY c.full_category " +
                 "ORDER BY cnt DESC " +
@@ -266,6 +266,6 @@ public class QuestionClassificationTaskService {
     }
     
     public boolean hasClassifiedData() {
-        return questionCategoryRepository.countAll() > 0;
+        return messageClassificationRepository.countAll() > 0;
     }
 }

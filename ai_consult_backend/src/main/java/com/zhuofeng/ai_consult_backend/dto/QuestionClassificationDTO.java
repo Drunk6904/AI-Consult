@@ -101,4 +101,8 @@ public class QuestionClassificationDTO {
         }
         return primaryCategory;
     }
+    
+    public String getMethod() {
+        return "AI";
+    }
 }

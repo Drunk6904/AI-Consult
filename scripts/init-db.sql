@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS document_process_task (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
--- 问题分类表
+-- 问题分类表（预定义分类）
 CREATE TABLE IF NOT EXISTS question_categories (
     id BIGSERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
@@ -265,6 +265,24 @@ CREATE TABLE IF NOT EXISTS question_categories (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 消息分类结果表（存储每条消息的分类结果）
+CREATE TABLE IF NOT EXISTS message_classifications (
+    id BIGSERIAL PRIMARY KEY,
+    message_id BIGINT NOT NULL,
+    category_level1 VARCHAR(100),
+    category_level2 VARCHAR(100),
+    full_category VARCHAR(200),
+    confidence DOUBLE PRECISION,
+    classification_method VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_message_classifications_message_id ON message_classifications(message_id);
+CREATE INDEX IF NOT EXISTS idx_message_classifications_full_category ON message_classifications(full_category);
 
 -- 创建索引
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
