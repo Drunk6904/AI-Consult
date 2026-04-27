@@ -826,6 +826,34 @@ onUnmounted(() => {
   padding: 20px 24px;
 }
 
+.top-questions-card .card-body,
+.low-confidence-card .card-body {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.top-questions-card .card-body::-webkit-scrollbar,
+.low-confidence-card .card-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.top-questions-card .card-body::-webkit-scrollbar-track,
+.low-confidence-card .card-body::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 3px;
+}
+
+.top-questions-card .card-body::-webkit-scrollbar-thumb,
+.low-confidence-card .card-body::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.top-questions-card .card-body::-webkit-scrollbar-thumb:hover,
+.low-confidence-card .card-body::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;

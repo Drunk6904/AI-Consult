@@ -2,6 +2,8 @@ package com.zhuofeng.ai_consult_backend.service;
 
 import com.zhuofeng.ai_consult_backend.dto.CategorizedQuestionsDTO;
 import com.zhuofeng.ai_consult_backend.dto.QuestionClassificationDTO;
+import com.zhuofeng.ai_consult_backend.model.QuestionCategory;
+import com.zhuofeng.ai_consult_backend.repository.QuestionCategoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -21,9 +23,10 @@ public class QuestionClassificationTaskService {
     @Autowired
     private AIQuestionClassificationService aiClassificationService;
 
+    @Autowired
+    private QuestionCategoryRepository questionCategoryRepository;
+
     private static final Map<String, ClassificationTask> taskStore = new ConcurrentHashMap<>();
-    private static volatile List<CategorizedQuestionsDTO> lastSuccessfulResult = null;
-    private static volatile Map<String, Integer> lastSuccessfulStats = null;
 
     public static class ClassificationTask {
         private String taskId;
@@ -31,6 +34,7 @@ public class QuestionClassificationTaskService {
         private int total;
         private int processed;
         private int failed;
+        private int skipped;
         private List<CategorizedQuestionsDTO> result;
         private String errorMessage;
         private long startTime;
@@ -47,6 +51,7 @@ public class QuestionClassificationTaskService {
             this.total = 0;
             this.processed = 0;
             this.failed = 0;
+            this.skipped = 0;
             this.result = new ArrayList<>();
             this.startTime = System.currentTimeMillis();
             this.classificationStats = new HashMap<>();
@@ -61,6 +66,8 @@ public class QuestionClassificationTaskService {
         public void incrementProcessed() { this.processed++; }
         public int getFailed() { return failed; }
         public void incrementFailed() { this.failed++; }
+        public int getSkipped() { return skipped; }
+        public void incrementSkipped() { this.skipped++; }
         public List<CategorizedQuestionsDTO> getResult() { return result; }
         public void setResult(List<CategorizedQuestionsDTO> result) { this.result = result; }
         public String getErrorMessage() { return errorMessage; }
@@ -103,77 +110,136 @@ public class QuestionClassificationTaskService {
             Query countQuery = entityManager.createNativeQuery(
                     "SELECT COUNT(*) FROM chat_messages WHERE role = 'user' AND content IS NOT NULL");
             int totalCount = ((Number) countQuery.getSingleResult()).intValue();
-            int queryLimit = Math.min(limit, totalCount);
-            task.setTotal(queryLimit);
+            
+            long alreadyClassified = questionCategoryRepository.countAll();
             
             Query query = entityManager.createNativeQuery(
-                    "SELECT content FROM chat_messages " +
+                    "SELECT id, content FROM chat_messages " +
                             "WHERE role = 'user' AND content IS NOT NULL " +
                             "ORDER BY created_at DESC " +
                             "LIMIT :limit");
-            query.setParameter("limit", queryLimit);
+            query.setParameter("limit", limit);
 
             @SuppressWarnings("unchecked")
-            List<String> questions = query.getResultList();
+            List<Object[]> messages = query.getResultList();
+            
+            List<Object[]> unclassifiedMessages = messages.stream()
+                    .filter(row -> {
+                        Long msgId = ((Number) row[0]).longValue();
+                        return !questionCategoryRepository.existsByMessageId(msgId);
+                    })
+                    .collect(Collectors.toList());
+
+            task.setTotal(unclassifiedMessages.size());
+
+            if (unclassifiedMessages.isEmpty()) {
+                task.setResult(loadCategorizedFromDatabase());
+                task.setStatus(ClassificationTask.TaskStatus.COMPLETED);
+                task.setEndTime(System.currentTimeMillis());
+                return;
+            }
 
             Map<String, Long> categoryCount = new HashMap<>();
             Map<String, List<String>> categorySamples = new HashMap<>();
-            int batchSize = 10;
-            int processedCount = 0;
 
-            for (int i = 0; i < questions.size(); i++) {
+            for (Object[] row : unclassifiedMessages) {
                 if (task.getStatus() == ClassificationTask.TaskStatus.CANCELLED) {
                     break;
                 }
                 
-                String question = questions.get(i);
+                Long messageId = ((Number) row[0]).longValue();
+                String question = (String) row[1];
+                
                 try {
                     QuestionClassificationDTO classification = aiClassificationService.classifyQuestion(question);
                     String category = classification.getFullCategory();
+                    
+                    QuestionCategory qc = new QuestionCategory();
+                    qc.setMessageId(messageId);
+                    qc.setFullCategory(category);
+                    qc.setCategoryLevel1(classification.getCategoryLevel1());
+                    qc.setCategoryLevel2(classification.getCategoryLevel2());
+                    qc.setConfidence(classification.getConfidence());
+                    qc.setClassificationMethod(classification.getMethod());
+                    questionCategoryRepository.save(qc);
                     
                     categoryCount.merge(category, 1L, Long::sum);
                     categorySamples.computeIfAbsent(category, k -> new ArrayList<>());
                     if (categorySamples.get(category).size() < 3) {
                         categorySamples.get(category).add(question);
                     }
+                    
                 } catch (Exception e) {
                     task.incrementFailed();
                 }
                 
                 task.incrementProcessed();
-                processedCount++;
             }
 
-            long totalQuestions = questions.size();
-            List<CategorizedQuestionsDTO> result = categoryCount.entrySet().stream()
-                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                    .limit(limit)
-                    .map(entry -> {
-                        double percentage = totalQuestions > 0
-                                ? (entry.getValue().doubleValue() / totalQuestions) * 100
-                                : 0.0;
-                        
-                        return new CategorizedQuestionsDTO(
-                                entry.getKey(),
-                                entry.getValue(),
-                                Math.round(percentage * 10.0) / 10.0,
-                                categorySamples.getOrDefault(entry.getKey(), Collections.emptyList()));
-                    })
-                    .collect(Collectors.toList());
-
-            task.setResult(result);
+            task.setResult(loadCategorizedFromDatabase());
             task.setClassificationStats(aiClassificationService.getStatistics());
             task.setStatus(ClassificationTask.TaskStatus.COMPLETED);
             task.setEndTime(System.currentTimeMillis());
-            
-            lastSuccessfulResult = result;
-            lastSuccessfulStats = aiClassificationService.getStatistics();
             
         } catch (Exception e) {
             task.setStatus(ClassificationTask.TaskStatus.FAILED);
             task.setErrorMessage(e.getMessage());
             task.setEndTime(System.currentTimeMillis());
         }
+    }
+
+    private List<CategorizedQuestionsDTO> loadCategorizedFromDatabase() {
+        long totalClassified = questionCategoryRepository.countAll();
+        if (totalClassified == 0) {
+            return Collections.emptyList();
+        }
+        
+        Query query = entityManager.createNativeQuery(
+                "SELECT c.full_category, COUNT(c.id) as cnt, " +
+                "ARRAY_AGG(m.content ORDER BY RANDOM()) as samples " +
+                "FROM question_categories c " +
+                "JOIN chat_messages m ON c.message_id = m.id " +
+                "GROUP BY c.full_category " +
+                "ORDER BY cnt DESC " +
+                "LIMIT 20");
+        
+        @SuppressWarnings("unchecked")
+        List<Object[]> results = query.getResultList();
+        
+        List<CategorizedQuestionsDTO> categorizedList = new ArrayList<>();
+        for (Object[] row : results) {
+            String category = (String) row[0];
+            Long count = ((Number) row[1]).longValue();
+            
+            Object samplesObj = row[2];
+            List<String> samples = new ArrayList<>();
+            if (samplesObj instanceof Object[]) {
+                for (Object s : (Object[]) samplesObj) {
+                    if (s != null && samples.size() < 3) {
+                        samples.add(s.toString());
+                    }
+                }
+            } else if (samplesObj instanceof List) {
+                for (Object s : (List<?>) samplesObj) {
+                    if (s != null && samples.size() < 3) {
+                        samples.add(s.toString());
+                    }
+                }
+            }
+            
+            double percentage = totalClassified > 0 
+                    ? (count.doubleValue() / totalClassified) * 100 
+                    : 0.0;
+            
+            categorizedList.add(new CategorizedQuestionsDTO(
+                    category,
+                    count,
+                    Math.round(percentage * 10.0) / 10.0,
+                    samples
+            ));
+        }
+        
+        return categorizedList;
     }
 
     public ClassificationTask getTaskStatus(String taskId) {
@@ -194,15 +260,12 @@ public class QuestionClassificationTaskService {
         );
     }
 
-    public List<CategorizedQuestionsDTO> getLastSuccessfulResult() {
-        return lastSuccessfulResult;
+    public List<CategorizedQuestionsDTO> getCategorizedQuestionsFromDatabase(int limit) {
+        List<CategorizedQuestionsDTO> result = loadCategorizedFromDatabase();
+        return result.stream().limit(limit).collect(Collectors.toList());
     }
     
-    public Map<String, Integer> getLastSuccessfulStats() {
-        return lastSuccessfulStats;
-    }
-    
-    public boolean hasSuccessfulResult() {
-        return lastSuccessfulResult != null && !lastSuccessfulResult.isEmpty();
+    public boolean hasClassifiedData() {
+        return questionCategoryRepository.countAll() > 0;
     }
 }

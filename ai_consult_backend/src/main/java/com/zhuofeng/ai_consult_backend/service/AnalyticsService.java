@@ -29,7 +29,7 @@ public class AnalyticsService {
 
     @Autowired
     private KeywordExtractorService keywordExtractorService;
-    
+
     @Autowired
     private AIQuestionClassificationService aiClassificationService;
 
@@ -88,55 +88,7 @@ public class AnalyticsService {
     }
 
     public List<CategorizedQuestionsDTO> getCategorizedQuestions(int limit) {
-        if (classificationTaskService.hasSuccessfulResult()) {
-            List<CategorizedQuestionsDTO> savedResult = classificationTaskService.getLastSuccessfulResult();
-            if (savedResult != null && !savedResult.isEmpty()) {
-                return savedResult.stream().limit(limit).collect(Collectors.toList());
-            }
-        }
-        
-        Query query = entityManager.createNativeQuery(
-                "SELECT content FROM chat_messages " +
-                        "WHERE role = 'user' AND content IS NOT NULL " +
-                        "ORDER BY created_at DESC " +
-                        "LIMIT 50");
-
-        @SuppressWarnings("unchecked")
-        List<String> questions = query.getResultList();
-
-        Map<String, Long> categoryCount = new HashMap<>();
-        Map<String, List<String>> categorySamples = new HashMap<>();
-        long totalQuestions = questions.size();
-
-        for (String question : questions) {
-            QuestionClassificationDTO classification = aiClassificationService.classifyQuestion(question);
-            String category = classification.getFullCategory();
-            
-            categoryCount.merge(category, 1L, Long::sum);
-
-            categorySamples.computeIfAbsent(category, k -> new ArrayList<>());
-            if (categorySamples.get(category).size() < 3) {
-                categorySamples.get(category).add(question);
-            }
-        }
-
-        return categoryCount.entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .limit(limit)
-                .map(entry -> {
-                    double percentage = totalQuestions > 0
-                            ? (entry.getValue().doubleValue() / totalQuestions) * 100
-                            : 0.0;
-                    
-                    CategorizedQuestionsDTO dto = new CategorizedQuestionsDTO(
-                            entry.getKey(),
-                            entry.getValue(),
-                            Math.round(percentage * 10.0) / 10.0,
-                            categorySamples.getOrDefault(entry.getKey(), Collections.emptyList()));
-                    
-                    return dto;
-                })
-                .collect(Collectors.toList());
+        return classificationTaskService.getCategorizedQuestionsFromDatabase(limit);
     }
 
     public List<TopQuestionDTO> getSimilarQuestionsGrouped(int limit) {
@@ -294,7 +246,7 @@ public class AnalyticsService {
         List<String> messages = query.getResultList();
 
         Map<String, Integer> wordCount = new HashMap<>();
-        
+
         Set<String> stopWords = Set.of(
                 "的", "了", "是", "在", "我", "有", "和", "就", "不", "人", "都", "一", "一个",
                 "上", "也", "很", "到", "说", "要", "去", "你", "会", "着", "没有", "看", "好",
@@ -305,8 +257,9 @@ public class AnalyticsService {
                 "就是", "不是", "这个", "那个", "这些", "那些", "怎样");
 
         for (String message : messages) {
-            if (message == null || message.trim().isEmpty()) continue;
-            
+            if (message == null || message.trim().isEmpty())
+                continue;
+
             String[] words = message.split("[\\s,，。！？、；：\"''（）【】《》\\n\\r]+");
             for (String word : words) {
                 word = word.trim().toLowerCase();
