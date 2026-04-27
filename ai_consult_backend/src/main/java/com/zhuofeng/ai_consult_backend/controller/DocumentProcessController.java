@@ -165,7 +165,7 @@ public class DocumentProcessController {
                 return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
             }
 
-            if (!"processed".equals(task.getStatus()) && !"completed".equals(task.getStatus()) && !"dify_uploaded".equals(task.getStatus())) {
+            if (!"processed".equals(task.getStatus()) && !"completed".equals(task.getStatus()) && !"dify_uploaded".equals(task.getStatus()) && !"uploaded".equals(task.getStatus())) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.badRequest("Task must be processed before uploading to Dify. Current status: " + task.getStatus()));
             }
