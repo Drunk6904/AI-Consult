@@ -99,7 +99,7 @@ public class DifyService {
         this.webhookWebClient = WebClient.builder().build();
         this.webhookDebugUrl = webhookDebugUrl;
 
-        this.baseUrl = apiUrl;
+        this.baseUrl = (apiUrl == null || apiUrl.trim().isEmpty()) ? "http://localhost/v1" : apiUrl;
         this.chatflowApiKey = chatflowApiKey;
         this.workflowApiKey = workflowApiKey;
         this.datasetApiKey = datasetApiKey;
@@ -110,6 +110,8 @@ public class DifyService {
         this.guestWorkflowId = guestWorkflowId;
         this.guestWorkflowApiKey = guestWorkflowApiKey;
         this.webhookUrl = webhookUrl;
+
+        log.info("DifyService initialized with baseUrl: {}", this.baseUrl);
 
         this.webClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
@@ -128,7 +130,8 @@ public class DifyService {
     }
 
     public void refreshConfig() {
-        this.baseUrl = systemConfigService.getDifyApiUrl();
+        String newBaseUrl = systemConfigService.getDifyApiUrl();
+        this.baseUrl = (newBaseUrl == null || newBaseUrl.trim().isEmpty()) ? "http://localhost/v1" : newBaseUrl;
         this.chatflowApiKey = systemConfigService.getDifyChatflowApiKey();
         this.datasetApiKey = systemConfigService.getDifyDatasetApiKey();
         this.publicKnowledgeBaseId = systemConfigService.getDifyKnowledgeBaseId();
@@ -136,6 +139,8 @@ public class DifyService {
         this.loggedInWorkflowId = systemConfigService.getDifyLoggedInWorkflowId();
         this.guestWorkflowId = systemConfigService.getDifyGuestWorkflowId();
         this.webhookUrl = systemConfigService.getDifyWebhookUrl();
+
+        log.info("DifyService config refreshed, baseUrl: {}", this.baseUrl);
 
         this.webClient = WebClient.builder()
                 .baseUrl(this.baseUrl)

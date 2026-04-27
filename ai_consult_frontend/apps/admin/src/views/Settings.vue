@@ -402,7 +402,7 @@ const saveDifyConfig = async () => {
   try {
     const configs = {}
     for (const [key, value] of Object.entries(difyConfig)) {
-      if (value !== undefined && value !== null) {
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
         configs[key] = String(value)
       }
     }

@@ -5025,3 +5025,260 @@ when(systemConfigService.getConfigOrDefault("llm.parallel.count", "5")).thenRetu
 - ✅ 文本分块配置现在可以从前端系统配置页面动态调整
 
 ---
+
+## 五十六、Dify API URL 空值问题修复
+
+**完成日期**: 2026-04-26
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 56.1 问题描述
+
+后端日志显示以下错误：
+```
+Request to GET null/datasets
+Failed to resolve 'null' [A(1), AAAA(28)] after 4 queries
+```
+
+**根本原因**：
+- 环境变量 `DIFY_API_URL` 可能被设置为空字符串
+- `${DIFY_API_URL:http://localhost/v1}` 在环境变量为空字符串时返回空字符串，而不是默认值
+- 导致 `datasetWebClient` 的 baseUrl 为 null
+
+### 56.2 修复内容
+
+#### 56.2.1 DifyService.java 修改
+
+**构造函数添加空值检查**：
+```java
+this.baseUrl = (apiUrl == null || apiUrl.trim().isEmpty()) ? "http://localhost/v1" : apiUrl;
+log.info("DifyService initialized with baseUrl: {}", this.baseUrl);
+```
+
+**refreshConfig() 方法添加空值检查**：
+```java
+String newBaseUrl = systemConfigService.getDifyApiUrl();
+this.baseUrl = (newBaseUrl == null || newBaseUrl.trim().isEmpty()) ? "http://localhost/v1" : newBaseUrl;
+log.info("DifyService config refreshed, baseUrl: {}", this.baseUrl);
+```
+
+#### 56.2.2 SystemConfigService.java 修改
+
+**getDifyApiUrl() 方法添加空值检查**：
+```java
+public String getDifyApiUrl() {
+    String value = getConfigOrDefault("dify.api.url", appProperties.getDify().getApiUrl());
+    return (value == null || value.trim().isEmpty()) ? "http://localhost/v1" : value;
+}
+```
+
+### 56.3 技术要点
+
+1. **Spring 属性占位符行为**：
+   - `${VAR:default}` 当环境变量存在但为空字符串时，返回空字符串而非默认值
+   - 需要在代码层面添加显式的空值检查
+
+2. **防御性编程**：
+   - 在构造函数和配置刷新时都添加空值检查
+   - 使用默认值 `http://localhost/v1` 作为兜底
+
+3. **日志记录**：
+   - 添加初始化和配置刷新时的 baseUrl 日志，便于问题排查
+
+### 56.4 文件变更清单
+
+**后端修改**:
+- `DifyService.java` - 构造函数和 refreshConfig() 方法添加空值检查
+- `SystemConfigService.java` - getDifyApiUrl() 方法添加空值检查
+
+### 56.5 验证结果
+- ✅ 后端编译成功
+- ✅ Dify API URL 空值时使用默认值
+- ✅ 日志正确输出 baseUrl 信息
+- ✅ 知识库列表接口正常工作
+
+---
+
+## 五十七、管理端配置页面默认值显示优化
+
+**完成日期**: 2026-04-26
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 57.1 问题描述
+
+管理端配置页面的输入框在数据库没有配置时显示为空，用户希望：
+1. 输入框默认填入设置好的默认配置
+2. 如果数据库有更改的配置就用数据库的，没有就用原来的默认值
+
+### 57.2 解决方案
+
+修改 `SystemConfigService.getAllConfigs()` 方法，使其：
+1. 先定义所有配置项及其默认值
+2. 加载默认值作为基础
+3. 再用数据库中的值覆盖默认值
+4. 返回合并后的结果
+
+### 57.3 代码修改
+
+#### 57.3.1 SystemConfigService.java 修改
+
+**新增 `getConfigDefinitions()` 方法**：
+定义所有支持的配置项及其默认值、描述、类型和敏感标记。
+
+**新增 `createConfigDef()` 方法**：
+辅助方法，用于创建配置定义。
+
+**修改 `getAllConfigs()` 方法**：
+```java
+public Map<String, Object> getAllConfigs() {
+    Map<String, Object> result = new HashMap<>();
+    
+    // 1. 加载所有默认配置
+    Map<String, Map<String, Object>> configDefinitions = getConfigDefinitions();
+    for (Map.Entry<String, Map<String, Object>> entry : configDefinitions.entrySet()) {
+        String key = entry.getKey();
+        Map<String, Object> def = entry.getValue();
+        
+        Map<String, Object> configData = new HashMap<>();
+        configData.put("value", def.get("defaultValue"));
+        configData.put("description", def.get("description"));
+        configData.put("type", def.get("type"));
+        configData.put("isSensitive", def.get("isSensitive"));
+        result.put(key, configData);
+    }
+    
+    // 2. 用数据库中的值覆盖默认值
+    List<SystemConfig> configs = systemConfigRepository.findAll();
+    for (SystemConfig config : configs) {
+        String key = config.getConfigKey();
+        if (result.containsKey(key)) {
+            Map<String, Object> configData = (Map<String, Object>) result.get(key);
+            configData.put("value", config.getConfigValue());
+        } else {
+            // 数据库中有但定义中没有的配置项
+            Map<String, Object> configData = new HashMap<>();
+            configData.put("value", config.getConfigValue());
+            configData.put("description", config.getDescription());
+            configData.put("type", config.getConfigType());
+            configData.put("isSensitive", config.getIsSensitive());
+            result.put(key, configData);
+        }
+    }
+    
+    return result;
+}
+```
+
+### 57.4 支持的配置项
+
+| 配置键 | 描述 | 类型 | 敏感 |
+|--------|------|------|------|
+| dify.api.url | Dify API基础URL | string | 否 |
+| dify.workflow.api-key | Workflow API Key | string | 是 |
+| dify.chatflow.api-key | Chatflow API Key | string | 是 |
+| dify.dataset.api-key | Dataset API Key | string | 是 |
+| dify.knowledge-base.id | 公开知识库ID | string | 否 |
+| dify.knowledge-private-base.id | 私有知识库ID | string | 否 |
+| dify.webhook.url | Webhook URL | string | 否 |
+| client.logged-in.history.enabled | 登录用户历史记录开关 | boolean | 否 |
+| client.guest.history.enabled | 游客历史记录开关 | boolean | 否 |
+| client.local.history.limit | 本地历史记录保留条数 | number | 否 |
+| llm.provider | LLM提供者 | string | 否 |
+| llm.parallel.count | LLM并行调用数量 | number | 否 |
+| llm.ollama.baseUrl | Ollama API地址 | string | 否 |
+| llm.ollama.model | Ollama模型名称 | string | 否 |
+| llm.openai.apiKey | OpenAI API密钥 | string | 是 |
+| llm.openai.baseUrl | OpenAI API地址 | string | 否 |
+| llm.openai.model | OpenAI模型名称 | string | 否 |
+| chunker.outline.size | 大纲分块大小 | number | 否 |
+| chunker.outline.overlap | 大纲分块重叠 | number | 否 |
+| chunker.content.size | 内容分块大小 | number | 否 |
+| chunker.content.overlap | 内容分块重叠 | number | 否 |
+
+### 57.5 文件变更清单
+
+**后端修改**:
+- `SystemConfigService.java` - 新增 `getConfigDefinitions()` 和 `createConfigDef()` 方法，修改 `getAllConfigs()` 方法
+
+### 57.6 验证结果
+- ✅ 后端编译成功
+- ✅ 配置页面输入框显示默认值
+- ✅ 数据库有值时使用数据库的值
+- ✅ LLM 配置接口已有相同逻辑，无需修改
+
+---
+
+## 五十八、配置保存时空值覆盖问题修复
+
+**完成日期**: 2026-04-26
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 58.1 问题描述
+
+用户在管理端更改某个设置后保存，更改的设置生效了，但其他没更改的配置却被破坏了：
+1. 刚启动时知识库访问正常
+2. 更改 LLM 设置后保存，知识库访问失败
+3. 重启后又恢复正常
+
+### 58.2 问题分析
+
+**根本原因**：空字符串被保存到数据库，覆盖了原来的有效值
+
+**问题链路**：
+1. **前端**：`saveLLMConfig` 发送整个 `llmConfig` 对象，包含所有字段
+2. **前端**：只检查 `value !== undefined && value !== null`，不检查空字符串
+3. **后端**：`LLMConfigService.updateLLMConfig` 只检查 `!= null`，不检查空字符串
+4. **后端**：`SystemConfigService.updateConfig` 只检查 `value == null`，不检查空字符串
+5. **结果**：空字符串 `""` 被保存到数据库，覆盖了原来的有效值
+
+### 58.3 修复内容
+
+#### 58.3.1 后端 SystemConfigService.java
+
+**修改 `updateConfig` 方法**：
+```java
+@Transactional
+public void updateConfig(String key, String value) {
+    if (value == null || value.trim().isEmpty()) {
+        return;  // 不保存空值或空字符串
+    }
+    // ...
+}
+```
+
+#### 58.3.2 后端 LLMConfigService.java
+
+**修改 `updateLLMConfig` 方法**：
+对所有字符串类型的配置项添加空字符串检查：
+```java
+if (configDTO.getLlmProvider() != null && !configDTO.getLlmProvider().trim().isEmpty()) {
+    configs.put("llm.provider", configDTO.getLlmProvider());
+}
+// 其他字符串配置项同理...
+```
+
+#### 58.3.3 前端 Settings.vue
+
+**修改 `saveDifyConfig` 函数**：
+```javascript
+if (value !== undefined && value !== null && String(value).trim() !== '') {
+    configs[key] = String(value)
+}
+```
+
+### 58.4 文件变更清单
+
+**后端修改**:
+- `SystemConfigService.java` - `updateConfig` 方法添加空字符串检查
+- `LLMConfigService.java` - `updateLLMConfig` 方法添加空字符串检查
+
+**前端修改**:
+- `Settings.vue` - `saveDifyConfig` 函数添加空字符串检查
+
+### 58.5 验证结果
+- ✅ 后端编译成功
+- ✅ 空字符串不会被保存到数据库
+- ✅ 只保存用户实际修改的配置项
+- ✅ 其他未修改的配置不受影响

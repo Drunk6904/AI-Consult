@@ -33,18 +33,210 @@ public class SystemConfigService {
     
     public Map<String, Object> getAllConfigs() {
         Map<String, Object> result = new HashMap<>();
-        List<SystemConfig> configs = systemConfigRepository.findAll();
         
-        for (SystemConfig config : configs) {
+        Map<String, Map<String, Object>> configDefinitions = getConfigDefinitions();
+        
+        for (Map.Entry<String, Map<String, Object>> entry : configDefinitions.entrySet()) {
+            String key = entry.getKey();
+            Map<String, Object> def = entry.getValue();
+            
             Map<String, Object> configData = new HashMap<>();
-            configData.put("value", config.getConfigValue());
-            configData.put("description", config.getDescription());
-            configData.put("type", config.getConfigType());
-            configData.put("isSensitive", config.getIsSensitive());
-            result.put(config.getConfigKey(), configData);
+            configData.put("value", def.get("defaultValue"));
+            configData.put("description", def.get("description"));
+            configData.put("type", def.get("type"));
+            configData.put("isSensitive", def.get("isSensitive"));
+            result.put(key, configData);
+        }
+        
+        List<SystemConfig> configs = systemConfigRepository.findAll();
+        for (SystemConfig config : configs) {
+            String key = config.getConfigKey();
+            if (result.containsKey(key)) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> configData = (Map<String, Object>) result.get(key);
+                configData.put("value", config.getConfigValue());
+                if (config.getDescription() != null) {
+                    configData.put("description", config.getDescription());
+                }
+                if (config.getConfigType() != null) {
+                    configData.put("type", config.getConfigType());
+                }
+                if (config.getIsSensitive() != null) {
+                    configData.put("isSensitive", config.getIsSensitive());
+                }
+            } else {
+                Map<String, Object> configData = new HashMap<>();
+                configData.put("value", config.getConfigValue());
+                configData.put("description", config.getDescription());
+                configData.put("type", config.getConfigType());
+                configData.put("isSensitive", config.getIsSensitive());
+                result.put(key, configData);
+            }
         }
         
         return result;
+    }
+    
+    private Map<String, Map<String, Object>> getConfigDefinitions() {
+        Map<String, Map<String, Object>> definitions = new HashMap<>();
+        
+        definitions.put("dify.api.url", createConfigDef(
+            appProperties.getDify().getApiUrl(),
+            "Dify API基础URL",
+            "string",
+            false
+        ));
+        
+        definitions.put("dify.workflow.api-key", createConfigDef(
+            appProperties.getDify().getWorkflowApiKey(),
+            "Workflow API Key",
+            "string",
+            true
+        ));
+        
+        definitions.put("dify.chatflow.api-key", createConfigDef(
+            appProperties.getDify().getChatflowApiKey(),
+            "Chatflow API Key",
+            "string",
+            true
+        ));
+        
+        definitions.put("dify.dataset.api-key", createConfigDef(
+            appProperties.getDify().getDatasetApiKey(),
+            "Dataset API Key",
+            "string",
+            true
+        ));
+        
+        definitions.put("dify.knowledge-base.id", createConfigDef(
+            appProperties.getDify().getKnowledgeBaseId(),
+            "公开知识库ID",
+            "string",
+            false
+        ));
+        
+        definitions.put("dify.knowledge-private-base.id", createConfigDef(
+            appProperties.getDify().getKnowledgePrivateBaseId(),
+            "私有知识库ID",
+            "string",
+            false
+        ));
+        
+        definitions.put("dify.webhook.url", createConfigDef(
+            appProperties.getDify().getWebhookUrl() != null ? appProperties.getDify().getWebhookUrl() : "",
+            "Webhook URL",
+            "string",
+            false
+        ));
+        
+        definitions.put("client.logged-in.history.enabled", createConfigDef(
+            String.valueOf(appProperties.getClient().isLoggedInHistoryEnabled()),
+            "登录用户历史记录开关",
+            "boolean",
+            false
+        ));
+        
+        definitions.put("client.guest.history.enabled", createConfigDef(
+            String.valueOf(appProperties.getClient().isGuestHistoryEnabled()),
+            "游客历史记录开关",
+            "boolean",
+            false
+        ));
+        
+        definitions.put("client.local.history.limit", createConfigDef(
+            String.valueOf(appProperties.getClient().getLocalHistoryLimit()),
+            "本地历史记录保留条数",
+            "number",
+            false
+        ));
+        
+        definitions.put("llm.provider", createConfigDef(
+            appProperties.getLlm().getProvider(),
+            "LLM提供者",
+            "string",
+            false
+        ));
+        
+        definitions.put("llm.parallel.count", createConfigDef(
+            String.valueOf(appProperties.getLlm().getParallelCount()),
+            "LLM并行调用数量",
+            "number",
+            false
+        ));
+        
+        definitions.put("llm.ollama.baseUrl", createConfigDef(
+            appProperties.getLlm().getOllamaBaseUrl(),
+            "Ollama API地址",
+            "string",
+            false
+        ));
+        
+        definitions.put("llm.ollama.model", createConfigDef(
+            appProperties.getLlm().getOllamaModel(),
+            "Ollama模型名称",
+            "string",
+            false
+        ));
+        
+        definitions.put("llm.openai.apiKey", createConfigDef(
+            appProperties.getLlm().getOpenaiApiKey(),
+            "OpenAI API密钥",
+            "string",
+            true
+        ));
+        
+        definitions.put("llm.openai.baseUrl", createConfigDef(
+            appProperties.getLlm().getOpenaiBaseUrl(),
+            "OpenAI API地址",
+            "string",
+            false
+        ));
+        
+        definitions.put("llm.openai.model", createConfigDef(
+            appProperties.getLlm().getOpenaiModel(),
+            "OpenAI模型名称",
+            "string",
+            false
+        ));
+        
+        definitions.put("chunker.outline.size", createConfigDef(
+            String.valueOf(appProperties.getLlm().getChunkerOutlineSize()),
+            "大纲分块大小",
+            "number",
+            false
+        ));
+        
+        definitions.put("chunker.outline.overlap", createConfigDef(
+            String.valueOf(appProperties.getLlm().getChunkerOutlineOverlap()),
+            "大纲分块重叠",
+            "number",
+            false
+        ));
+        
+        definitions.put("chunker.content.size", createConfigDef(
+            String.valueOf(appProperties.getLlm().getChunkerContentSize()),
+            "内容分块大小",
+            "number",
+            false
+        ));
+        
+        definitions.put("chunker.content.overlap", createConfigDef(
+            String.valueOf(appProperties.getLlm().getChunkerContentOverlap()),
+            "内容分块重叠",
+            "number",
+            false
+        ));
+        
+        return definitions;
+    }
+    
+    private Map<String, Object> createConfigDef(String defaultValue, String description, String type, Boolean isSensitive) {
+        Map<String, Object> def = new HashMap<>();
+        def.put("defaultValue", defaultValue != null ? defaultValue : "");
+        def.put("description", description);
+        def.put("type", type);
+        def.put("isSensitive", isSensitive);
+        return def;
     }
     
     public Optional<String> getConfig(String key) {
@@ -73,7 +265,7 @@ public class SystemConfigService {
     
     @Transactional
     public void updateConfig(String key, String value) {
-        if (value == null) {
+        if (value == null || value.trim().isEmpty()) {
             return;
         }
 
@@ -119,7 +311,8 @@ public class SystemConfigService {
     }
     
     public String getDifyApiUrl() {
-        return getConfigOrDefault("dify.api.url", appProperties.getDify().getApiUrl());
+        String value = getConfigOrDefault("dify.api.url", appProperties.getDify().getApiUrl());
+        return (value == null || value.trim().isEmpty()) ? "http://localhost/v1" : value;
     }
     
     public String getDifyWorkflowApiKey() {

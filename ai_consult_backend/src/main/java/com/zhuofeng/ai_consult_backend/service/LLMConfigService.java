@@ -41,25 +41,25 @@ public class LLMConfigService {
     public void updateLLMConfig(LLMConfigDTO configDTO) {
         Map<String, String> configs = new HashMap<>();
 
-        if (configDTO.getLlmProvider() != null) {
+        if (configDTO.getLlmProvider() != null && !configDTO.getLlmProvider().trim().isEmpty()) {
             configs.put("llm.provider", configDTO.getLlmProvider());
         }
         if (configDTO.getLlmParallelCount() != null) {
             configs.put("llm.parallel.count", configDTO.getLlmParallelCount().toString());
         }
-        if (configDTO.getOllamaBaseUrl() != null) {
+        if (configDTO.getOllamaBaseUrl() != null && !configDTO.getOllamaBaseUrl().trim().isEmpty()) {
             configs.put("llm.ollama.baseUrl", configDTO.getOllamaBaseUrl());
         }
-        if (configDTO.getOllamaModel() != null) {
+        if (configDTO.getOllamaModel() != null && !configDTO.getOllamaModel().trim().isEmpty()) {
             configs.put("llm.ollama.model", configDTO.getOllamaModel());
         }
-        if (configDTO.getOpenaiApiKey() != null) {
+        if (configDTO.getOpenaiApiKey() != null && !configDTO.getOpenaiApiKey().trim().isEmpty()) {
             configs.put("llm.openai.apiKey", configDTO.getOpenaiApiKey());
         }
-        if (configDTO.getOpenaiBaseUrl() != null) {
+        if (configDTO.getOpenaiBaseUrl() != null && !configDTO.getOpenaiBaseUrl().trim().isEmpty()) {
             configs.put("llm.openai.baseUrl", configDTO.getOpenaiBaseUrl());
         }
-        if (configDTO.getOpenaiModel() != null) {
+        if (configDTO.getOpenaiModel() != null && !configDTO.getOpenaiModel().trim().isEmpty()) {
             configs.put("llm.openai.model", configDTO.getOpenaiModel());
         }
         if (configDTO.getChunkerOutlineSize() != null) {
