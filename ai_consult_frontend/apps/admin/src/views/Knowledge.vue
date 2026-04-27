@@ -88,13 +88,6 @@
                 {{ formatTimestamp(row.created_at) }}
               </template>
             </el-table-column>
-            <el-table-column label="本地文件" width="100">
-              <template #default="{ row }">
-                <el-tag :type="row.hasLocalFile ? 'success' : 'info'">
-                  {{ row.hasLocalFile ? '存在' : '不存在' }}
-                </el-tag>
-              </template>
-            </el-table-column>
             <el-table-column label="操作" width="240" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" @click="viewDocumentDetail(row)">
@@ -1468,12 +1461,8 @@ const loadDocuments = async () => {
       
       console.log('解析后的文档列表:', docs)
       
-      documents.value = await Promise.all(docs.map(async (doc) => {
-        const hasLocal = await checkLocalFileExists(doc)
-        return {
-          ...doc,
-          hasLocalFile: hasLocal
-        }
+      documents.value = docs.map(doc => ({
+        ...doc
       }))
       console.log('最终文档列表:', documents.value)
     } else {
@@ -1487,17 +1476,6 @@ const loadDocuments = async () => {
     ElMessage.error('加载文档列表失败')
   } finally {
     loading.value = false
-  }
-}
-
-const checkLocalFileExists = async (document) => {
-  const fileName = document.name
-  try {
-    const result = await knowledgeApi.checkFileExists(fileName)
-    return result.success && result.exists
-  } catch (error) {
-    console.error('检查文件存在失败:', error)
-    return false
   }
 }
 
