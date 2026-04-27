@@ -245,6 +245,11 @@ public class DocumentCleanupWorkflowService {
         return uploadToDify(taskId, publicKnowledgeBaseId);
     }
 
+    public Mono<Boolean> deleteDifyDocument(String documentId, String knowledgeBaseId) {
+        log.info("删除 Dify 文档，文档 ID: {}, 知识库 ID: {}", documentId, knowledgeBaseId);
+        return difyService.deleteDocumentByKnowledgeBaseId(documentId, knowledgeBaseId);
+    }
+
     private String saveRawMarkdown(String taskId, String markdown) throws IOException {
         ensureOutputDirectoryExists();
         String fileName = taskId + "_raw.md";

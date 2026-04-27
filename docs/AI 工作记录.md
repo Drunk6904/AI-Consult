@@ -1,8 +1,8 @@
 # AI 工作记录
 
-## 2026-04-27 第 21 天：本地文档重新上传功能
+## 2026-04-27 第 21 天：本地文档重新上传功能 + 重新上传到Dify
 
-### 任务：为本地文档添加重新上传功能
+### 任务1：为本地文档添加重新上传功能
 
 #### 工作目标
 为已上传的本地文档添加重新上传功能，允许用户替换已处理的文档文件。
@@ -213,11 +213,154 @@ mvn clean compile -DskipTests
 - `documentProcess.js`: 添加 reuploadDocument API 方法
 - `Knowledge.vue`: 添加重新上传按钮、对话框和相关逻辑
 
+---
+
+### 任务2：实现重新上传到Dify的功能
+
+#### 工作目标
+当文档已经上传到Dify后，能够重新上传到Dify（更新Dify中的文档）。
+
+#### 需求分析
+
+**用户需求**：
+- 重新上传到Dify！
+- 当文档已经上传到Dify后，需要能够重新上传更新
+
+**功能要求**：
+1. 检测文档是否已上传到Dify（有difyDocumentId）
+2. 如果已上传，先删除旧的Dify文档
+3. 然后重新上传新的文档到Dify
+4. 更新任务状态和文档ID
+
+#### 完成内容
+
+**1. 修改 uploadToDify 方法**
+
+**文件：`AsyncTaskManagerService.java`**
+
+修改 `uploadToDify` 方法，支持重新上传：
+
+```java
+@Async("documentProcessExecutor")
+public void uploadToDify(String taskId, String knowledgeBaseId, String knowledgeBaseName) {
+    log.info("开始上传任务到Dify，任务ID: {}, 目标知识库: {}", taskId, knowledgeBaseName);
+
+    taskRepository.findByTaskId(taskId).ifPresent(task -> {
+        task.setStatus("uploading_to_dify");
+        if (knowledgeBaseId != null) {
+            task.setTargetKnowledgeBaseId(knowledgeBaseId);
+            task.setTargetKnowledgeBaseName(knowledgeBaseName);
+        }
+        task.setUpdatedAt(LocalDateTime.now());
+        taskRepository.save(task);
+
+        try {
+            String targetKbId = task.getTargetKnowledgeBaseId();
+            if (targetKbId == null || targetKbId.isEmpty()) {
+                throw new RuntimeException("未指定目标知识库");
+            }
+            
+            // 如果已经上传过，先删除旧的Dify文档
+            if (task.getDifyDocumentId() != null && !task.getDifyDocumentId().isEmpty()) {
+                log.info("检测到已上传的Dify文档，先删除旧文档: {}", task.getDifyDocumentId());
+                try {
+                    Boolean deleted = workflowService.deleteDifyDocument(
+                        task.getDifyDocumentId(), 
+                        targetKbId
+                    ).block();
+                    if (deleted != null && deleted) {
+                        log.info("成功删除旧的Dify文档: {}", task.getDifyDocumentId());
+                    } else {
+                        log.warn("删除旧的Dify文档失败或文档不存在: {}", task.getDifyDocumentId());
+                    }
+                } catch (Exception e) {
+                    log.warn("删除旧的Dify文档时发生错误，继续上传新文档: {}", e.getMessage());
+                }
+                // 清空旧的文档ID
+                task.setDifyDocumentId(null);
+                taskRepository.save(task);
+            }
+            
+            String documentId = workflowService.uploadToDify(taskId, targetKbId).block();
+            
+            // 保存新的Dify文档ID
+            task.setDifyDocumentId(documentId);
+            task.setStatus("dify_uploaded");
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+            
+            log.info("上传任务到Dify完成，任务ID: {}, 文档ID: {}", taskId, documentId);
+        } catch (Exception e) {
+            log.error("上传任务到Dify失败，任务ID: {}", taskId, e);
+            task.setStatus("failed");
+            task.setErrorMessage("Dify上传失败: " + e.getMessage());
+            task.setUpdatedAt(LocalDateTime.now());
+            taskRepository.save(task);
+        }
+    });
+}
+```
+
+**2. 添加 deleteDifyDocument 方法**
+
+**文件：`DocumentCleanupWorkflowService.java`**
+
+添加删除Dify文档的方法：
+
+```java
+public Mono<Boolean> deleteDifyDocument(String documentId, String knowledgeBaseId) {
+    log.info("删除 Dify 文档，文档 ID: {}, 知识库 ID: {}", documentId, knowledgeBaseId);
+    return difyService.deleteDocumentByKnowledgeBaseId(documentId, knowledgeBaseId);
+}
+```
+
+#### 测试验证
+
+**后端编译测试**：
+```bash
+cd ai_consult_backend
+mvn clean compile -DskipTests
+```
+结果：✅ BUILD SUCCESS
+
+**功能验证**：
+1. ✅ 后端代码编译通过
+2. ✅ uploadToDify 方法支持重新上传
+3. ✅ 添加了删除Dify文档的方法
+4. ✅ 逻辑完整，支持先删除后上传
+
+#### 功能特点
+
+1. **智能检测**：
+   - 自动检测文档是否已上传到Dify
+   - 如果有difyDocumentId，说明已上传
+
+2. **安全删除**：
+   - 先删除旧的Dify文档
+   - 删除失败不影响后续上传
+   - 记录删除日志
+
+3. **状态管理**：
+   - 删除旧文档后清空difyDocumentId
+   - 上传成功后保存新的difyDocumentId
+   - 状态更新为 dify_uploaded
+
+4. **错误处理**：
+   - 删除失败时记录警告，继续上传
+   - 上传失败时更新任务状态为 failed
+   - 记录详细的错误信息
+
+#### 文件修改清单
+
+**后端文件**：
+- `AsyncTaskManagerService.java`: 修改 uploadToDify 方法，支持重新上传
+- `DocumentCleanupWorkflowService.java`: 添加 deleteDifyDocument 方法
+
 #### 后续建议
 
-1. 可以考虑添加文件版本历史记录功能
-2. 可以添加批量重新上传功能
-3. 可以在重新上传时保留原有的知识库配置
+1. 可以考虑添加批量重新上传到Dify的功能
+2. 可以添加上传历史记录功能
+3. 可以在上传前检查文档内容是否有变化
 
 ---
 

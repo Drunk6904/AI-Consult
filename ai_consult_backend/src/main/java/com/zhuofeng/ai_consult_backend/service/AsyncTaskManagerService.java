@@ -113,13 +113,37 @@ public class AsyncTaskManagerService {
                 if (targetKbId == null || targetKbId.isEmpty()) {
                     throw new RuntimeException("未指定目标知识库");
                 }
-                workflowService.uploadToDify(taskId, targetKbId).block();
                 
-                task.setStatus("uploaded");
+                // 如果已经上传过，先删除旧的Dify文档
+                if (task.getDifyDocumentId() != null && !task.getDifyDocumentId().isEmpty()) {
+                    log.info("检测到已上传的Dify文档，先删除旧文档: {}", task.getDifyDocumentId());
+                    try {
+                        Boolean deleted = workflowService.deleteDifyDocument(
+                            task.getDifyDocumentId(), 
+                            targetKbId
+                        ).block();
+                        if (deleted != null && deleted) {
+                            log.info("成功删除旧的Dify文档: {}", task.getDifyDocumentId());
+                        } else {
+                            log.warn("删除旧的Dify文档失败或文档不存在: {}", task.getDifyDocumentId());
+                        }
+                    } catch (Exception e) {
+                        log.warn("删除旧的Dify文档时发生错误，继续上传新文档: {}", e.getMessage());
+                    }
+                    // 清空旧的文档ID
+                    task.setDifyDocumentId(null);
+                    taskRepository.save(task);
+                }
+                
+                String documentId = workflowService.uploadToDify(taskId, targetKbId).block();
+                
+                // 保存新的Dify文档ID
+                task.setDifyDocumentId(documentId);
+                task.setStatus("dify_uploaded");
                 task.setUpdatedAt(LocalDateTime.now());
                 taskRepository.save(task);
                 
-                log.info("上传任务到Dify完成，任务ID: {}", taskId);
+                log.info("上传任务到Dify完成，任务ID: {}, 文档ID: {}", taskId, documentId);
             } catch (Exception e) {
                 log.error("上传任务到Dify失败，任务ID: {}", taskId, e);
                 task.setStatus("failed");
