@@ -237,7 +237,7 @@
                 {{ formatDateTime(row.createdAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="320" fixed="right">
+            <el-table-column label="操作" width="360" fixed="right">
               <template #default="{ row }">
                 <el-button 
                   v-if="row.status === 'pending' && isExcelFile(row)" 
@@ -275,13 +275,31 @@
                   上传
                 </el-button>
                 <el-button 
-                  v-if="row.status === 'processed' || row.status === 'uploaded' || row.difyDocumentId" 
+                  v-if="row.difyDocumentId" 
                   link 
                   type="warning" 
-                  @click="openReuploadDialog(row)"
+                  @click="reuploadToDify(row)"
                 >
                   <el-icon><Upload /></el-icon>
                   重新上传
+                </el-button>
+                <el-button 
+                  v-if="row.difyDocumentId" 
+                  link 
+                  type="primary" 
+                  @click="reprocessDifyDocument(row)"
+                >
+                  <el-icon><Refresh /></el-icon>
+                  重新处理
+                </el-button>
+                <el-button 
+                  v-if="row.difyDocumentId" 
+                  link 
+                  type="info" 
+                  @click="checkDifyStatus(row)"
+                >
+                  <el-icon><View /></el-icon>
+                  检查状态
                 </el-button>
                 <el-button link type="primary" @click="viewTaskDetail(row)">
                   <el-icon><Document /></el-icon>
@@ -787,7 +805,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting, Check, Download } from '@element-plus/icons-vue'
+import { Upload, UploadFilled, Delete, Search, Folder, Document, Plus, Edit, ArrowDown, ArrowUp, CollectionTag, PriceTag, Clock, Refresh, VideoPlay, Setting, Check, Download, View } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../services/knowledge'
 import { documentProcessApi } from '../services/documentProcess'
 import ExcelTableConfig from '../components/ExcelTableConfig.vue'
@@ -1956,6 +1974,118 @@ const handleReupload = async () => {
     }
   } finally {
     reuploading.value = false
+  }
+}
+
+const reuploadToDify = async (task) => {
+  try {
+    await ElMessageBox.confirm(
+      '确认重新上传到Dify吗？将先删除旧的Dify文档，然后重新上传。',
+      '确认重新上传到Dify',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const knowledgeBaseId = task.targetKnowledgeBaseId
+    const knowledgeBaseName = task.targetKnowledgeBaseName
+    
+    if (!knowledgeBaseId) {
+      showUploadToDifyDialog(task)
+      return
+    }
+    
+    const response = await documentProcessApi.uploadToDify(
+      task.taskId,
+      knowledgeBaseId,
+      knowledgeBaseName
+    )
+    
+    if (response.code === 200) {
+      ElMessage.success('已开始重新上传到Dify')
+      await loadAllTasks()
+    } else {
+      ElMessage.error(response.message || '重新上传到Dify失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('重新上传到Dify失败:', error)
+      ElMessage.error(error.message || '重新上传到Dify失败')
+    }
+  }
+}
+
+const checkDifyStatus = async (task) => {
+  try {
+    const response = await documentProcessApi.checkDifyDocumentStatus(task.taskId)
+    
+    if (response.code === 200 && response.data) {
+      const status = response.data
+      
+      if (status.exists) {
+        const indexingStatus = status.indexingStatus || {}
+        const statusText = indexingStatus.status || '未知'
+        const progress = indexingStatus.progress || 0
+        
+        ElMessageBox.alert(
+          `文档ID: ${task.difyDocumentId}\n状态: ${statusText}\n进度: ${progress}%`,
+          'Dify文档状态',
+          {
+            confirmButtonText: '确定'
+          }
+        )
+      } else {
+        ElMessageBox.confirm(
+          'Dify文档不存在或已被删除。是否清空本地的Dify文档ID？',
+          '文档不存在',
+          {
+            confirmButtonText: '清空',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        ).then(async () => {
+          task.difyDocumentId = null
+          task.status = 'processed'
+          await loadAllTasks()
+          ElMessage.success('已清空Dify文档ID')
+        }).catch(() => {})
+      }
+    } else {
+      ElMessage.error(response.message || '检查Dify文档状态失败')
+    }
+  } catch (error) {
+    console.error('检查Dify文档状态失败:', error)
+    ElMessage.error(error.message || '检查Dify文档状态失败')
+  }
+}
+
+const reprocessDifyDocument = async (task) => {
+  try {
+    await ElMessageBox.confirm(
+      '确认重新处理Dify文档吗？这将重新对文档进行索引处理。',
+      '确认重新处理',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const response = await documentProcessApi.reprocessDifyDocument(task.taskId)
+    
+    if (response.code === 200 && response.data && response.data.success) {
+      ElMessage.success('已开始重新处理Dify文档')
+      await loadAllTasks()
+    } else {
+      ElMessage.error(response.data?.message || '重新处理Dify文档失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('重新处理Dify文档失败:', error)
+      ElMessage.error(error.message || '重新处理Dify文档失败')
+    }
   }
 }
 

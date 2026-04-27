@@ -29,6 +29,7 @@ public class AsyncTaskManagerService {
     private final DocumentCleanupWorkflowService workflowService;
     private final DocumentProcessTaskRepository taskRepository;
     private final ObjectMapper objectMapper;
+    private final DifyService difyService;
 
     @Value("${document.cleanup.output.dir:./cleaned_documents}")
     private String outputDirectory;
@@ -40,10 +41,12 @@ public class AsyncTaskManagerService {
     public AsyncTaskManagerService(
             DocumentCleanupWorkflowService workflowService,
             DocumentProcessTaskRepository taskRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            DifyService difyService) {
         this.workflowService = workflowService;
         this.taskRepository = taskRepository;
         this.objectMapper = objectMapper;
+        this.difyService = difyService;
     }
 
     public DocumentProcessTask createPendingTask(String filePath, String originalFileName, Long createdBy,
@@ -439,5 +442,50 @@ public class AsyncTaskManagerService {
                 throw new RuntimeException("重新上传文档失败: " + e.getMessage());
             }
         }).orElse(null);
+    }
+
+    public Map<String, Object> checkDifyDocumentStatus(String documentId, String knowledgeBaseId) {
+        log.info("检查Dify文档状态，文档ID: {}, 知识库ID: {}", documentId, knowledgeBaseId);
+        
+        Map<String, Object> result = new HashMap<>();
+        
+        try {
+            Map<String, Object> docDetail = difyService.getDocumentDetailByKnowledgeBaseId(documentId, knowledgeBaseId).block();
+            
+            if (docDetail != null && !docDetail.isEmpty()) {
+                result.put("exists", true);
+                result.put("document", docDetail);
+                
+                Map<String, Object> indexingStatus = difyService.getDocumentIndexingStatus(documentId, knowledgeBaseId).block();
+                if (indexingStatus != null) {
+                    result.put("indexingStatus", indexingStatus);
+                }
+                
+                log.info("Dify文档存在，文档ID: {}", documentId);
+            } else {
+                result.put("exists", false);
+                result.put("message", "Document not found in Dify");
+                log.warn("Dify文档不存在，文档ID: {}", documentId);
+            }
+        } catch (Exception e) {
+            log.error("检查Dify文档状态失败，文档ID: {}", documentId, e);
+            result.put("exists", false);
+            result.put("error", e.getMessage());
+        }
+        
+        return result;
+    }
+
+    public boolean reprocessDifyDocument(String documentId, String knowledgeBaseId) {
+        log.info("重新处理Dify文档，文档ID: {}, 知识库ID: {}", documentId, knowledgeBaseId);
+        
+        try {
+            Boolean success = difyService.reprocessDocument(documentId, knowledgeBaseId).block();
+            log.info("重新处理Dify文档结果: {}", success);
+            return success != null && success;
+        } catch (Exception e) {
+            log.error("重新处理Dify文档失败，文档ID: {}", documentId, e);
+            return false;
+        }
     }
 }

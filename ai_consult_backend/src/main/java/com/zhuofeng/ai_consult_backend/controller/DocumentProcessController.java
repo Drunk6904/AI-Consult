@@ -476,6 +476,78 @@ public class DocumentProcessController {
         }
     }
 
+    @GetMapping("/tasks/{taskId}/dify-status")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> checkDifyDocumentStatus(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            
+            if (task.getDifyDocumentId() == null || task.getDifyDocumentId().isEmpty()) {
+                Map<String, Object> response = new HashMap<>();
+                response.put("exists", false);
+                response.put("message", "Document not uploaded to Dify");
+                return ResponseEntity.ok(ApiResponse.success(response));
+            }
+            
+            String knowledgeBaseId = task.getTargetKnowledgeBaseId();
+            if (knowledgeBaseId == null || knowledgeBaseId.isEmpty()) {
+                Map<String, Object> response = new HashMap<>();
+                response.put("exists", false);
+                response.put("message", "Knowledge base not specified");
+                return ResponseEntity.ok(ApiResponse.success(response));
+            }
+            
+            Map<String, Object> response = asyncTaskManagerService.checkDifyDocumentStatus(
+                    task.getDifyDocumentId(), knowledgeBaseId);
+            
+            return ResponseEntity.ok(ApiResponse.success(response));
+            
+        } catch (Exception e) {
+            log.error("Failed to check Dify document status", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to check Dify document status: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/tasks/{taskId}/reprocess-dify")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reprocessDifyDocument(@PathVariable String taskId) {
+        try {
+            DocumentProcessTask task = asyncTaskManagerService.getTaskStatus(taskId);
+            if (task == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            
+            if (task.getDifyDocumentId() == null || task.getDifyDocumentId().isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("Document not uploaded to Dify"));
+            }
+            
+            String knowledgeBaseId = task.getTargetKnowledgeBaseId();
+            if (knowledgeBaseId == null || knowledgeBaseId.isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("Knowledge base not specified"));
+            }
+            
+            boolean success = asyncTaskManagerService.reprocessDifyDocument(
+                    task.getDifyDocumentId(), knowledgeBaseId);
+            
+            Map<String, Object> response = new HashMap<>();
+            response.put("taskId", taskId);
+            response.put("documentId", task.getDifyDocumentId());
+            response.put("success", success);
+            response.put("message", success ? "Document reprocessing started" : "Failed to reprocess document");
+            
+            return ResponseEntity.ok(ApiResponse.success(response));
+            
+        } catch (Exception e) {
+            log.error("Failed to reprocess Dify document", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to reprocess Dify document: " + e.getMessage()));
+        }
+    }
+
     private String getFileExtension(String fileName) {
         if (fileName == null || !fileName.contains(".")) {
             return "";

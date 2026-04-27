@@ -863,6 +863,56 @@ public class DifyService {
     }
 
     /**
+     * 获取文档索引状态
+     * 
+     * @param documentId      文档 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @return 索引状态
+     */
+    public Mono<Map<String, Object>> getDocumentIndexingStatus(String documentId, String knowledgeBaseId) {
+        log.info("Calling Dify API: GET /datasets/{}/documents/{}/indexing-status", knowledgeBaseId, documentId);
+        return datasetWebClient.get()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/indexing-status")
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to get document indexing status: {}", body);
+                                return Mono.error(new RuntimeException("Failed to get document indexing status: " + body));
+                            });
+                })
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .doOnSuccess(response -> {
+                    log.info("Successfully retrieved indexing status for document: {}", documentId);
+                });
+    }
+
+    /**
+     * 重新处理文档
+     * 
+     * @param documentId      文档 ID
+     * @param knowledgeBaseId 知识库 ID
+     * @return 是否成功
+     */
+    public Mono<Boolean> reprocessDocument(String documentId, String knowledgeBaseId) {
+        log.info("Calling Dify API: POST /datasets/{}/documents/{}/reprocess", knowledgeBaseId, documentId);
+        return datasetWebClient.post()
+                .uri("/datasets/" + knowledgeBaseId + "/documents/" + documentId + "/reprocess")
+                .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), response -> {
+                    return response.bodyToMono(String.class)
+                            .flatMap(body -> {
+                                log.error("Failed to reprocess document: {}", body);
+                                return Mono.error(new RuntimeException("Failed to reprocess document: " + body));
+                            });
+                })
+                .bodyToMono(Void.class)
+                .thenReturn(true)
+                .onErrorReturn(false);
+    }
+
+    /**
      * 调用 Dify Workflow 进行问答
      * 
      * @param query        用户输入的问题

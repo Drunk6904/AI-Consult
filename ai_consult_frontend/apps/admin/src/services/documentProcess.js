@@ -158,5 +158,15 @@ export const documentProcessApi = {
       }
     })
     return response.data
+  },
+
+  async checkDifyDocumentStatus(taskId) {
+    const response = await apiClient.get(`/document-process/tasks/${taskId}/dify-status`)
+    return response.data
+  },
+
+  async reprocessDifyDocument(taskId) {
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/reprocess-dify`)
+    return response.data
   }
 }
