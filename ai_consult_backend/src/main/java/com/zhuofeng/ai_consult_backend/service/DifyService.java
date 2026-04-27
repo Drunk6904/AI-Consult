@@ -1652,26 +1652,37 @@ public class DifyService {
 
         return datasetWebClient.get()
                 .uri(uri)
-                .retrieve()
-                .onStatus(status -> !status.is2xxSuccessful(), response -> {
-                    return response.bodyToMono(String.class)
-                            .flatMap(body -> {
-                                log.error("Failed to get segments: {}", body);
-                                return Mono.error(new RuntimeException("Failed to get segments: " + body));
-                            });
-                })
-                .bodyToMono(String.class)
-                .flatMap(rawResponse -> {
-                    try {
-                        log.debug("Dify API raw response: {}", rawResponse);
-                        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-                        Map<String, Object> response = mapper.readValue(rawResponse, 
-                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
-                        return Mono.just(response);
-                    } catch (Exception e) {
-                        log.error("Failed to parse segments response: {}", rawResponse, e);
-                        return Mono.error(new RuntimeException("Failed to parse segments response: " + e.getMessage()));
+                .exchangeToMono(clientResponse -> {
+                    log.info("Dify API response status: {}", clientResponse.statusCode());
+                    log.info("Dify API response headers: {}", clientResponse.headers().asHttpHeaders());
+                    
+                    if (!clientResponse.statusCode().is2xxSuccessful()) {
+                        return clientResponse.bodyToMono(String.class)
+                                .flatMap(errorBody -> {
+                                    log.error("Failed to get segments: {}", errorBody);
+                                    return Mono.error(new RuntimeException("Failed to get segments: " + errorBody));
+                                });
                     }
+                    
+                    return clientResponse.bodyToMono(String.class)
+                            .doOnNext(rawResponse -> {
+                                log.info("Dify API raw response length: {} characters", rawResponse.length());
+                                log.info("Dify API raw response preview: {}", 
+                                    rawResponse.length() > 500 ? rawResponse.substring(0, 500) + "..." : rawResponse);
+                            })
+                            .flatMap(rawResponse -> {
+                                try {
+                                    com.fasterxml.jackson.databind.ObjectMapper mapper = 
+                                        new com.fasterxml.jackson.databind.ObjectMapper();
+                                    Map<String, Object> response = mapper.readValue(rawResponse, 
+                                        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                                    log.info("Successfully parsed response, keys: {}", response.keySet());
+                                    return Mono.just(response);
+                                } catch (Exception e) {
+                                    log.error("Failed to parse segments response: {}", rawResponse, e);
+                                    return Mono.error(new RuntimeException("Failed to parse response: " + e.getMessage()));
+                                }
+                            });
                 })
                 .doOnSuccess(response -> {
                     log.info("Successfully retrieved segments for document: {}, page: {}, limit: {}, total: {}",
