@@ -22,6 +22,8 @@ public class QuestionClassificationTaskService {
     private AIQuestionClassificationService aiClassificationService;
 
     private static final Map<String, ClassificationTask> taskStore = new ConcurrentHashMap<>();
+    private static volatile List<CategorizedQuestionsDTO> lastSuccessfulResult = null;
+    private static volatile Map<String, Integer> lastSuccessfulStats = null;
 
     public static class ClassificationTask {
         private String taskId;
@@ -164,6 +166,9 @@ public class QuestionClassificationTaskService {
             task.setStatus(ClassificationTask.TaskStatus.COMPLETED);
             task.setEndTime(System.currentTimeMillis());
             
+            lastSuccessfulResult = result;
+            lastSuccessfulStats = aiClassificationService.getStatistics();
+            
         } catch (Exception e) {
             task.setStatus(ClassificationTask.TaskStatus.FAILED);
             task.setErrorMessage(e.getMessage());
@@ -187,5 +192,17 @@ public class QuestionClassificationTaskService {
         taskStore.entrySet().removeIf(entry -> 
             entry.getValue().getEndTime() > 0 && entry.getValue().getEndTime() < cutoff
         );
+    }
+
+    public List<CategorizedQuestionsDTO> getLastSuccessfulResult() {
+        return lastSuccessfulResult;
+    }
+    
+    public Map<String, Integer> getLastSuccessfulStats() {
+        return lastSuccessfulStats;
+    }
+    
+    public boolean hasSuccessfulResult() {
+        return lastSuccessfulResult != null && !lastSuccessfulResult.isEmpty();
     }
 }

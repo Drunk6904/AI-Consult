@@ -52,6 +52,43 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  const register = async (userData) => {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const response = await authApi.register(userData)
+      console.log('[Auth Store] 注册响应:', response)
+      return { success: true, data: response }
+    } catch (err) {
+      console.error('[Auth Store] 注册错误:', err)
+      error.value = err.response?.data?.error || '注册失败'
+      return { success: false, error: error.value, message: error.value }
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const guestLogin = async () => {
+    loading.value = true
+    error.value = null
+    
+    try {
+      token.value = ''
+      user.value = null
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      console.log('[Auth Store] 游客登录成功')
+      return { success: true }
+    } catch (err) {
+      console.error('[Auth Store] 游客登录错误:', err)
+      error.value = '游客登录失败'
+      return { success: false, error: error.value, message: error.value }
+    } finally {
+      loading.value = false
+    }
+  }
+
   const logout = async () => {
     // 清理聊天记录 (动态导入避免循环依赖)
     try {
@@ -116,6 +153,8 @@ export const useAuthStore = defineStore('auth', () => {
     error,
     isAuthenticated,
     login,
+    register,
+    guestLogin,
     logout,
     fetchUserInfo,
     initAuth

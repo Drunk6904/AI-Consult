@@ -33,6 +33,9 @@ public class AnalyticsService {
     @Autowired
     private AIQuestionClassificationService aiClassificationService;
 
+    @Autowired
+    private QuestionClassificationTaskService classificationTaskService;
+
     public AnalyticsOverviewDTO getOverview() {
         Query totalQueriesQuery = entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM chat_messages WHERE role = 'assistant'");
@@ -85,6 +88,13 @@ public class AnalyticsService {
     }
 
     public List<CategorizedQuestionsDTO> getCategorizedQuestions(int limit) {
+        if (classificationTaskService.hasSuccessfulResult()) {
+            List<CategorizedQuestionsDTO> savedResult = classificationTaskService.getLastSuccessfulResult();
+            if (savedResult != null && !savedResult.isEmpty()) {
+                return savedResult.stream().limit(limit).collect(Collectors.toList());
+            }
+        }
+        
         Query query = entityManager.createNativeQuery(
                 "SELECT content FROM chat_messages " +
                         "WHERE role = 'user' AND content IS NOT NULL " +
@@ -292,7 +302,7 @@ public class AnalyticsService {
                 "吗", "呢", "啊", "吧", "呀", "哦", "嗯", "哈", "请问", "麻烦", "想", "能",
                 "可以", "应该", "需要", "知道", "了解", "一下", "帮", "帮忙", "帮助",
                 "还有", "现在", "已经", "可能", "因为", "所以", "但是", "如果", "或者",
-                "就是", "不是", "这个", "那个", "这些", "那些", "怎么", "怎样", "如何");
+                "就是", "不是", "这个", "那个", "这些", "那些", "怎样");
 
         for (String message : messages) {
             if (message == null || message.trim().isEmpty()) continue;

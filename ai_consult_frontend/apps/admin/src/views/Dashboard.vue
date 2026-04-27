@@ -468,6 +468,17 @@ const loadTopQuestions = async () => {
 }
 
 const loadCategorizedQuestions = async () => {
+  try {
+    const response = await analyticsApi.getCategorizedQuestions(20)
+    if (response.success && response.data) {
+      categorizedQuestions.value = response.data
+      if (categorizedQuestions.value.length > 0) {
+        classificationStatus.value = 'COMPLETED'
+      }
+    }
+  } catch (err) {
+    console.error('加载分类问题失败:', err)
+  }
 }
 
 const startClassification = async () => {
@@ -602,6 +613,7 @@ const loadAllData = async () => {
       loadStats(),
       loadOverview(),
       loadTopQuestions(),
+      loadCategorizedQuestions(),
       loadLowConfidenceQuestions(),
       loadHourlyDistribution(),
       loadWordCloud()

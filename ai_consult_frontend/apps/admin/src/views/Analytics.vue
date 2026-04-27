@@ -59,6 +59,89 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <el-card shadow="always" class="classification-card">
+      <template #header>
+        <div class="card-header">
+          <span>问题分类统计</span>
+          <div class="header-actions">
+            <el-input-number 
+              v-model="classificationLimit" 
+              :min="10" 
+              :max="500" 
+              :step="10"
+              size="small"
+              style="width: 100px; margin-right: 10px;"
+            />
+            <el-button 
+              type="primary" 
+              size="small" 
+              @click="startClassificationTask"
+              :loading="classificationLoading"
+              :disabled="classificationLoading"
+            >
+              {{ classificationLoading ? '分类中...' : '开始分类' }}
+            </el-button>
+            <el-button 
+              v-if="classificationTask && classificationTask.status === 'RUNNING'"
+              type="danger" 
+              size="small" 
+              @click="cancelClassificationTask"
+            >
+              取消
+            </el-button>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="classificationTask" class="task-progress">
+        <el-progress 
+          :percentage="classificationTask.progress" 
+          :status="getTaskStatus(classificationTask.status)"
+        />
+        <div class="task-info">
+          <span>状态: {{ getTaskStatusText(classificationTask.status) }}</span>
+          <span>已处理: {{ classificationTask.processed }} / {{ classificationTask.total }}</span>
+          <span v-if="classificationTask.elapsedTime">耗时: {{ classificationTask.elapsedTime }}</span>
+        </div>
+        <div v-if="classificationTask.errorMessage" class="task-error">
+          <el-alert :title="classificationTask.errorMessage" type="error" show-icon />
+        </div>
+      </div>
+
+      <el-table 
+        :data="categorizedQuestions" 
+        style="width: 100%"
+        max-height="400"
+        :empty-text="categorizedEmptyText"
+      >
+        <el-table-column type="index" label="#" width="50" />
+        <el-table-column prop="category" label="问题类别" width="200">
+          <template #default="{ row }">
+            <el-tag type="primary">{{ row.category }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="count" label="问题数量" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag type="success">{{ row.count }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="percentage" label="占比" width="100" align="center">
+          <template #default="{ row }">
+            {{ row.percentage }}%
+          </template>
+        </el-table-column>
+        <el-table-column prop="sampleQuestions" label="示例问题">
+          <template #default="{ row }">
+            <div class="sample-questions">
+              <div v-for="(sample, idx) in row.sampleQuestions" :key="idx" class="sample-item">
+                {{ idx + 1 }}. {{ sample }}
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
     
     <el-row :gutter="20" class="table-row">
       <el-col :span="12">
@@ -163,7 +246,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, onUnmounted } from 'vue'
 import { analyticsApi } from '@/services/analytics'
 import { ElMessage } from 'element-plus'
 
@@ -180,10 +263,17 @@ const overview = reactive({
 const topQuestions = ref([])
 const lowConfidenceQuestions = ref([])
 const hourlyDistribution = ref([])
+const categorizedQuestions = ref([])
+
+const classificationLimit = ref(100)
+const classificationLoading = ref(false)
+const classificationTask = ref(null)
+let statusCheckInterval = null
 
 const topQuestionsEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
 const lowConfidenceEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
 const distributionEmptyText = computed(() => loading.value ? '加载中...' : '暂无数据')
+const categorizedEmptyText = computed(() => classificationLoading.value ? '分类中...' : '暂无数据，请点击"开始分类"')
 
 const formatHour = (hour) => {
   return `${hour.toString().padStart(2, '0')}:00 - ${(hour + 1).toString().padStart(2, '0')}:00`
@@ -203,6 +293,26 @@ const getConfidenceColor = (confidence) => {
 const getBarWidth = (count) => {
   const maxCount = Math.max(...hourlyDistribution.value.map(h => h.count), 1)
   return (count / maxCount) * 100
+}
+
+const getTaskStatus = (status) => {
+  switch (status) {
+    case 'COMPLETED': return 'success'
+    case 'FAILED': return 'exception'
+    case 'RUNNING': return ''
+    default: return ''
+  }
+}
+
+const getTaskStatusText = (status) => {
+  switch (status) {
+    case 'PENDING': return '等待中'
+    case 'RUNNING': return '运行中'
+    case 'COMPLETED': return '已完成'
+    case 'FAILED': return '失败'
+    case 'CANCELLED': return '已取消'
+    default: return status
+  }
 }
 
 const loadOverview = async () => {
@@ -229,7 +339,7 @@ const loadTopQuestions = async () => {
 
 const loadLowConfidenceQuestions = async () => {
   try {
-    const response = await analyticsApi.getLowConfidenceQuestions(20)
+    const response = await analyticsApi.getLowConfidenceQuestions(0.7)
     if (response.success && response.data) {
       lowConfidenceQuestions.value = response.data
     }
@@ -249,6 +359,92 @@ const loadHourlyDistribution = async () => {
   }
 }
 
+const loadCategorizedQuestions = async () => {
+  try {
+    const response = await analyticsApi.getCategorizedQuestions(20)
+    if (response.success && response.data) {
+      categorizedQuestions.value = response.data
+    }
+  } catch (err) {
+    console.error('加载分类问题失败:', err)
+  }
+}
+
+const startClassificationTask = async () => {
+  classificationLoading.value = true
+  try {
+    const response = await analyticsApi.startClassification(classificationLimit.value)
+    if (response.success) {
+      ElMessage.success('分类任务已启动')
+      classificationTask.value = {
+        taskId: response.taskId,
+        status: 'RUNNING',
+        progress: 0,
+        total: classificationLimit.value,
+        processed: 0
+      }
+      startStatusCheck(response.taskId)
+    } else {
+      ElMessage.error(response.message || '启动分类任务失败')
+    }
+  } catch (err) {
+    console.error('启动分类任务失败:', err)
+    ElMessage.error('启动分类任务失败')
+  } finally {
+    classificationLoading.value = false
+  }
+}
+
+const startStatusCheck = (taskId) => {
+  if (statusCheckInterval) {
+    clearInterval(statusCheckInterval)
+  }
+  
+  statusCheckInterval = setInterval(async () => {
+    try {
+      const response = await analyticsApi.getClassificationStatus(taskId)
+      if (response.success && response.data) {
+        classificationTask.value = response.data
+        
+        if (response.data.status === 'COMPLETED' || 
+            response.data.status === 'FAILED' || 
+            response.data.status === 'CANCELLED') {
+          clearInterval(statusCheckInterval)
+          statusCheckInterval = null
+          
+          if (response.data.status === 'COMPLETED') {
+            ElMessage.success('分类任务完成')
+            await loadCategorizedQuestions()
+          } else if (response.data.status === 'FAILED') {
+            ElMessage.error('分类任务失败: ' + (response.data.errorMessage || '未知错误'))
+          }
+        }
+      }
+    } catch (err) {
+      console.error('获取任务状态失败:', err)
+    }
+  }, 2000)
+}
+
+const cancelClassificationTask = async () => {
+  if (!classificationTask.value) return
+  
+  try {
+    const response = await analyticsApi.cancelClassification(classificationTask.value.taskId)
+    if (response.success) {
+      ElMessage.success('任务已取消')
+      if (statusCheckInterval) {
+        clearInterval(statusCheckInterval)
+        statusCheckInterval = null
+      }
+      classificationTask.value = { ...classificationTask.value, status: 'CANCELLED' }
+    }
+  } catch (err) {
+    console.error('取消任务失败:', err)
+    ElMessage.error('取消任务失败')
+  }
+}
+
 const loadAllData = async () => {
   loading.value = true
   error.value = ''
@@ -258,7 +454,8 @@ const loadAllData = async () => {
       loadOverview(),
       loadTopQuestions(),
       loadLowConfidenceQuestions(),
-      loadHourlyDistribution()
+      loadHourlyDistribution(),
+      loadCategorizedQuestions()
     ])
   } catch (err) {
     error.value = '加载数据失败，请稍后重试'
@@ -270,6 +467,12 @@ const loadAllData = async () => {
 
 onMounted(() => {
   loadAllData()
+})
+
+onUnmounted(() => {
+  if (statusCheckInterval) {
+    clearInterval(statusCheckInterval)
+  }
 })
 </script>
 
@@ -340,7 +543,7 @@ onMounted(() => {
   color: #999;
 }
 
-.table-row {
+.classification-card {
   margin-bottom: 20px;
 }
 
@@ -348,6 +551,48 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+
+.task-progress {
+  margin-bottom: 20px;
+  padding: 15px;
+  background: #f5f7fa;
+  border-radius: 8px;
+}
+
+.task-info {
+  display: flex;
+  gap: 20px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: #606266;
+}
+
+.task-error {
+  margin-top: 10px;
+}
+
+.sample-questions {
+  font-size: 13px;
+  color: #606266;
+}
+
+.sample-item {
+  padding: 2px 0;
+  border-bottom: 1px dashed #ebeef5;
+}
+
+.sample-item:last-child {
+  border-bottom: none;
+}
+
+.table-row {
+  margin-bottom: 20px;
 }
 
 .help-icon {
