@@ -406,8 +406,14 @@ public class KnowledgeController {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to get segments", e);
+            log.error("Exception type: {}", e.getClass().getName());
+            log.error("Exception message: {}", e.getMessage());
+            if (e.getCause() != null) {
+                log.error("Caused by: {} - {}", e.getCause().getClass().getName(), e.getCause().getMessage());
+            }
             response.put("success", false);
             response.put("message", "Failed to get segments: " + e.getMessage());
+            response.put("errorType", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

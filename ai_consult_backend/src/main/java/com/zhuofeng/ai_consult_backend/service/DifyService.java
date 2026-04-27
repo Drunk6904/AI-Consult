@@ -1687,6 +1687,21 @@ public class DifyService {
                 .doOnSuccess(response -> {
                     log.info("Successfully retrieved segments for document: {}, page: {}, limit: {}, total: {}",
                             documentId, actualPage, actualLimit, response.get("total"));
+                })
+                .doOnError(error -> {
+                    log.error("Error in getSegments: {} - {}", error.getClass().getName(), error.getMessage());
+                    if (error.getCause() != null) {
+                        log.error("Caused by: {} - {}", error.getCause().getClass().getName(), error.getCause().getMessage());
+                    }
+                })
+                .onErrorMap(error -> {
+                    if (error instanceof org.springframework.web.reactive.function.client.WebClientResponseException) {
+                        org.springframework.web.reactive.function.client.WebClientResponseException wcre = 
+                            (org.springframework.web.reactive.function.client.WebClientResponseException) error;
+                        log.error("WebClient error - Status: {}, Body: {}", 
+                            wcre.getStatusCode(), wcre.getResponseBodyAsString());
+                    }
+                    return error;
                 });
     }
 
