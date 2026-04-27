@@ -1,5 +1,7 @@
 package com.zhuofeng.ai_consult_backend.service;
 
+import com.huaban.analysis.jieba.JiebaSegmenter;
+import com.huaban.analysis.jieba.SegToken;
 import com.zhuofeng.ai_consult_backend.dto.*;
 import com.zhuofeng.ai_consult_backend.repository.ChatMessageRepository;
 import com.zhuofeng.ai_consult_backend.repository.ChatSessionRepository;
@@ -254,16 +256,26 @@ public class AnalyticsService {
                 "吗", "呢", "啊", "吧", "呀", "哦", "嗯", "哈", "请问", "麻烦", "想", "能",
                 "可以", "应该", "需要", "知道", "了解", "一下", "帮", "帮忙", "帮助",
                 "还有", "现在", "已经", "可能", "因为", "所以", "但是", "如果", "或者",
-                "就是", "不是", "这个", "那个", "这些", "那些", "怎样");
+                "就是", "不是", "这个", "那个", "这些", "那些", "怎样", "还", "又", "再",
+                "才", "只", "把", "被", "让", "给", "从", "向", "对", "跟", "比", "等",
+                "们", "个", "多", "少", "大", "小", "来", "来着", "之", "所", "以", "及");
+
+        JiebaSegmenter segmenter = new JiebaSegmenter();
 
         for (String message : messages) {
             if (message == null || message.trim().isEmpty())
                 continue;
 
-            String[] words = message.split("[\\s,，。！？、；：\"''（）【】《》\\n\\r]+");
-            for (String word : words) {
-                word = word.trim().toLowerCase();
-                if (word.length() >= 2 && !stopWords.contains(word) && !word.matches("[0-9]+")) {
+            List<SegToken> tokens = segmenter.process(message, JiebaSegmenter.SegMode.INDEX);
+
+            for (SegToken token : tokens) {
+                String word = token.word.trim().toLowerCase();
+
+                if (word.length() >= 2 &&
+                        !stopWords.contains(word) &&
+                        !word.matches("[0-9]+") &&
+                        !word.matches("[a-zA-Z]{1,2}") &&
+                        !word.matches("[\\s,，。！？、；：\"''（）【】《》\\n\\r]+")) {
                     wordCount.merge(word, 1, Integer::sum);
                 }
             }

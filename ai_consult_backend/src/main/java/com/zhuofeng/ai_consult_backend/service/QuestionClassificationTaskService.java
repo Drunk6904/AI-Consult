@@ -157,10 +157,10 @@ public class QuestionClassificationTaskService {
                     QuestionCategory qc = new QuestionCategory();
                     qc.setMessageId(messageId);
                     qc.setFullCategory(category);
-                    qc.setCategoryLevel1(classification.getCategoryLevel1());
-                    qc.setCategoryLevel2(classification.getCategoryLevel2());
+                    qc.setCategoryLevel1(classification.getPrimaryCategory());
+                    qc.setCategoryLevel2(classification.getSecondaryCategory());
                     qc.setConfidence(classification.getConfidence());
-                    qc.setClassificationMethod(classification.getMethod());
+                    qc.setClassificationMethod("AI");
                     questionCategoryRepository.save(qc);
                     
                     categoryCount.merge(category, 1L, Long::sum);
