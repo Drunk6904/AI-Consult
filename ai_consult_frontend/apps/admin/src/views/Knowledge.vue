@@ -266,7 +266,7 @@
                   处理中...
                 </el-button>
                 <el-button 
-                  v-if="row.status === 'processed' && !row.difyDocumentId" 
+                  v-if="(row.status === 'processed' || row.status === 'dify_uploaded' || row.status === 'uploaded') && !row.difyDocumentId" 
                   link 
                   type="success" 
                   @click="showUploadToDifyDialog(row)"
