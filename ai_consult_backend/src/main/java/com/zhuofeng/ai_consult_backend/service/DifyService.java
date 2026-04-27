@@ -600,14 +600,14 @@ public class DifyService {
             Map<String, Object> rules = new HashMap<>();
 
             Map<String, Object> segmentation = new HashMap<>();
-            segmentation.put("separator", "###");
+            segmentation.put("separator", "&&&&");
             segmentation.put("max_tokens", 1000);
             rules.put("segmentation", segmentation);
 
             rules.put("parent_mode", "paragraph");
 
             Map<String, Object> subchunkSegmentation = new HashMap<>();
-            subchunkSegmentation.put("separator", "&&&&");
+            subchunkSegmentation.put("separator", "###");
             subchunkSegmentation.put("max_tokens", 512);
             subchunkSegmentation.put("overlap", 50);
             rules.put("subchunk_segmentation", subchunkSegmentation);
@@ -658,14 +658,14 @@ public class DifyService {
             Map<String, Object> rules = new HashMap<>();
 
             Map<String, Object> segmentation = new HashMap<>();
-            segmentation.put("separator", "###");
+            segmentation.put("separator", "&&&&");
             segmentation.put("max_tokens", 1000);
             rules.put("segmentation", segmentation);
 
             rules.put("parent_mode", "paragraph");
 
             Map<String, Object> subchunkSegmentation = new HashMap<>();
-            subchunkSegmentation.put("separator", "&&&&");
+            subchunkSegmentation.put("separator", "###");
             subchunkSegmentation.put("max_tokens", 512);
             subchunkSegmentation.put("overlap", 50);
             rules.put("subchunk_segmentation", subchunkSegmentation);
@@ -911,6 +911,12 @@ public class DifyService {
                 .thenReturn(true)
                 .onErrorReturn(false);
     }
+
+    @Value("${dify.chunking.max_tokens:1024}")
+    private int chunkMaxTokens;
+
+    @Value("${dify.chunking.overlap:50}")
+    private int chunkOverlap;
 
     /**
      * 调用 Dify Workflow 进行问答
