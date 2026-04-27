@@ -116,14 +116,17 @@ public class DifyService {
         this.webClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
                 .defaultHeader("Authorization", "Bearer " + this.chatflowApiKey)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
         this.workflowWebClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
                 .defaultHeader("Authorization", "Bearer " + this.workflowApiKey)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
         this.datasetWebClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
                 .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
 
         // DifyService initialized
@@ -145,10 +148,12 @@ public class DifyService {
         this.webClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
                 .defaultHeader("Authorization", "Bearer " + this.chatflowApiKey)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
         this.datasetWebClient = WebClient.builder()
                 .baseUrl(this.baseUrl)
                 .defaultHeader("Authorization", "Bearer " + this.datasetApiKey)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
 
         // DifyService config refreshed
