@@ -237,7 +237,7 @@
                 {{ formatDateTime(row.createdAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
+            <el-table-column label="操作" width="320" fixed="right">
               <template #default="{ row }">
                 <el-button 
                   v-if="row.status === 'pending' && isExcelFile(row)" 
@@ -273,6 +273,15 @@
                 >
                   <el-icon><Upload /></el-icon>
                   上传
+                </el-button>
+                <el-button 
+                  v-if="row.status === 'processed' || row.status === 'uploaded' || row.difyDocumentId" 
+                  link 
+                  type="warning" 
+                  @click="openReuploadDialog(row)"
+                >
+                  <el-icon><Upload /></el-icon>
+                  重新上传
                 </el-button>
                 <el-button link type="primary" @click="viewTaskDetail(row)">
                   <el-icon><Document /></el-icon>
@@ -719,6 +728,59 @@
       @saved="handleExcelConfigSaved"
       @process="handleExcelConfigProcess"
     />
+
+    <el-dialog v-model="showReuploadDialog" title="重新上传文档" width="600px">
+      <el-alert 
+        type="warning" 
+        title="注意" 
+        :closable="false"
+        style="margin-bottom: 20px"
+      >
+        <p>重新上传将替换原有文件，并重置任务状态为待处理。</p>
+        <p>原文件和处理结果将被删除。</p>
+      </el-alert>
+      
+      <el-descriptions :column="1" border size="small" style="margin-bottom: 20px">
+        <el-descriptions-item label="当前文件名">{{ currentReuploadTask?.fileName }}</el-descriptions-item>
+        <el-descriptions-item label="文件大小">{{ formatFileSize(currentReuploadTask?.fileSize) }}</el-descriptions-item>
+        <el-descriptions-item label="当前状态">
+          <el-tag :type="getTaskStatusTag(currentReuploadTask?.status)">
+            {{ getTaskStatusText(currentReuploadTask?.status) }}
+          </el-tag>
+        </el-descriptions-item>
+      </el-descriptions>
+      
+      <el-upload
+        drag
+        :auto-upload="false"
+        :on-change="handleReuploadFileChange"
+        :on-remove="handleReuploadFileRemove"
+        :limit="1"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.rtf,.odt"
+      >
+        <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+        <div class="el-upload__text">
+          将新文件拖到此处，或<em>点击上传</em>
+        </div>
+        <template #tip>
+          <div class="el-upload__tip">
+            支持 PDF、DOC、DOCX、XLS、XLSX、TXT、Markdown、RTF、ODT 格式，文件大小不超过 100MB
+          </div>
+        </template>
+      </el-upload>
+
+      <template #footer>
+        <el-button @click="showReuploadDialog = false">取消</el-button>
+        <el-button 
+          type="primary" 
+          :loading="reuploading" 
+          :disabled="!reuploadFile"
+          @click="handleReupload"
+        >
+          确认重新上传
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -756,6 +818,11 @@ const taskCleanedContent = ref('')
 
 const showExcelConfigDialog = ref(false)
 const currentExcelTaskId = ref('')
+
+const showReuploadDialog = ref(false)
+const currentReuploadTask = ref(null)
+const reuploadFile = ref(null)
+const reuploading = ref(false)
 
 const searchForm = reactive({
   keyword: ''
@@ -1833,6 +1900,62 @@ const handleExcelConfigProcess = async (taskId) => {
   } catch (error) {
     console.error('启动处理失败:', error)
     ElMessage.error('启动处理失败')
+  }
+}
+
+const openReuploadDialog = (task) => {
+  currentReuploadTask.value = task
+  reuploadFile.value = null
+  showReuploadDialog.value = true
+}
+
+const handleReuploadFileChange = (file) => {
+  reuploadFile.value = file
+}
+
+const handleReuploadFileRemove = () => {
+  reuploadFile.value = null
+}
+
+const handleReupload = async () => {
+  if (!reuploadFile.value || !currentReuploadTask.value) {
+    ElMessage.warning('请选择要上传的文件')
+    return
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      '确认重新上传吗？原文件和处理结果将被删除，任务状态将重置为待处理。',
+      '确认重新上传',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    reuploading.value = true
+    const response = await documentProcessApi.reuploadDocument(
+      currentReuploadTask.value.taskId,
+      reuploadFile.value.raw
+    )
+    
+    if (response.code === 200) {
+      ElMessage.success('重新上传成功')
+      showReuploadDialog.value = false
+      reuploadFile.value = null
+      currentReuploadTask.value = null
+      await loadAllTasks()
+    } else {
+      ElMessage.error(response.message || '重新上传失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('重新上传失败:', error)
+      ElMessage.error(error.message || '重新上传失败')
+    }
+  } finally {
+    reuploading.value = false
   }
 }
 

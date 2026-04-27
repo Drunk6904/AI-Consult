@@ -419,6 +419,23 @@ public class DataInitializer {
                 systemConfigRepository.save(config);
             }
         }
+        
+        cleanEmptyConfigs(systemConfigRepository);
+    }
+    
+    private void cleanEmptyConfigs(SystemConfigRepository systemConfigRepository) {
+        List<SystemConfig> configs = systemConfigRepository.findAll();
+        int cleaned = 0;
+        for (SystemConfig config : configs) {
+            if (config.getConfigValue() == null || config.getConfigValue().trim().isEmpty()) {
+                log.info("Cleaning empty config: {}", config.getConfigKey());
+                systemConfigRepository.delete(config);
+                cleaned++;
+            }
+        }
+        if (cleaned > 0) {
+            log.info("Cleaned {} empty config entries", cleaned);
+        }
     }
 
     private static class ConfigItem {

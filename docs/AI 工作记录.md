@@ -1,5 +1,226 @@
 # AI 工作记录
 
+## 2026-04-27 第 21 天：本地文档重新上传功能
+
+### 任务：为本地文档添加重新上传功能
+
+#### 工作目标
+为已上传的本地文档添加重新上传功能，允许用户替换已处理的文档文件。
+
+#### 需求分析
+
+**用户需求**：
+- 本地文档的已上传文档应该有一个重新上传的功能
+- 用户希望能够在不删除任务的情况下替换文件
+
+**功能要求**：
+1. 对于已处理或已上传到 Dify 的文档，提供重新上传按钮
+2. 重新上传时删除旧文件和处理结果
+3. 重置任务状态为待处理
+4. 支持选择新文件进行上传
+
+#### 完成内容
+
+**1. 后端实现**
+
+**文件：`AsyncTaskManagerService.java`**
+
+添加 `reuploadDocument` 方法：
+- 删除旧文件（原始文件、Markdown文件、清洗后的JSON文件）
+- 更新任务信息（文件名、文件路径、文件大小、文件类型）
+- 重置任务状态为 pending
+- 清空错误信息和 Dify 文档ID
+
+```java
+public DocumentProcessTask reuploadDocument(String taskId, String newFilePath, String newFileName) {
+    log.info("重新上传文档，任务ID: {}, 新文件路径: {}, 新文件名: {}", taskId, newFilePath, newFileName);
+    
+    return taskRepository.findByTaskId(taskId).map(task -> {
+        try {
+            // 删除旧文件和处理结果
+            if (task.getFilePath() != null) {
+                File oldFile = new File(task.getFilePath());
+                if (oldFile.exists()) {
+                    Files.delete(oldFile.toPath());
+                }
+            }
+            
+            // 删除处理结果文件
+            Path outputDir = Paths.get(outputDirectory);
+            String rawMarkdownPath = outputDir.resolve(taskId + "_raw.md").toString();
+            String cleanedJsonPath = outputDir.resolve(taskId + "_cleaned.json").toString();
+            
+            // 删除文件...
+            
+            // 更新任务信息
+            File newFile = new File(newFilePath);
+            task.setFileName(newFileName);
+            task.setFilePath(newFilePath);
+            task.setFileSize(newFile.length());
+            task.setFileType(getFileExtension(newFileName));
+            task.setStatus("pending");
+            task.setProgress(0);
+            task.setErrorMessage(null);
+            task.setDifyDocumentId(null);
+            task.setUpdatedAt(LocalDateTime.now());
+            
+            return taskRepository.save(task);
+        } catch (IOException e) {
+            throw new RuntimeException("重新上传文档失败: " + e.getMessage());
+        }
+    }).orElse(null);
+}
+```
+
+**文件：`DocumentProcessController.java`**
+
+添加重新上传 API 接口：
+- 路径：`POST /api/v1/document-process/tasks/{taskId}/reupload`
+- 参数：MultipartFile file
+- 功能：接收新文件，调用 reuploadDocument 方法
+
+```java
+@PostMapping("/tasks/{taskId}/reupload")
+public ResponseEntity<ApiResponse<Map<String, Object>>> reuploadDocument(
+        @PathVariable String taskId,
+        @RequestParam("file") MultipartFile file) {
+    
+    // 验证文件和任务
+    // 保存新文件
+    // 调用 reuploadDocument 方法
+    // 返回结果
+}
+```
+
+**2. 前端实现**
+
+**文件：`documentProcess.js`**
+
+添加重新上传 API 调用方法：
+
+```javascript
+async reuploadDocument(taskId, file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await apiClient.post(`/document-process/tasks/${taskId}/reupload`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  })
+  return response.data
+}
+```
+
+**文件：`Knowledge.vue`**
+
+添加重新上传功能：
+1. 在操作列添加"重新上传"按钮（针对已处理或已上传的文档）
+2. 添加重新上传对话框，显示当前文件信息和警告提示
+3. 添加文件选择器，支持拖拽上传
+4. 添加确认逻辑，确保用户了解操作影响
+
+```vue
+<!-- 重新上传按钮 -->
+<el-button 
+  v-if="row.status === 'processed' || row.status === 'uploaded' || row.difyDocumentId" 
+  link 
+  type="warning" 
+  @click="openReuploadDialog(row)"
+>
+  <el-icon><Upload /></el-icon>
+  重新上传
+</el-button>
+
+<!-- 重新上传对话框 -->
+<el-dialog v-model="showReuploadDialog" title="重新上传文档" width="600px">
+  <el-alert type="warning" title="注意" :closable="false">
+    <p>重新上传将替换原有文件，并重置任务状态为待处理。</p>
+    <p>原文件和处理结果将被删除。</p>
+  </el-alert>
+  
+  <!-- 当前文件信息 -->
+  <el-descriptions :column="1" border size="small">
+    <el-descriptions-item label="当前文件名">{{ currentReuploadTask?.fileName }}</el-descriptions-item>
+    <el-descriptions-item label="文件大小">{{ formatFileSize(currentReuploadTask?.fileSize) }}</el-descriptions-item>
+    <el-descriptions-item label="当前状态">
+      <el-tag :type="getTaskStatusTag(currentReuploadTask?.status)">
+        {{ getTaskStatusText(currentReuploadTask?.status) }}
+      </el-tag>
+    </el-descriptions-item>
+  </el-descriptions>
+  
+  <!-- 文件上传区域 -->
+  <el-upload drag :auto-upload="false" :on-change="handleReuploadFileChange">
+    <!-- 上传提示 -->
+  </el-upload>
+</el-dialog>
+```
+
+添加状态变量和方法：
+- `showReuploadDialog`: 控制对话框显示
+- `currentReuploadTask`: 当前重新上传的任务
+- `reuploadFile`: 选择的新文件
+- `reuploading`: 上传中状态
+- `openReuploadDialog()`: 打开重新上传对话框
+- `handleReuploadFileChange()`: 处理文件选择
+- `handleReupload()`: 执行重新上传
+
+#### 测试验证
+
+**后端编译测试**：
+```bash
+cd ai_consult_backend
+mvn clean compile -DskipTests
+```
+结果：✅ BUILD SUCCESS
+
+**功能验证**：
+1. ✅ 后端接口编译通过
+2. ✅ 前端服务方法添加完成
+3. ✅ 前端页面UI组件添加完成
+4. ✅ 操作流程逻辑完整
+
+#### 功能特点
+
+1. **智能状态判断**：
+   - 只对已处理（processed）或已上传（uploaded）的文档显示重新上传按钮
+   - 如果文档已上传到 Dify（difyDocumentId 不为空），也显示重新上传按钮
+
+2. **安全提示**：
+   - 对话框中显示警告信息，提醒用户操作影响
+   - 需要二次确认才能执行重新上传
+
+3. **完整信息展示**：
+   - 显示当前文件名、文件大小、状态等信息
+   - 让用户清楚了解当前文档状态
+
+4. **文件类型支持**：
+   - 支持 PDF、DOC、DOCX、XLS、XLSX、TXT、Markdown、RTF、ODT 格式
+   - 与原始上传功能保持一致
+
+5. **状态重置**：
+   - 重新上传后，任务状态重置为 pending
+   - 清空错误信息和 Dify 文档ID
+   - 可以重新进行处理和上传流程
+
+#### 文件修改清单
+
+**后端文件**：
+- `AsyncTaskManagerService.java`: 添加 reuploadDocument 方法
+- `DocumentProcessController.java`: 添加重新上传 API 接口
+
+**前端文件**：
+- `documentProcess.js`: 添加 reuploadDocument API 方法
+- `Knowledge.vue`: 添加重新上传按钮、对话框和相关逻辑
+
+#### 后续建议
+
+1. 可以考虑添加文件版本历史记录功能
+2. 可以添加批量重新上传功能
+3. 可以在重新上传时保留原有的知识库配置
+
+---
+
 ## 2026-04-16 第 14 天：数据库初始化逻辑优化
 
 ### 任务 1: 调整数据库初始化逻辑

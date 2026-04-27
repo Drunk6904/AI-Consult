@@ -3,6 +3,8 @@ package com.zhuofeng.ai_consult_backend.service;
 import com.zhuofeng.ai_consult_backend.config.AppProperties;
 import com.zhuofeng.ai_consult_backend.model.SystemConfig;
 import com.zhuofeng.ai_consult_backend.repository.SystemConfigRepository;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Service
 public class SystemConfigService {
     
@@ -257,10 +260,18 @@ public class SystemConfigService {
     }
     
     public String getConfigOrDefault(String key, String defaultValue) {
-        return getConfig(key).orElseGet(() -> {
-            String envValue = getFromEnvironment(key);
-            return envValue != null ? envValue : defaultValue;
-        });
+        Optional<String> configValue = getConfig(key);
+        if (configValue.isPresent()) {
+            String value = configValue.get();
+            if (value != null && !value.trim().isEmpty()) {
+                return value;
+            }
+        }
+        String envValue = getFromEnvironment(key);
+        if (envValue != null && !envValue.trim().isEmpty()) {
+            return envValue;
+        }
+        return defaultValue;
     }
     
     @Transactional
@@ -295,9 +306,21 @@ public class SystemConfigService {
     
     public void refreshCache() {
         configCache.clear();
+        cleanEmptyConfigs();
         List<SystemConfig> configs = systemConfigRepository.findAll();
         for (SystemConfig config : configs) {
             configCache.put(config.getConfigKey(), config.getConfigValue());
+        }
+    }
+    
+    @Transactional
+    public void cleanEmptyConfigs() {
+        List<SystemConfig> configs = systemConfigRepository.findAll();
+        for (SystemConfig config : configs) {
+            if (config.getConfigValue() == null || config.getConfigValue().trim().isEmpty()) {
+                log.info("Removing empty config: {}", config.getConfigKey());
+                systemConfigRepository.delete(config);
+            }
         }
     }
     
@@ -324,7 +347,9 @@ public class SystemConfigService {
     }
     
     public String getDifyDatasetApiKey() {
-        return getConfigOrDefault("dify.dataset.api-key", appProperties.getDify().getDatasetApiKey());
+        String value = getConfigOrDefault("dify.dataset.api-key", appProperties.getDify().getDatasetApiKey());
+        log.debug("getDifyDatasetApiKey: {} (length: {})", value != null ? "***" + value.substring(Math.max(0, value.length() - 4)) : "null", value != null ? value.length() : 0);
+        return value;
     }
     
     public String getDifyKnowledgeBaseId() {

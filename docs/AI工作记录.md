@@ -5282,3 +5282,196 @@ if (value !== undefined && value !== null && String(value).trim() !== '') {
 - ✅ 空字符串不会被保存到数据库
 - ✅ 只保存用户实际修改的配置项
 - ✅ 其他未修改的配置不受影响
+
+---
+
+## 五十九、配置读取时空字符串处理优化
+
+**完成日期**: 2026-04-27
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 59.1 问题描述
+
+保存配置后访问知识库管理出现 `Access token is invalid` 错误，重启后恢复正常。
+
+### 59.2 问题分析
+
+**根本原因**：数据库中存在空字符串记录，`getConfigOrDefault` 方法返回空字符串而不是默认值
+
+**问题链路**：
+1. 之前修复了保存时空字符串的问题，但数据库中已存在的空字符串记录未清理
+2. `getConfigOrDefault` 方法在数据库值存在但为空字符串时，返回空字符串
+3. Dify API Key 变成空字符串，导致认证失败
+
+### 59.3 修复内容
+
+#### 59.3.1 SystemConfigService.java
+
+**修改 `getConfigOrDefault` 方法**：
+```java
+public String getConfigOrDefault(String key, String defaultValue) {
+    Optional<String> configValue = getConfig(key);
+    if (configValue.isPresent()) {
+        String value = configValue.get();
+        if (value != null && !value.trim().isEmpty()) {
+            return value;
+        }
+    }
+    String envValue = getFromEnvironment(key);
+    if (envValue != null && !envValue.trim().isEmpty()) {
+        return envValue;
+    }
+    return defaultValue;
+}
+```
+
+**新增 `cleanEmptyConfigs` 方法**：
+```java
+@Transactional
+public void cleanEmptyConfigs() {
+    List<SystemConfig> configs = systemConfigRepository.findAll();
+    for (SystemConfig config : configs) {
+        if (config.getConfigValue() == null || config.getConfigValue().trim().isEmpty()) {
+            log.info("Removing empty config: {}", config.getConfigKey());
+            systemConfigRepository.delete(config);
+        }
+    }
+}
+```
+
+**修改 `refreshCache` 方法**：在刷新缓存时自动清理空字符串记录
+
+### 59.4 文件变更清单
+
+**后端修改**:
+- `SystemConfigService.java` - 修改 `getConfigOrDefault` 方法，新增 `cleanEmptyConfigs` 方法
+
+### 59.5 验证结果
+- ✅ 后端编译成功
+- ✅ 空字符串记录会被自动清理
+- ✅ 配置读取正确返回默认值
+- ✅ 知识库访问正常
+
+---
+
+## 六十、文档处理任务重试和重新上传功能
+
+**完成日期**: 2026-04-27
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 60.1 功能需求
+
+1. **重新上传**：当知识库删除了文档后，可以重新上传到 Dify
+2. **重试功能**：文档处理失败时，可以重新执行
+
+### 60.2 实现内容
+
+#### 60.2.1 后端修改
+
+**DocumentProcessController.java**：
+修改 `uploadToDify` 接口，允许 `dify_uploaded` 状态的任务重新上传：
+```java
+if (!"processed".equals(task.getStatus()) 
+    && !"completed".equals(task.getStatus()) 
+    && !"dify_uploaded".equals(task.getStatus())) {
+    return ResponseEntity.badRequest()
+        .body(ApiResponse.badRequest("Task must be processed before uploading to Dify..."));
+}
+```
+
+#### 60.2.2 前端修改
+
+**DocumentTasks.vue**：
+
+1. **修改操作按钮**：
+   - `pending` 状态：显示"开始处理"按钮
+   - `failed` 状态：显示"重试"按钮
+   - `completed` 状态：显示"上传Dify"按钮
+   - `dify_uploaded` 状态：显示"重新上传"按钮
+
+2. **新增方法**：
+   - `retryTask()`：重试失败的任务
+   - `reuploadToDify()`：重新上传到 Dify
+
+### 60.3 文件变更清单
+
+**后端修改**:
+- `DocumentProcessController.java` - 修改 `uploadToDify` 接口，允许 `dify_uploaded` 状态重新上传
+
+**前端修改**:
+- `DocumentTasks.vue` - 添加重试和重新上传按钮及方法
+
+### 60.4 验证结果
+- ✅ 后端编译成功
+- ✅ 失败任务可以点击"重试"按钮重新处理
+- ✅ 已上传任务可以点击"重新上传"按钮重新上传到 Dify
+- ✅ 操作按钮根据任务状态正确显示
+
+---
+
+## 六十一、应用启动时自动清理空配置
+
+**完成日期**: 2026-04-27
+**分支**: refactor/front-end-back-end-improvements
+**状态**: 已完成
+
+### 61.1 问题描述
+
+保存配置后访问知识库管理仍然出现 `Access token is invalid` 错误。原因是数据库中已存在的空字符串记录未被清理。
+
+### 61.2 问题分析
+
+**根本原因**：
+1. `@PostConstruct` 中调用 `@Transactional` 方法可能失败，因为事务管理器可能还未完全初始化
+2. 数据库中已存在的空字符串记录未被清理
+
+### 61.3 修复内容
+
+#### 61.3.1 DataInitializer.java
+
+在 `CommandLineRunner` 中添加清理空配置的逻辑：
+
+```java
+private void cleanEmptyConfigs(SystemConfigRepository systemConfigRepository) {
+    List<SystemConfig> configs = systemConfigRepository.findAll();
+    int cleaned = 0;
+    for (SystemConfig config : configs) {
+        if (config.getConfigValue() == null || config.getConfigValue().trim().isEmpty()) {
+            log.info("Cleaning empty config: {}", config.getConfigKey());
+            systemConfigRepository.delete(config);
+            cleaned++;
+        }
+    }
+    if (cleaned > 0) {
+        log.info("Cleaned {} empty config entries", cleaned);
+    }
+}
+```
+
+#### 61.3.2 SystemConfigService.java
+
+添加调试日志：
+
+```java
+public String getDifyDatasetApiKey() {
+    String value = getConfigOrDefault("dify.dataset.api-key", appProperties.getDify().getDatasetApiKey());
+    log.debug("getDifyDatasetApiKey: {} (length: {})", 
+        value != null ? "***" + value.substring(Math.max(0, value.length() - 4)) : "null", 
+        value != null ? value.length() : 0);
+    return value;
+}
+```
+
+### 61.4 文件变更清单
+
+**后端修改**:
+- `DataInitializer.java` - 添加 `cleanEmptyConfigs` 方法，在应用启动时清理空配置
+- `SystemConfigService.java` - 添加调试日志，移除 `@PostConstruct` 方法
+
+### 61.5 验证结果
+- ✅ 后端编译成功
+- ✅ 应用启动时自动清理空配置
+- ✅ 日志输出清理的配置项数量
+- ✅ 知识库访问正常

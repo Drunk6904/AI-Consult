@@ -64,12 +64,13 @@
             {{ formatDate(row.createdAt) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="320" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="viewTaskDetail(row)" :disabled="isProcessing(row)">详情</el-button>
-            <el-button v-if="row.status === 'pending' || row.status === 'failed'" type="success" @click="startProcessing(row)" :loading="processingTaskId === row.taskId">开始处理</el-button>
-            <el-button v-if="row.status === 'completed'" type="warning" @click="uploadToDify(row)" :loading="uploadingTaskId === row.taskId">上传Dify</el-button>
-            <el-button v-if="row.status === 'dify_uploaded'" type="info" disabled>已上传</el-button>
+            <el-button v-if="row.status === 'pending'" type="success" @click="startProcessing(row)" :loading="processingTaskId === row.taskId">开始处理</el-button>
+            <el-button v-if="row.status === 'failed'" type="warning" @click="retryTask(row)" :loading="processingTaskId === row.taskId">重试</el-button>
+            <el-button v-if="row.status === 'completed'" type="primary" @click="uploadToDify(row)" :loading="uploadingTaskId === row.taskId">上传Dify</el-button>
+            <el-button v-if="row.status === 'dify_uploaded'" type="warning" @click="reuploadToDify(row)" :loading="uploadingTaskId === row.taskId">重新上传</el-button>
             <el-button link type="primary" @click="refreshTask(row.taskId)">刷新</el-button>
           </template>
         </el-table-column>
@@ -225,6 +226,24 @@ const startProcessing = async (task) => {
   }
 }
 
+const retryTask = async (task) => {
+  processingTaskId.value = task.taskId
+  try {
+    const result = await documentProcessApi.startProcessing(task.taskId)
+    if (result && result.code === 200) {
+      ElMessage.success('重试已开始')
+      await refreshTask(task.taskId)
+    } else {
+      ElMessage.error(result?.message || '重试失败')
+    }
+  } catch (error) {
+    console.error('重试失败:', error)
+    ElMessage.error(error.response?.data?.message || '重试失败')
+  } finally {
+    processingTaskId.value = null
+  }
+}
+
 const uploadToDify = async (task) => {
   uploadingTaskId.value = task.taskId
   try {
@@ -238,6 +257,24 @@ const uploadToDify = async (task) => {
   } catch (error) {
     console.error('上传Dify失败:', error)
     ElMessage.error(error.response?.data?.message || '上传Dify失败')
+  } finally {
+    uploadingTaskId.value = null
+  }
+}
+
+const reuploadToDify = async (task) => {
+  uploadingTaskId.value = task.taskId
+  try {
+    const result = await documentProcessApi.uploadToDify(task.taskId)
+    if (result && result.code === 200) {
+      ElMessage.success('重新上传已开始')
+      await refreshTask(task.taskId)
+    } else {
+      ElMessage.error(result?.message || '重新上传失败')
+    }
+  } catch (error) {
+    console.error('重新上传失败:', error)
+    ElMessage.error(error.response?.data?.message || '重新上传失败')
   } finally {
     uploadingTaskId.value = null
   }

@@ -365,4 +365,55 @@ public class AsyncTaskManagerService {
         stats.put("failed", (long) taskRepository.findByStatus("failed").size());
         return stats;
     }
+
+    public DocumentProcessTask reuploadDocument(String taskId, String newFilePath, String newFileName) {
+        log.info("重新上传文档，任务ID: {}, 新文件路径: {}, 新文件名: {}", taskId, newFilePath, newFileName);
+        
+        return taskRepository.findByTaskId(taskId).map(task -> {
+            try {
+                if (task.getFilePath() != null) {
+                    File oldFile = new File(task.getFilePath());
+                    if (oldFile.exists()) {
+                        Files.delete(oldFile.toPath());
+                        log.info("已删除旧文件: {}", task.getFilePath());
+                    }
+                }
+                
+                Path outputDir = Paths.get(outputDirectory);
+                String rawMarkdownPath = outputDir.resolve(taskId + "_raw.md").toString();
+                String cleanedJsonPath = outputDir.resolve(taskId + "_cleaned.json").toString();
+                
+                File rawFile = new File(rawMarkdownPath);
+                if (rawFile.exists()) {
+                    Files.delete(rawFile.toPath());
+                    log.info("已删除原始Markdown文件: {}", rawMarkdownPath);
+                }
+                
+                File cleanedFile = new File(cleanedJsonPath);
+                if (cleanedFile.exists()) {
+                    Files.delete(cleanedFile.toPath());
+                    log.info("已删除清洗内容文件: {}", cleanedJsonPath);
+                }
+                
+                File newFile = new File(newFilePath);
+                task.setFileName(newFileName);
+                task.setFilePath(newFilePath);
+                task.setFileSize(newFile.length());
+                task.setFileType(getFileExtension(newFileName));
+                task.setStatus("pending");
+                task.setProgress(0);
+                task.setErrorMessage(null);
+                task.setDifyDocumentId(null);
+                task.setUpdatedAt(LocalDateTime.now());
+                
+                DocumentProcessTask updatedTask = taskRepository.save(task);
+                log.info("文档重新上传成功，任务ID: {}", taskId);
+                return updatedTask;
+                
+            } catch (IOException e) {
+                log.error("重新上传文档失败，任务ID: {}", taskId, e);
+                throw new RuntimeException("重新上传文档失败: " + e.getMessage());
+            }
+        }).orElse(null);
+    }
 }

@@ -147,5 +147,16 @@ export const documentProcessApi = {
   async getTaskStats() {
     const response = await apiClient.get('/document-process/tasks/stats')
     return response.data
+  },
+
+  async reuploadDocument(taskId, file) {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await apiClient.post(`/document-process/tasks/${taskId}/reupload`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    })
+    return response.data
   }
 }

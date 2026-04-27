@@ -165,7 +165,7 @@ public class DocumentProcessController {
                 return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
             }
 
-            if (!"processed".equals(task.getStatus()) && !"completed".equals(task.getStatus())) {
+            if (!"processed".equals(task.getStatus()) && !"completed".equals(task.getStatus()) && !"dify_uploaded".equals(task.getStatus())) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.badRequest("Task must be processed before uploading to Dify. Current status: " + task.getStatus()));
             }
@@ -415,6 +415,64 @@ public class DocumentProcessController {
             log.error("Failed to get table config", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Failed to get table config: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/tasks/{taskId}/reupload")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reuploadDocument(
+            @PathVariable String taskId,
+            @RequestParam("file") MultipartFile file) {
+        
+        Map<String, Object> response = new HashMap<>();
+        
+        try {
+            if (file.isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("File is empty"));
+            }
+            
+            DocumentProcessTask existingTask = asyncTaskManagerService.getTaskStatus(taskId);
+            if (existingTask == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            
+            String fileName = file.getOriginalFilename();
+            String fileExtension = getFileExtension(fileName);
+            
+            if (!documentConverterService.isSupportedFile(fileName)) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.badRequest("File type not allowed"));
+            }
+            
+            String savedFileName = UUID.randomUUID().toString() + "." + fileExtension;
+            Path filePath = Paths.get(UPLOAD_DIR, savedFileName);
+            
+            try (InputStream inputStream = file.getInputStream()) {
+                Files.copy(inputStream, filePath, StandardCopyOption.REPLACE_EXISTING);
+            }
+            
+            DocumentProcessTask updatedTask = asyncTaskManagerService.reuploadDocument(
+                    taskId, filePath.toString(), fileName);
+            
+            if (updatedTask == null) {
+                return ResponseEntity.ok(ApiResponse.notFound("Task not found"));
+            }
+            
+            response.put("taskId", updatedTask.getTaskId());
+            response.put("fileName", updatedTask.getFileName());
+            response.put("fileSize", updatedTask.getFileSize());
+            response.put("message", "Document re-uploaded successfully");
+            
+            return ResponseEntity.ok(ApiResponse.success("Document re-uploaded successfully", response));
+            
+        } catch (IOException e) {
+            log.error("Failed to re-upload file", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to re-upload file: " + e.getMessage()));
+        } catch (RuntimeException e) {
+            log.error("Failed to re-upload document", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to re-upload document: " + e.getMessage()));
         }
     }
 
