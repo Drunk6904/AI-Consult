@@ -1660,11 +1660,22 @@ public class DifyService {
                                 return Mono.error(new RuntimeException("Failed to get segments: " + body));
                             });
                 })
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
+                .bodyToMono(String.class)
+                .flatMap(rawResponse -> {
+                    try {
+                        log.debug("Dify API raw response: {}", rawResponse);
+                        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                        Map<String, Object> response = mapper.readValue(rawResponse, 
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                        return Mono.just(response);
+                    } catch (Exception e) {
+                        log.error("Failed to parse segments response: {}", rawResponse, e);
+                        return Mono.error(new RuntimeException("Failed to parse segments response: " + e.getMessage()));
+                    }
                 })
                 .doOnSuccess(response -> {
-                    log.info("Successfully retrieved segments for document: {}, page: {}, limit: {}",
-                            documentId, actualPage, actualLimit);
+                    log.info("Successfully retrieved segments for document: {}, page: {}, limit: {}, total: {}",
+                            documentId, actualPage, actualLimit, response.get("total"));
                 });
     }
 
