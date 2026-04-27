@@ -273,7 +273,27 @@ public class JsonToTextChunkerService {
      * @return 临时文件路径
      */
     public String saveChunksToTempFile(List<String> chunks) throws IOException {
-        Path tempFile = Files.createTempFile("dify_chunks_", ".txt");
+        return saveChunksToTempFileWithName(chunks, "document");
+    }
+
+    /**
+     * 保存文本块到临时文件（带原始文件名）
+     * 
+     * @param chunks 文本块列表
+     * @param originalFileName 原始文件名（不含扩展名）
+     * @return 临时文件路径
+     */
+    public String saveChunksToTempFileWithName(List<String> chunks, String originalFileName) throws IOException {
+        // 从原始文件名中提取名称部分（去掉扩展名）
+        String baseName = originalFileName;
+        int dotIndex = originalFileName.lastIndexOf('.');
+        if (dotIndex > 0) {
+            baseName = originalFileName.substring(0, dotIndex);
+        }
+        
+        // 使用原始文件名作为临时文件名
+        String safeFileName = baseName.replaceAll("[^a-zA-Z0-9\\u4e00-\\u9fa5_-]", "_");
+        Path tempFile = Files.createTempFile(safeFileName + "_chunks_", ".txt");
 
         StringBuilder content = new StringBuilder();
         for (int i = 0; i < chunks.size(); i++) {
@@ -282,7 +302,7 @@ public class JsonToTextChunkerService {
         }
 
         Files.writeString(tempFile, content.toString());
-        log.info("文本块已保存到临时文件：{}", tempFile);
+        log.info("文本块已保存到临时文件：{}，原始文件名：{}", tempFile, originalFileName);
 
         return tempFile.toString();
     }

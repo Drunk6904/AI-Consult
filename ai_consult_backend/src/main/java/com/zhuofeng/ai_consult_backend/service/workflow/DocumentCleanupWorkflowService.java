@@ -212,7 +212,7 @@ public class DocumentCleanupWorkflowService {
                 List<String> chunks = jsonToTextChunkerService.chunkTxtFile(txtFilePath, maxTokens, overlap);
                 log.info("文本被分为 {} 个块", chunks.size());
 
-                String chunkedFilePath = jsonToTextChunkerService.saveChunksToTempFile(chunks);
+                String chunkedFilePath = jsonToTextChunkerService.saveChunksToTempFileWithName(chunks, task.getFileName());
                 File chunkedFile = new File(chunkedFilePath);
 
                 log.info("上传 TXT 文件到 Dify 知识库: {}", knowledgeBaseId);
