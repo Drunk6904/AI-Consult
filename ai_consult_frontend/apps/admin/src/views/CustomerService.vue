@@ -618,6 +618,14 @@ const selectUserHistory = async (userGroup) => {
     if (response && response.code === 200) {
       chatMessages.value = response.data.messages || []
       transferRecords.value = response.data.transferRecords || []
+      if (response.data.aiHistory && Array.isArray(response.data.aiHistory)) {
+        aiHistory.value = response.data.aiHistory.map(msg => ({
+          id: msg.id,
+          role: msg.role,
+          content: msg.content,
+          time: formatTime(msg.createdAt)
+        }))
+      }
     }
   } catch (err) {
     ElMessage.error('加载历史记录失败')

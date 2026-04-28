@@ -428,10 +428,36 @@ public class CustomerServiceController {
                 recordMap.put(record.getId(), record);
             }
 
+            List<ChatSession> sessions = chatSessionService.getSessionsByUserId(userId);
+            List<Map<String, Object>> aiHistory = new java.util.ArrayList<>();
+            for (ChatSession session : sessions) {
+                List<ChatMessage> chatMessages = chatMessageService.getMessagesBySessionId(session.getId());
+                for (ChatMessage msg : chatMessages) {
+                    if (!"system".equals(msg.getRole()) && msg.getContent() != null) {
+                        Map<String, Object> aiMsg = new HashMap<>();
+                        aiMsg.put("id", msg.getId());
+                        aiMsg.put("role", msg.getRole());
+                        aiMsg.put("content", msg.getContent());
+                        aiMsg.put("createdAt", msg.getCreatedAt());
+                        aiMsg.put("sessionId", session.getId());
+                        aiHistory.add(aiMsg);
+                    }
+                }
+            }
+            aiHistory.sort((a, b) -> {
+                LocalDateTime timeA = (LocalDateTime) a.get("createdAt");
+                LocalDateTime timeB = (LocalDateTime) b.get("createdAt");
+                if (timeA == null && timeB == null) return 0;
+                if (timeA == null) return 1;
+                if (timeB == null) return -1;
+                return timeA.compareTo(timeB);
+            });
+
             Map<String, Object> result = new HashMap<>();
             result.put("messages", messages);
             result.put("transferRecords", records);
             result.put("recordMap", recordMap);
+            result.put("aiHistory", aiHistory);
 
             return ResponseEntity.ok(ApiResponse.success(result));
         } catch (Exception e) {
