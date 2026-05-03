@@ -41,6 +41,15 @@
       </div>
       
       <div class="top-bar-right">
+        <el-tooltip :content="notificationEnabled ? '关闭通知' : '开启通知'" placement="bottom">
+          <el-button 
+            :type="notificationEnabled ? 'primary' : 'default'" 
+            @click="toggleNotification"
+            class="notification-btn"
+          >
+            <el-icon><Bell /></el-icon>
+          </el-button>
+        </el-tooltip>
         <el-button @click="refreshRequests" :loading="loading" class="refresh-btn">
           <el-icon><Refresh /></el-icon>
           刷新
@@ -445,11 +454,12 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
   Refresh, CircleClose, Promotion, Switch, User, ChatDotRound, 
-  Connection, Clock, ArrowDown, Right, Check
+  Connection, Clock, ArrowDown, Right, Check, Bell
 } from '@element-plus/icons-vue'
 import { customerServiceApi } from '@/services/customerService'
 import { wsService } from '@/services/websocket'
 import { useAuthStore } from '@/stores/auth'
+import { notificationService } from '@/services/notification'
 
 const authStore = useAuthStore()
 
@@ -481,9 +491,27 @@ const userInactivityTimer = ref(null)
 const inactivityAlert = ref(null)
 const showInactivityReminder = ref(false)
 const inactivityMinutes = ref(0)
+const notificationEnabled = ref(notificationService.isEnabled())
 
 const toggleAiSummary = () => {
   showAiSummary.value = !showAiSummary.value
+}
+
+const toggleNotification = async () => {
+  if (!notificationEnabled.value) {
+    const granted = await notificationService.requestPermission()
+    if (granted) {
+      notificationEnabled.value = true
+      notificationService.setEnabled(true)
+      ElMessage.success('通知已开启')
+    } else {
+      ElMessage.warning('请允许浏览器通知权限')
+    }
+  } else {
+    notificationEnabled.value = false
+    notificationService.setEnabled(false)
+    ElMessage.info('通知已关闭')
+  }
 }
 
 const groupedHistoryRequests = computed(() => {
@@ -799,6 +827,7 @@ const connectWebSocket = async () => {
     await wsService.connect(token)
     wsService.subscribeToAgentRequests((message) => {
       if (message.type === 'new_request') {
+        notificationService.notifyNewRequest(message.userId, message.reason)
         ElMessage.info('有新的客服请求')
         fetchPendingRequests()
       }
@@ -870,7 +899,8 @@ const resetUserActivity = () => {
   if (userOnlineStatus.value === 'online') startInactivityTimers()
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await notificationService.requestPermission()
   fetchPendingRequests()
   fetchMyRequests()
   fetchHistoryRequests()
@@ -971,6 +1001,18 @@ onUnmounted(() => {
 }
 
 .refresh-btn:hover {
+  background: #e2e8f0;
+  color: #6366f1;
+}
+
+.notification-btn {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  margin-right: 8px;
+}
+
+.notification-btn:hover {
   background: #e2e8f0;
   color: #6366f1;
 }

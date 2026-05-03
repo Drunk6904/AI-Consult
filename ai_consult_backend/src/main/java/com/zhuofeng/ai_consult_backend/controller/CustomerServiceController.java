@@ -85,41 +85,13 @@ public class CustomerServiceController {
 
             TransferRecord record = customerServiceService.requestAgent(userId, reason, aiHistory);
             
-            java.util.Optional<com.zhuofeng.ai_consult_backend.model.AgentStatus> leastBusyOpt = agentStatusService.getLeastBusyAgent();
-            
-            if (leastBusyOpt.isPresent()) {
-                com.zhuofeng.ai_consult_backend.model.AgentStatus leastBusy = leastBusyOpt.get();
-                Long assignedAgentId = leastBusy.getAgentId();
-                
-                record.setToAgentId(assignedAgentId);
-                record.setStatus(1);
-                customerServiceService.updateTransferRecord(record);
-                
-                agentStatusService.incrementCurrentConcurrent(assignedAgentId);
-                
-                if (messagingTemplate != null) {
-                    String destination = "/topic/user/" + assignedAgentId + "/service";
-                    
-                    messagingTemplate.convertAndSend(
-                        destination,
-                        Map.of(
-                            "type", "new_transfer_assigned",
-                            "recordId", record.getId(),
-                            "userId", userId,
-                            "hasAiHistory", record.getAiHistory() != null && !record.getAiHistory().isEmpty(),
-                            "timestamp", System.currentTimeMillis()
-                        )
-                    );
-                }
-            }
-            
-            ChatSession session = createOrUpdateChatSession(userId, record.getId(), leastBusyOpt.isPresent() ? "human" : "pending");
+            ChatSession session = createOrUpdateChatSession(userId, record.getId(), "pending");
             
             ChatMessage systemMessage = chatMessageService.saveMessage(
                 session.getId(),
                 null,
                 "system",
-                leastBusyOpt.isPresent() ? "--- 用户已转接至人工客服 ---" : "--- 已请求人工客服，等待客服上线 ---",
+                "--- 已请求人工客服，等待客服接单 ---",
                 null,
                 null
             );
@@ -130,11 +102,8 @@ public class CustomerServiceController {
             result.put("exists", false);
             result.put("recordId", record.getId());
             result.put("sessionId", session.getId());
-            result.put("autoAssigned", leastBusyOpt.isPresent());
-            if (leastBusyOpt.isPresent()) {
-                result.put("assignedAgentId", leastBusyOpt.get().getAgentId());
-            }
-            String successMessage = leastBusyOpt.isPresent() ? "已自动分配客服" : "请求已发送，等待客服接单";
+            result.put("autoAssigned", false);
+            String successMessage = "请求已发送，等待客服接单";
             return ResponseEntity.ok(ApiResponse.success(successMessage, result));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
