@@ -1,18 +1,32 @@
 {
-  "name": "ai_consult_frontend",
+  "name": "ai-consult-monorepo",
+  "version": "2.1.0",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "description": "AI 智能客服系统 - Monorepo 架构",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev:admin": "pnpm --filter admin dev",
+    "dev:client": "pnpm --filter client dev",
+    "dev": "pnpm -r --parallel dev",
+    "build:admin": "pnpm --filter admin build",
+    "build:client": "pnpm --filter client build",
+    "build": "pnpm -r --parallel build",
+    "preview:admin": "pnpm --filter admin preview",
+    "preview:client": "pnpm --filter client preview",
+    "lint": "pnpm -r lint"
+  },
+  "keywords": [
+    "ai",
+    "customer-service",
+    "vue3",
+    "vite"
+  ],
+  "author": "Project Team",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
   },
   "dependencies": {
-    "vue": "^3.5.25"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-vue": "^6.0.2",
-    "vite": "^7.3.1"
+    "@element-plus/icons-vue": "^2.3.2"
   }
 }

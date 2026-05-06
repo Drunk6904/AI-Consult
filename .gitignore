@@ -69,3 +69,17 @@ Thumbs.db
 .Spotlight-V100
 .Trashes
 ehthumbs.db
+
+### Trae IDE ###
+.trae/
+!.trae/rules/
+
+### Uploads ###
+**/uploads/
+
+### Tools ###
+tools/
+
+*.log
+ai_consult_backend/document_uploads/
+ai_consult_backend/cleaned_documents/
